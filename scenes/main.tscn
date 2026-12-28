@@ -31,116 +31,120 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.07, 0.075, 0.1, 1)
 
-[node name="Margin" type="MarginContainer" parent="Root"]
+[node name="Header" type="HBoxContainer" parent="Root"]
 layout_mode = 1
-anchors_preset = 15
+anchors_preset = 10
 anchor_right = 1.0
-anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 10.0
+offset_right = -14.0
+offset_bottom = 44.0
 grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
 
-[node name="Column" type="VBoxContainer" parent="Root/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="TopBar" type="HBoxContainer" parent="Root/Margin/Column"]
-layout_mode = 2
-
-[node name="TurnLabel" type="Label" parent="Root/Margin/Column/TopBar"]
+[node name="TurnLabel" type="Label" parent="Root/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "回合：0"
 
-[node name="TopSpacer" type="Control" parent="Root/Margin/Column/TopBar"]
+[node name="TopSpacer" type="Control" parent="Root/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="ResetButton" type="Button" parent="Root/Margin/Column/TopBar"]
+[node name="ResetButton" type="Button" parent="Root/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "重置演示"
 
-[node name="Body" type="HBoxContainer" parent="Root/Margin/Column"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 16
-
-[node name="SearchPanel" type="VBoxContainer" parent="Root/Margin/Column/Body"]
-layout_mode = 2
-custom_minimum_size = Vector2(300, 0)
+[node name="ContainersPanel" type="VBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 52.0
+offset_right = 314.0
+offset_bottom = 320.0
 theme_override_constants/separation = 8
 
-[node name="SearchTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="SearchTitle" type="Label" parent="Root/ContainersPanel"]
 layout_mode = 2
-text = "① 搜刮：点容器打开它自己的列表（自动推进回合）"
+text = "① 搜刮：点容器打开它的弹窗（自动推进回合）"
 
-[node name="ContainersFlow" type="HFlowContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="ContainersFlow" type="HFlowContainer" parent="Root/ContainersPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 
-[node name="SlotWhite" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("4_slot")]
+[node name="SlotWhite" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
 layout_mode = 2
 container_id = 0
 tier = "white"
 icon = ExtResource("6_containers_white")
 
-[node name="SlotGreen" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("4_slot")]
+[node name="SlotGreen" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
 layout_mode = 2
 container_id = 1
 tier = "green"
 icon = ExtResource("7_containers_green")
 
-[node name="SlotBlue" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("4_slot")]
+[node name="SlotBlue" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
 layout_mode = 2
 container_id = 2
 tier = "blue"
 icon = ExtResource("8_containers_blue")
 
-[node name="SlotPurple" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("4_slot")]
+[node name="SlotPurple" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
 layout_mode = 2
 container_id = 3
 tier = "purple"
 icon = ExtResource("9_containers_purple")
 
-[node name="SlotGold" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("4_slot")]
+[node name="SlotGold" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
 layout_mode = 2
 container_id = 4
 tier = "gold"
 icon = ExtResource("10_containers_gold")
 
-[node name="TierStatus" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="TierStatus" type="Label" parent="Root/ContainersPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
 text = "点上方容器：先转圈，转完显示物品格子"
 
-[node name="RingCenter" type="CenterContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="ContainerPopup" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
-size_flags_horizontal = 3
+layout_mode = 1
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 332.0
+offset_right = 314.0
+offset_bottom = 610.0
 
-[node name="SearchRing" type="Control" parent="Root/Margin/Column/Body/SearchPanel/RingCenter"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(172, 172)
+[node name="PopupBox" type="VBoxContainer" parent="Root/ContainerPopup"]
 layout_mode = 2
-mouse_filter = 2
-script = ExtResource("2_ring")
+theme_override_constants/separation = 8
 
-[node name="LootTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="LootTitle" type="Label" parent="Root/ContainerPopup/PopupBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
 text = ""
 
-[node name="LootGrid" type="Control" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="RingCenter" type="CenterContainer" parent="Root/ContainerPopup/PopupBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SearchRing" type="Control" parent="Root/ContainerPopup/PopupBox/RingCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(172, 172)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_ring")
+
+[node name="LootGrid" type="Control" parent="Root/ContainerPopup/PopupBox"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(264, 180)
@@ -151,15 +155,25 @@ source = "loot"
 cell_size = 42
 accept_drop = false
 
-[node name="BackpackPanel" type="VBoxContainer" parent="Root/Margin/Column/Body"]
+[node name="BackpackWindow" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_left = 330.0
+offset_top = 52.0
+offset_right = 650.0
+offset_bottom = 430.0
+
+[node name="BackpackBox" type="VBoxContainer" parent="Root/BackpackWindow"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="BackpackTitle" type="Label" parent="Root/Margin/Column/Body/BackpackPanel"]
+[node name="BackpackTitle" type="Label" parent="Root/BackpackWindow/BackpackBox"]
 layout_mode = 2
-text = "② 背包 6×4（拖拽移动，拖拽中按 R 旋转）"
+autowrap_mode = 3
+text = "② 背包 6×4（拖拽移动/交换，拖拽中按 R 旋转）"
 
-[node name="BackpackGrid" type="Control" parent="Root/Margin/Column/Body/BackpackPanel"]
+[node name="BackpackGrid" type="Control" parent="Root/BackpackWindow/BackpackBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 204)
 layout_mode = 2
@@ -168,35 +182,39 @@ script = ExtResource("3_grid")
 source = "backpack"
 cell_size = 48
 
-[node name="SummaryLabel" type="Label" parent="Root/Margin/Column/Body/BackpackPanel"]
+[node name="SummaryLabel" type="Label" parent="Root/BackpackWindow/BackpackBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "已用 0 / 24 格"
 
-[node name="Actions" type="HBoxContainer" parent="Root/Margin/Column/Body/BackpackPanel"]
+[node name="Actions" type="HBoxContainer" parent="Root/BackpackWindow/BackpackBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="StoreAllButton" type="Button" parent="Root/Margin/Column/Body/BackpackPanel/Actions"]
+[node name="StoreAllButton" type="Button" parent="Root/BackpackWindow/BackpackBox/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "全部存入仓库"
 
-[node name="StashPanel" type="PanelContainer" parent="Root/Margin/Column/Body"]
+[node name="StashWindow" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 0)
-layout_mode = 2
-size_flags_vertical = 3
+layout_mode = 1
+anchors_preset = 0
+offset_left = 668.0
+offset_top = 52.0
+offset_right = 988.0
+offset_bottom = 360.0
 
-[node name="StashBox" type="VBoxContainer" parent="Root/Margin/Column/Body/StashPanel"]
+[node name="StashBox" type="VBoxContainer" parent="Root/StashWindow"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="StashTitle" type="Label" parent="Root/Margin/Column/Body/StashPanel/StashBox"]
+[node name="StashTitle" type="Label" parent="Root/StashWindow/StashBox"]
 layout_mode = 2
-text = "③ 仓库 6×4（把背包物品拖进来；拖仓库物品到背包格子取出）"
+autowrap_mode = 3
+text = "③ 仓库 6×4（拖进/拖出/内部自由摆放/覆盖交换）"
 
-[node name="StashGrid" type="Control" parent="Root/Margin/Column/Body/StashPanel/StashBox"]
+[node name="StashGrid" type="Control" parent="Root/StashWindow/StashBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(264, 180)
 layout_mode = 2
@@ -206,9 +224,19 @@ source = "stash"
 cell_size = 42
 accept_sources = PackedStringArray("backpack", "stash")
 
-[node name="LogLabel" type="Label" parent="Root/Margin/Column"]
+[node name="LogLabel" type="Label" parent="Root"]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -52.0
+offset_right = -14.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
 autowrap_mode = 3
 text = ""
 

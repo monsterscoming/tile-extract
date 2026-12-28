@@ -9,6 +9,7 @@ extends GxControllerNode
 @onready var _reset_button: Button = %ResetButton
 @onready var _containers_flow: HFlowContainer = %ContainersFlow
 @onready var _tier_status: Label = %TierStatus
+@onready var _container_popup: PanelContainer = %ContainerPopup
 @onready var _ring_center: CenterContainer = %RingCenter
 @onready var _ring: SearchRingView = %SearchRing
 @onready var _loot_title: Label = %LootTitle
@@ -72,7 +73,7 @@ func _on_controller_ready() -> void:
 	register_event(SearchProgressedEvent, _on_search_progressed)
 	register_event(LootFoundEvent, _on_loot_found)
 	_refresh()
-	_set_log("点上方容器：先转圈，转完显示它自己的物品格子（占格与背包/仓库一致）。物品可拖拽：按 R 旋转，拖到背包/仓库格子放下（盖住别的物品=交换）；容器里的物品双击才进背包。")
+	_set_log("点上方容器 → 弹出它自己的容器窗口（先转圈，转完显示物品格子）；背包窗口在中间、仓库窗口在右边，三个窗口各自独立。物品可拖拽：按 R 旋转，拖到背包/仓库格子放下（盖住别的物品=交换）；容器里的物品双击才进背包。")
 
 
 func _make_theme() -> Theme:
@@ -336,12 +337,15 @@ func _refresh_loot_area() -> void:
 	var active: Dictionary = _loot.get_active_container()
 	if active.is_empty():
 		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
+		# 不点容器：容器弹窗整体不出现（弹窗与背包窗口是各自独立的两个界面）
+		_container_popup.visible = false
 		_ring_center.visible = false
 		_loot_title.visible = false
 		_loot_grid.visible = false
 		if not _search_timer.is_stopped():
 			_search_timer.stop()
 		return
+	_container_popup.visible = true
 
 	var tier: String = String(active.get("tier", ""))
 	var container: Dictionary = LootCatalog.container_def(tier)
@@ -378,6 +382,7 @@ func _refresh_loot_area() -> void:
 			_loot_title.text = "【%s】物品 %d 件（双击放进背包，或拖到背包格子）" % [container_name, loot.size()]
 	else:
 		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
+		_container_popup.visible = false
 		_loot_title.visible = false
 		_loot_grid.visible = false
 
