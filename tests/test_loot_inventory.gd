@@ -22,6 +22,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_pickup_respects_capacity_and_removes_pending()
 	failures += _t_pickup_loot_at_cell_with_rotation()
 	failures += _t_stash_is_a_grid_with_footprints()
+	failures += _t_move_stash_item_command()
 	failures += _t_container_loot_grid_uses_footprints()
 	failures += _t_move_command_rejects_overlap_and_accepts_valid()
 	failures += _t_store_and_take_roundtrip()
@@ -570,6 +571,31 @@ func _t_stash_is_a_grid_with_footprints() -> int:
 		return _fail("stash has only 8 cells left and must reject a second 3x4 crown")
 	if not inventory.auto_place(stash, {"uid": 4, "def_id": "bolt"}):
 		return _fail("a 1x2 bolt should still fit in the remaining stash space")
+	return 0
+
+
+func _t_move_stash_item_command() -> int:
+	var architecture := _make_architecture()
+	var stash := architecture.get_model(StashModel) as StashModel
+	GxWriteGuard.begin()
+	stash.add_item({"uid": 1, "def_id": "bolt", "x": 0, "y": 0})
+	stash.add_item({"uid": 2, "def_id": "gear", "x": 3, "y": 0})
+	GxWriteGuard.end()
+	# 压到别的物品上 → 拒绝
+	architecture.send_command(MoveStashItemCommand.new(1, 3, 0, false))
+	var item: Dictionary = stash.item_by_uid(1)
+	if int(item.get("x", -1)) != 0 or int(item.get("y", -1)) != 0:
+		return _fail("moving a stash item onto another item must be rejected")
+	# 合法 + 旋转（1x2 → 2x1 放到 (4,3)）
+	architecture.send_command(MoveStashItemCommand.new(1, 4, 3, true))
+	item = stash.item_by_uid(1)
+	if int(item.get("x", -1)) != 4 or int(item.get("y", -1)) != 3 or not bool(item.get("rotated", false)):
+		return _fail("a valid rotated move inside the stash should apply")
+	# 越界（旋转后 2x1 放 x=5）→ 拒绝
+	architecture.send_command(MoveStashItemCommand.new(1, 5, 3, true))
+	item = stash.item_by_uid(1)
+	if int(item.get("x", -1)) != 4:
+		return _fail("an out-of-bounds move inside the stash must be rejected")
 	return 0
 
 

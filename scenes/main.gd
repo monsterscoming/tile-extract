@@ -214,6 +214,10 @@ func _apply_drop(view: GridGridView, payload: DragPayload, origin: Vector2i) -> 
 		send_command(StoreItemCommand.new(payload.uid))
 		_set_log("存入仓库：%s → 仓库 (%d,%d)" % [def_name, spot.x, spot.y])
 		return true
+	if view == _stash_grid and payload.source == "stash":
+		send_command(MoveStashItemCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
+		_set_log("移动（仓库）：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		return true
 	if view == _backpack_view and payload.source == "stash":
 		send_command(TakeFromStashCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
 		_set_log("从仓库取出：%s → 背包 (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
@@ -310,13 +314,13 @@ func _refresh_loot_area() -> void:
 	if searched:
 		_tier_status.text = "当前容器：%s · 已搜完 %d / %d" % [container_name, done, total]
 		_loot_title.visible = true
+		# 拿完东西也照样显示 6×4 网格（空网格），不再用纯文字代替
+		_loot_grid.visible = true
+		_loot_grid.set_state(loot)
 		if loot.is_empty():
 			_loot_title.text = "【%s】已搜完：物品已全部取走" % container_name
-			_loot_grid.visible = false
 		else:
 			_loot_title.text = "【%s】物品 %d 件（点一下放进背包，或拖到背包格子）" % [container_name, loot.size()]
-			_loot_grid.visible = true
-			_loot_grid.set_state(loot)
 	else:
 		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
 		_loot_title.visible = false
