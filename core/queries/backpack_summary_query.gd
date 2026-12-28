@@ -9,7 +9,7 @@ func _on_run() -> Variant:
 		return {}
 	return {
 		"used_cells": inventory.used_cells(backpack),
-		"capacity_cells": BackpackModel.WIDTH * BackpackModel.HEIGHT,
-		"item_count": backpack.get_items().size(),
+		"capacity_cells": backpack.width * backpack.height,
+		"item_count": backpack.item_count(),
 		"total_value": inventory.total_value(backpack),
 	}

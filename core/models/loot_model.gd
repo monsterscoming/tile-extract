@@ -1,8 +1,8 @@
 class_name LootModel
 extends GxModel
-## 搜刮状态：每个容器各自记录 等级 / 总回合 / 进度 / 是否搜完 / 自己的物品列表。
-## active_container_id 是"当前打开的容器"——界面只显示它的列表。
-## 只存状态与读写方法；开容器、推进回合、抽战利品的规则在 Command / System。
+## 搜刮状态：每个容器各自记录 等级 / 总回合 / 进度 / 是否搜完 / 自己的战利品格（GridModel，6×4）。
+## 容器战利品格与背包、仓库走同一套 InventorySystem 摆放逻辑（占格、旋转）。
+## active_container_id 是"当前打开的容器"。
 
 var revision := GxBindableProperty.new(0)
 var active_container_id := GxBindableProperty.new(-1)
@@ -23,7 +23,14 @@ func new_uid() -> int:
 func register_container(id: int, tier: String, total_turns: int) -> void:
 	var container: Dictionary = _find(id)
 	if container.is_empty():
-		_containers.append({"id": id, "tier": tier, "total": total_turns, "done": 0, "searched": false, "loot": []})
+		_containers.append({
+			"id": id,
+			"tier": tier,
+			"total": total_turns,
+			"done": 0,
+			"searched": false,
+			"grid": GridModel.new(),
+		})
 	else:
 		container["tier"] = tier
 		container["total"] = total_turns
@@ -37,17 +44,24 @@ func set_active_container(id: int) -> void:
 	_bump()
 
 
+## 容器的公开信息副本（不含内部格子实例）。
 func get_container(id: int) -> Dictionary:
 	var container: Dictionary = _find(id)
 	if container.is_empty():
 		return {}
-	return container.duplicate(true)
+	return {
+		"id": int(container.get("id", 0)),
+		"tier": String(container.get("tier", "")),
+		"total": int(container.get("total", 0)),
+		"done": int(container.get("done", 0)),
+		"searched": bool(container.get("searched", false)),
+	}
 
 
 func get_containers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for container: Dictionary in _containers:
-		out.append(container.duplicate(true))
+		out.append(get_container(int(container.get("id", -1))))
 	return out
 
 
@@ -74,7 +88,7 @@ func advance_search(id: int) -> int:
 	return int(container["done"])
 
 
-## 标记容器已搜完（之后再次打开只显示它的列表，不再消耗回合）。
+## 标记容器已搜完（之后再次打开只显示它的格子，不再消耗回合）。
 func complete_container(id: int) -> void:
 	var container: Dictionary = _find(id)
 	if container.is_empty():
@@ -83,52 +97,34 @@ func complete_container(id: int) -> void:
 	_bump()
 
 
-## 这个容器自己的物品列表（已搜出、还没放进背包的）。
+## 容器自己的战利品格实例（Command / System 用它按同一套 InventorySystem 规则摆物品；视图请用 get_loot 拿副本）。
+func get_loot_grid(id: int) -> GridModel:
+	var container: Dictionary = _find(id)
+	if container.is_empty():
+		return null
+	var grid_raw: Variant = container.get("grid", null)
+	if grid_raw is GridModel:
+		var grid: GridModel = grid_raw
+		return grid
+	return null
+
+
+## 这个容器格子的物品副本列表。
 func get_loot(id: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var container: Dictionary = _find(id)
-	if container.is_empty():
-		return out
-	var loot_raw: Variant = container.get("loot", null)
-	if loot_raw is Array:
-		var loot: Array = loot_raw
-		for item: Dictionary in loot:
-			out.append(item.duplicate())
-	return out
+	var grid: GridModel = get_loot_grid(id)
+	if grid == null:
+		return []
+	return grid.get_items()
 
 
-func add_loot(id: int, item: Dictionary) -> void:
-	var container: Dictionary = _find(id)
-	if container.is_empty():
-		return
-	var loot_raw: Variant = container.get("loot", null)
-	if not (loot_raw is Array):
-		return
-	var loot: Array = loot_raw
-	loot.append({"uid": int(item.get("uid", 0)), "def_id": String(item.get("def_id", ""))})
-	_bump()
-
-
-func remove_loot_at(id: int, index: int) -> void:
-	var container: Dictionary = _find(id)
-	if container.is_empty():
-		return
-	var loot_raw: Variant = container.get("loot", null)
-	if not (loot_raw is Array):
-		return
-	var loot: Array = loot_raw
-	if index < 0 or index >= loot.size():
-		return
-	loot.remove_at(index)
-	_bump()
-
-
-## 清空进度与物品（容器注册保留，进度归零、重新变成"未搜索"）。
+## 清空进度与战利品格（容器注册保留，进度归零、重新变成"未搜索"）。
 func reset_run() -> void:
 	for container: Dictionary in _containers:
 		container["done"] = 0
 		container["searched"] = false
-		container["loot"] = []
+		var grid: GridModel = get_loot_grid(int(container.get("id", -1)))
+		if grid != null:
+			grid.clear()
 	turns_used = 0
 	active_container_id.set_value(-1)
 	_bump()

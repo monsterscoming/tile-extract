@@ -18,12 +18,14 @@
 
 已实现并在 Godot 4.7 实跑通过（门禁 14/14 套件）：
 
-- **搜刮（多容器 · 各自独立列表）**：场景里摆了 5 个容器占位（普通箱/军用箱/精密箱/加密箱/首领箱，各 2/4/6/8/10 回合）。点某个容器 → **先转圈**（搜索环外圈旋转，`SearchTimer` 默认 0.45 秒自动推进 1 回合）→ **转完才显示该容器的物品格子**（`LootGrid`，一格格图标+名字，不是文字清单）；没点容器时搜索区什么都不显示。
+- **搜刮（多容器 · 各自独立格子）**：场景里摆了 5 个容器占位（普通箱/军用箱/精密箱/加密箱/首领箱，各 2/4/6/8/10 回合）。点某个容器 → **先转圈**（搜索环外圈旋转，`SearchTimer` 默认 0.45 秒自动推进 1 回合）→ **转完才显示该容器的战利品格**（6×4 网格：物品按真实占格摆放，和背包/仓库同一套逻辑）；没点容器时搜索区什么都不显示。
 - **已搜完的容器**：再次打开只切到它的列表，**不消耗回合、不重新搜索、不重骰**；进度/列表/是否搜完都按容器分别记账。重置后容器注册保留、全部回到「未搜索」。
 - **容器占位场景**：`scenes/ui/container_slot.tscn`（`ContainerSlot`），导出 `container_id`（对应哪个槽位）、`tier`（白/绿/蓝/紫/金：改它就改搜索回合数与掉落表）、`display_name`（留空用档位表名）、`icon`（换图）。在 `scenes/main.tscn` 的 `ContainersFlow` 里直接增删/改属性即可。
-- **背包**：6×4 = 24 格；21 件物品（白/绿/蓝/紫/金/红 六档，占格 1×1 ~ 3×4，支持旋转）。**拖拽移动，拖拽过程中按 R 旋转**（越界/重叠落点会被拒绝，物品不会掉）；点搜到的物品自动找空位放入（放不下会先试旋转）。
-- **仓库**：把背包物品**拖到右侧仓库面板即存入**；把仓库里的物品**拖到背包格子即取出**（同样可按 R 旋转，放不下留在仓库）。「全部存入仓库」一键清空背包。
-- **UI 占位**：全部节点在 `scenes/main.tscn` 里（`Root` / `Margin` / 三栏面板 / `BackpackGrid` / `SearchRing` / `StashPanel` / `LogLabel` / `SearchTimer`），带唯一名，直接在编辑器里调大小、位置、间距；`BackpackGrid` 脚本导出 `cell_size`、`padding` 两个参数可调格子像素。
+- **三个网格同一套逻辑**：背包、仓库、容器战利品格都是 `GridModel`（6×4）+ `InventorySystem`（fits / find_free_spot / auto_place / 旋转 / 占格统计）+ `GridGridView`（同一个脚本画格子、算命中）。21 件物品占格 1×1 ~ 3×4，支持旋转。
+- **背包 6×4**：拖拽移动，拖拽中按 **R** 旋转；越界/重叠落点会被拒绝。
+- **仓库 6×4**：把背包物品**拖到仓库格子**即存入；把仓库物品**拖到背包格子**即取出（同样可 R 旋转）；放不下就留在原处。「全部存入仓库」一键存入并提示放不下的件数。
+- **拖拽是自己驱动的**（不用引擎内置拖放预览）：残影节点每帧对齐鼠标（鼠标在哪跟到哪），按 R 旋转时抓取格一起转，松手按落点发 Command；点一下容器格子里的物品 = 自动放进背包。
+- **UI 占位**：全部节点在 `scenes/main.tscn` 里（`Root` / `Margin` / 三栏面板 / `BackpackGrid` / `StashGrid` / `LootGrid` / `SearchRing` / `StashPanel` / `LogLabel` / `SearchTimer`），带唯一名；三个网格节点都导出 `source / grid_width / grid_height / cell_size / padding / accept_drop / accept_sources`，在编辑器里直接调。
 - **图标预留**：物品图标 32×32 PNG，约定 `res://assets/icons/items/<def_id>.png`（`LootCatalog.icon_path()`）；容器占位图标 48×48 PNG 在 `assets/icons/containers/<tier>.png`（也可在场景里直接换 `icon` 属性）。换图标覆盖同名 PNG 即可，缺图自动回落为品质色方块。
 - **回合**：每推进 1 格搜索 = 1 回合，与规则书口径一致（每步都花回合）。
 
@@ -45,7 +47,7 @@ godot --headless --path . --import           # 首次必须跑：生成全局类
 1. 左侧点任一容器占位 → 搜索区出现**转圈**，自动每 0.45 秒推进 1 回合；转完圈后变成**物品格子**（这个容器自己的战利品）。再点别的容器会切到那个容器的转圈/格子。
 2. 格子里点一下物品 → 自动放进背包第一个空位（先试不旋转，再试旋转）；**从格子拖到背包格子上**也能直接放下（拖拽中按 R 旋转）。已搜完的容器再点直接显示它的格子、不扣回合。
 3. 背包里**拖拽**物品移动，拖拽中按 **R** 旋转；落点非法（越界/重叠）松手会被拒绝。
-4. 把背包物品**拖到右侧仓库面板**（或某一行）→ 存入仓库；把仓库物品**拖到背包格子** → 取出并放到该格（拖拽中按 R 同样可旋转）；「全部存入仓库」一键存入。
+4. 把背包物品**拖到右侧仓库格子**上 → 存入仓库；把仓库物品**拖到背包格子** → 取出并放到该格（拖拽中按 R 同样可旋转）；「全部存入仓库」一键存入。
 
 ---
 
@@ -57,7 +59,7 @@ core/
 ├── game_architecture.gd    GameArchitecture —— 注册中心，唯一实例
 ├── game_flow.gd            [autoload GameFlow] 流程状态机 + 换场景（当前只有 main 阶段）
 ├── data/loot_catalog.gd    数据表：物品 / 容器 / 品质色板
-├── models/                 BackpackModel · StashModel · LootModel（状态）
+├── models/                 GridModel（通用 6×4 网格）· BackpackModel · StashModel · LootModel（容器各自带战利品格）
 ├── systems/                InventorySystem（摆放规则）· LootSystem（容器回合与掉落）
 ├── commands/               RegisterContainer / OpenContainer / SearchTurn / PickupLoot /
 │                           MoveBackpackItem / StoreItem / TakeFromStash / ResetRun
@@ -65,8 +67,8 @@ core/
 └── events/                 SearchProgressedEvent · LootFoundEvent
 scenes/
 ├── main.tscn + main.gd     入口场景与控制器（GxControllerNode）
-└── ui/                     container_slot.tscn（容器占位场景）· BackpackView（网格拖放）· SearchRingView（转圈）·
-                            LootGridView（容器物品格子）· ItemDraw / ItemIcons · DragPayload / ItemGhost · StashItemRow / StashDropZone
+└── ui/                     container_slot.tscn（容器占位场景）· grid_view.gd（GridGridView：三个网格共用）·
+                            SearchRingView（转圈）· ItemDraw / ItemIcons · DragPayload / ItemGhost（拖拽残影）
 tests/                      项目层回归（test_loot_inventory）+ run_all.sh
 scripts/verify.sh           提交前门禁（跑完三条通过标准）
 visual/                     可复用画面风格模块（模板自带）

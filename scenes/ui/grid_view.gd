@@ -1,0 +1,135 @@
+class_name GridGridView
+extends Control
+## 通用网格库存视图：背包 / 仓库 / 容器战利品格 共用同一个脚本。
+## 只负责画（按物品真实占格绘制）与命中测试；拖拽由 main.gd 统一驱动（每帧对齐鼠标，跟手），
+## 本类提供 payload_at / can_drop_at / drop_origin_at 给 main 调用。
+## 在场景里用导出属性配置：source（本网格的拖拽来源名）、grid_width/height、cell_size、accept_drop、accept_sources。
+
+signal item_pressed(payload: DragPayload, mouse_global: Vector2)
+
+@export var source: String = "backpack"
+@export var grid_width: int = 6
+@export var grid_height: int = 4
+@export var cell_size: int = 48
+@export var padding: float = 6.0
+@export var accept_drop: bool = true
+@export var accept_sources: PackedStringArray = PackedStringArray(["backpack", "stash", "loot"])
+
+## main.gd 注入：can_place(def_id, x, y, ignore_uid, rotated) -> bool
+var can_place: Callable = Callable()
+
+var _items: Array[Dictionary] = []
+var _dragging_uid := -1
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func set_state(items: Array[Dictionary]) -> void:
+	_items = items
+	queue_redraw()
+
+
+## 拖拽时把来源格子里的这件物品藏起来（松手/取消后传 -1 恢复）。
+func set_dragging_uid(uid: int) -> void:
+	if _dragging_uid == uid:
+		return
+	_dragging_uid = uid
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			var payload: DragPayload = payload_at(mb.position)
+			if payload != null:
+				item_pressed.emit(payload, get_global_mouse_position())
+
+
+## 鼠标点到的物品 → 拖拽载荷（含抓取格 offset 与当前朝向）；空处返回 null。
+func payload_at(local_pos: Vector2) -> DragPayload:
+	var cell: Vector2i = cell_at(local_pos)
+	if cell.x < 0:
+		return null
+	var item: Dictionary = item_at_cell(cell)
+	if item.is_empty():
+		return null
+	var offset := Vector2i(cell.x - int(item.get("x", 0)), cell.y - int(item.get("y", 0)))
+	return DragPayload.new(
+		source,
+		int(item.get("uid", 0)),
+		String(item.get("def_id", "")),
+		bool(item.get("rotated", false)),
+		offset,
+	)
+
+
+func cell_at(local_pos: Vector2) -> Vector2i:
+	var local: Vector2 = local_pos - Vector2(padding, padding)
+	if local.x < 0.0 or local.y < 0.0:
+		return Vector2i(-1, -1)
+	var cx: int = int(local.x / float(cell_size))
+	var cy: int = int(local.y / float(cell_size))
+	if cx >= grid_width or cy >= grid_height:
+		return Vector2i(-1, -1)
+	return Vector2i(cx, cy)
+
+
+func item_at_cell(cell: Vector2i) -> Dictionary:
+	for item: Dictionary in _items:
+		var size_cells: Vector2i = LootCatalog.item_size(String(item.get("def_id", "")), bool(item.get("rotated", false)))
+		var x: int = int(item.get("x", 0))
+		var y: int = int(item.get("y", 0))
+		if cell.x >= x and cell.x < x + size_cells.x and cell.y >= y and cell.y < y + size_cells.y:
+			return item
+	return {}
+
+
+## 这个落点（本地坐标）能不能放下 payload。
+func can_drop_at(payload: DragPayload, local_pos: Vector2) -> bool:
+	if not accept_drop or payload == null:
+		return false
+	if not accept_sources.has(payload.source):
+		return false
+	if not can_place.is_valid():
+		return false
+	var target: Vector2i = drop_origin_at(payload, local_pos)
+	if target.x < 0:
+		return false
+	var ignore_uid: int = payload.uid if payload.source == source else -1
+	return bool(can_place.call(payload.def_id, target.x, target.y, ignore_uid, payload.rotated))
+
+
+## 落点换算成被拖物品的左上角格子；鼠标在格子外返回 (-1, -1)。
+func drop_origin_at(payload: DragPayload, local_pos: Vector2) -> Vector2i:
+	if payload == null:
+		return Vector2i(-1, -1)
+	var cell: Vector2i = cell_at(local_pos)
+	if cell.x < 0:
+		return Vector2i(-1, -1)
+	return cell - payload.offset
+
+
+func _draw() -> void:
+	var font: Font = get_theme_default_font()
+	var cell_bg := Color(0.12, 0.13, 0.17)
+	var cell_line := Color(0.25, 0.27, 0.33)
+	for y: int in range(grid_height):
+		for x: int in range(grid_width):
+			var rect := Rect2(Vector2(padding + x * cell_size, padding + y * cell_size), Vector2(cell_size, cell_size)).grow(-1.5)
+			draw_rect(rect, cell_bg, true)
+			draw_rect(rect, cell_line, false, 1.5)
+	for item: Dictionary in _items:
+		var uid: int = int(item.get("uid", 0))
+		if uid == _dragging_uid:
+			continue
+		var def_id: String = String(item.get("def_id", ""))
+		var rotated: bool = bool(item.get("rotated", false))
+		var size_cells: Vector2i = LootCatalog.item_size(def_id, rotated)
+		if size_cells.x <= 0:
+			continue
+		var origin := Vector2(padding + int(item.get("x", 0)) * cell_size, padding + int(item.get("y", 0)) * cell_size)
+		var rect := Rect2(origin, Vector2(size_cells) * float(cell_size)).grow(-2.0)
+		ItemDraw.draw_item(self, font, rect, def_id, rotated, false)

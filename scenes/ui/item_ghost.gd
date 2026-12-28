@@ -1,6 +1,7 @@
 class_name ItemGhost
 extends Control
-## 拖拽残影：跟随鼠标画被拖的物品；拖拽过程中按 R 翻转朝向（改 DragPayload）。
+## 拖拽残影：由 main.gd 每帧把 position 对齐到鼠标（自己驱动，不用内置拖放预览，保证跟手）。
+## 画法：抓在物品的第 offset 格 → 物品左上角画在本地坐标 -offset*CELL，光标下的那块始终是抓的那一块。
 
 var _payload: DragPayload
 var _font: Font
@@ -9,20 +10,11 @@ var _font: Font
 func setup(payload: DragPayload, font: Font) -> void:
 	_payload = payload
 	_font = font
+	queue_redraw()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-
-func _input(event: InputEvent) -> void:
-	if _payload == null:
-		return
-	if event is InputEventKey:
-		var key: InputEventKey = event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_R:
-			_payload.rotate_cw()
-			queue_redraw()
 
 
 func _draw() -> void:

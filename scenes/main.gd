@@ -1,8 +1,8 @@
 extends GxControllerNode
 ## 搜刮 / 背包 / 仓库 演示界面。
-## 流程：点容器 → 先显示转圈（搜索环，自动推进回合）→ 搜完显示该容器自己的物品格子（LootGrid）。
-## 节点占位全部在 scenes/main.tscn（容器是 ContainerSlot 占位场景实例），本脚本只做
-## 读状态、bind、register_event、send_command / send_query，以及把拖拽结果翻译成命令。
+## 流程：点容器 → 先转圈（搜索环自动推进回合）→ 搜完显示该容器自己的战利品格。
+## 三个网格（背包 / 仓库 / 容器格）都是 GridGridView，同一套占格/旋转/拖拽逻辑；
+## 拖拽由本脚本统一驱动：残影每帧对齐鼠标（跟手），按 R 旋转，松手按落点发 Command。
 
 @onready var _root: Control = %Root
 @onready var _turn_label: Label = %TurnLabel
@@ -12,12 +12,11 @@ extends GxControllerNode
 @onready var _ring_center: CenterContainer = %RingCenter
 @onready var _ring: SearchRingView = %SearchRing
 @onready var _loot_title: Label = %LootTitle
-@onready var _loot_grid: LootGridView = %LootGrid
-@onready var _backpack_view: BackpackView = %BackpackGrid
+@onready var _loot_grid: GridGridView = %LootGrid
+@onready var _backpack_view: GridGridView = %BackpackGrid
 @onready var _summary_label: Label = %SummaryLabel
 @onready var _store_all_button: Button = %StoreAllButton
-@onready var _stash_panel: StashDropZone = %StashPanel
-@onready var _stash_list: VBoxContainer = %StashList
+@onready var _stash_grid: GridGridView = %StashGrid
 @onready var _log_label: Label = %LogLabel
 @onready var _search_timer: Timer = %SearchTimer
 
@@ -26,6 +25,14 @@ var _stash: StashModel
 var _loot: LootModel
 var _inventory: InventorySystem
 var _slots: Array[ContainerSlot] = []
+var _views: Array[GridGridView] = []
+
+# 拖拽状态（自己驱动，不用内置拖放预览）
+var _drag_payload: DragPayload = null
+var _drag_ghost: ItemGhost = null
+var _drag_source: GridGridView = null
+var _press_local: Vector2 = Vector2.ZERO
+var _drag_moved: bool = false
 
 
 func _on_controller_ready() -> void:
@@ -37,6 +44,15 @@ func _on_controller_ready() -> void:
 		push_error("Main: architecture is missing inventory models/systems")
 		return
 	_root.theme = _make_theme()
+	_views = [_backpack_view, _stash_grid, _loot_grid]
+	for view: GridGridView in _views:
+		view.item_pressed.connect(_on_item_pressed.bind(view))
+	_backpack_view.can_place = _make_can_place(_backpack)
+	_stash_grid.can_place = _make_can_place(_stash)
+	_drag_ghost = ItemGhost.new()
+	_drag_ghost.visible = false
+	_drag_ghost.z_index = 100
+	_root.add_child(_drag_ghost)
 	if _containers_flow != null:
 		for child: Node in _containers_flow.get_children():
 			if child is ContainerSlot:
@@ -47,17 +63,13 @@ func _on_controller_ready() -> void:
 	_reset_button.pressed.connect(_on_reset_pressed)
 	_store_all_button.pressed.connect(_on_store_all_pressed)
 	_search_timer.timeout.connect(_on_search_timer_timeout)
-	_backpack_view.can_place = Callable(self, "_can_place")
-	_backpack_view.item_dropped.connect(_on_backpack_item_dropped)
-	_stash_panel.stash_drop_requested.connect(_on_stash_drop_requested)
-	_loot_grid.loot_clicked.connect(_on_loot_grid_clicked)
 	bind(_backpack.revision, _on_model_changed)
 	bind(_stash.revision, _on_model_changed)
 	bind(_loot.revision, _on_model_changed)
 	register_event(SearchProgressedEvent, _on_search_progressed)
 	register_event(LootFoundEvent, _on_loot_found)
 	_refresh()
-	_set_log("点上方任意容器：先转圈（回合自动推进），转完显示它自己的物品格子；格子里的物品点一下或拖到背包格子即可带走。已搜完的容器再点只看格子、不扣回合。")
+	_set_log("点上方容器：先转圈，转完显示它自己的物品格子（占格与背包/仓库一致）。物品可拖拽：按 R 旋转，拖到背包/仓库格子放下；点一下容器格子里的物品自动放进背包。")
 
 
 func _make_theme() -> Theme:
@@ -88,6 +100,155 @@ func _make_theme() -> Theme:
 	return theme
 
 
+func _make_can_place(grid: GridModel) -> Callable:
+	return func(def_id: String, x: int, y: int, ignore_uid: int, rotated: bool) -> bool:
+		return _inventory.fits(grid, def_id, x, y, ignore_uid, rotated)
+
+
+
+func _global_to_local(ctrl: Control, global_pos: Vector2) -> Vector2:
+	return ctrl.get_global_transform().affine_inverse() * global_pos
+
+
+func _local_to_global(ctrl: Control, local_pos: Vector2) -> Vector2:
+	return ctrl.get_global_transform() * local_pos
+
+
+# ---------------------------------------------------------------- 拖拽（自己驱动，残影跟手）
+
+func _on_item_pressed(payload: DragPayload, mouse_global: Vector2, view: GridGridView) -> void:
+	_drag_payload = payload
+	_drag_source = view
+	_press_local = _global_to_local(_root, mouse_global)
+	_drag_moved = false
+	view.set_dragging_uid(payload.uid)
+	_drag_ghost.setup(payload, _root.get_theme_default_font())
+	_drag_ghost.visible = true
+	_drag_ghost.position = _root.get_local_mouse_position()
+	_drag_ghost.queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if _drag_payload == null:
+		return
+	var mouse_local: Vector2 = _root.get_local_mouse_position()
+	_drag_ghost.position = mouse_local
+	if not _drag_moved and mouse_local.distance_to(_press_local) > 5.0:
+		_drag_moved = true
+
+
+func _input(event: InputEvent) -> void:
+	if _drag_payload == null:
+		return
+	if event is InputEventMouseMotion:
+		# 鼠标移动当帧就对一次，不等 _process
+		_drag_ghost.position = _root.get_local_mouse_position()
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_finish_drag()
+	elif event is InputEventKey:
+		var key: InputEventKey = event as InputEventKey
+		if key.pressed and not key.echo:
+			if key.keycode == KEY_R:
+				_drag_payload.rotate_cw()
+				_drag_ghost.queue_redraw()
+			elif key.keycode == KEY_ESCAPE:
+				_end_drag()
+				_refresh()
+
+
+func _finish_drag() -> void:
+	if _drag_payload == null:
+		return
+	var payload: DragPayload = _drag_payload
+	var mouse_local: Vector2 = _root.get_local_mouse_position()
+	var mouse_global: Vector2 = _local_to_global(_root, mouse_local)
+	var moved: bool = _drag_moved or mouse_local.distance_to(_press_local) > 5.0
+	var handled: bool = false
+	for view: GridGridView in _views:
+		if not is_instance_valid(view) or not view.visible:
+			continue
+		if not view.get_global_rect().has_point(mouse_global):
+			continue
+		var local: Vector2 = _global_to_local(view, mouse_global)
+		if not view.can_drop_at(payload, local):
+			continue
+		var origin: Vector2i = view.drop_origin_at(payload, local)
+		if _apply_drop(view, payload, origin):
+			handled = true
+			break
+	if not handled and not moved and payload.source == "loot":
+		# 只是点了一下容器格子里的物品 → 自动放进背包
+		_pickup_from_container(payload.uid)
+	_end_drag()
+	_refresh()
+
+
+func _end_drag() -> void:
+	_drag_payload = null
+	_drag_source = null
+	if _drag_ghost != null:
+		_drag_ghost.visible = false
+	for view: GridGridView in _views:
+		if is_instance_valid(view):
+			view.set_dragging_uid(-1)
+
+
+## 松手落点的分发：看清是"从哪个网格拖到哪个网格"。返回是否处理成功。
+func _apply_drop(view: GridGridView, payload: DragPayload, origin: Vector2i) -> bool:
+	var def: Dictionary = LootCatalog.item_def(payload.def_id)
+	var def_name: String = String(def.get("name", payload.def_id))
+	var suffix: String = "（已旋转）" if payload.rotated else ""
+	if view == _backpack_view and payload.source == "backpack":
+		send_command(MoveBackpackItemCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
+		_set_log("移动：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		return true
+	if view == _stash_grid and payload.source == "backpack":
+		var spot: Vector2i = _inventory.find_free_spot(_stash, payload.def_id)
+		if spot.x < 0:
+			spot = _inventory.find_free_spot(_stash, payload.def_id, -1, true)
+		if spot.x < 0:
+			_set_log("仓库放不下【%s】：仓库满了。" % def_name)
+			return false
+		send_command(StoreItemCommand.new(payload.uid))
+		_set_log("存入仓库：%s → 仓库 (%d,%d)" % [def_name, spot.x, spot.y])
+		return true
+	if view == _backpack_view and payload.source == "stash":
+		send_command(TakeFromStashCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
+		_set_log("从仓库取出：%s → 背包 (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		return true
+	if view == _backpack_view and payload.source == "loot":
+		var active_id: int = int(_loot.active_container_id.get_value())
+		send_command(PickupLootCommand.new(active_id, payload.uid, origin.x, origin.y, payload.rotated))
+		_set_log("从容器格子取出：%s → 背包 (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		return true
+	return false
+
+
+## 点一下容器格子里的物品（没拖动）→ 自动放进背包。
+func _pickup_from_container(uid: int) -> void:
+	var active_id: int = int(_loot.active_container_id.get_value())
+	if active_id < 0:
+		return
+	var def_id: String = ""
+	for item: Dictionary in _loot.get_loot(active_id):
+		if int(item.get("uid", 0)) == uid:
+			def_id = String(item.get("def_id", ""))
+			break
+	if def_id == "":
+		return
+	var def: Dictionary = LootCatalog.item_def(def_id)
+	var spot: Vector2i = _inventory.find_free_spot(_backpack, def_id)
+	if spot.x < 0:
+		spot = _inventory.find_free_spot(_backpack, def_id, -1, true)
+	if spot.x < 0:
+		_set_log("背包放不下【%s】：没有合适的空位，先整理或把物品拖进仓库。" % String(def.get("name", def_id)))
+		return
+	send_command(PickupLootCommand.new(active_id, uid))
+	_set_log("放进背包：%s → (%d,%d)。" % [String(def.get("name", def_id)), spot.x, spot.y])
+
+
 # ---------------------------------------------------------------- 刷新界面
 
 func _on_model_changed(_value: int) -> void:
@@ -99,6 +260,7 @@ func _refresh() -> void:
 	_refresh_slot_status()
 	_refresh_loot_area()
 	_backpack_view.set_state(_backpack.get_items())
+	_stash_grid.set_state(_stash.get_items())
 
 	var summary: Dictionary = send_query(BackpackSummaryQuery.new())
 	_summary_label.text = "已用 %d / %d 格 · 物品 %d 件 · 总价值 %d" % [
@@ -107,10 +269,9 @@ func _refresh() -> void:
 		int(summary.get("item_count", 0)),
 		int(summary.get("total_value", 0)),
 	]
-	_refresh_stash_list()
 
 
-## 左侧搜索区：没点容器时什么都不显示；搜索中显示转圈；搜完显示格子。
+## 左侧搜索区：没点容器时什么都不显示；搜索中显示转圈；搜完显示格子（占格与背包一致）。
 func _refresh_loot_area() -> void:
 	var active_id: int = int(_loot.active_container_id.get_value())
 	var active: Dictionary = _loot.get_active_container()
@@ -141,7 +302,6 @@ func _refresh_loot_area() -> void:
 			_search_timer.start()
 		return
 
-	# 不在搜索中：停表。已搜完 → 显示格子；未开始/异常 → 隐藏
 	if not _search_timer.is_stopped():
 		_search_timer.stop()
 	_ring_center.visible = false
@@ -156,7 +316,7 @@ func _refresh_loot_area() -> void:
 		else:
 			_loot_title.text = "【%s】物品 %d 件（点一下放进背包，或拖到背包格子）" % [container_name, loot.size()]
 			_loot_grid.visible = true
-			_loot_grid.set_loot(loot)
+			_loot_grid.set_state(loot)
 	else:
 		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
 		_loot_title.visible = false
@@ -176,31 +336,6 @@ func _refresh_slot_status() -> void:
 			slot.set_status("搜索中 %d/%d" % [int(container.get("done", 0)), int(container.get("total", 0))])
 		else:
 			slot.set_status("未搜索")
-
-
-func _clear_children(box: VBoxContainer) -> void:
-	for child: Node in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
-
-
-func _refresh_stash_list() -> void:
-	_clear_children(_stash_list)
-	var items: Array[Dictionary] = _stash.get_items()
-	if items.is_empty():
-		var empty := Label.new()
-		empty.text = "（仓库是空的：把背包物品拖到这一栏）"
-		empty.modulate = Color(0.60, 0.63, 0.70)
-		_stash_list.add_child(empty)
-		return
-	for item: Dictionary in items:
-		var def_id: String = String(item.get("def_id", ""))
-		if LootCatalog.item_def(def_id).is_empty():
-			continue
-		var row := StashItemRow.new()
-		row.setup(int(item.get("uid", 0)), def_id)
-		row.backpack_dropped.connect(_on_stash_row_dropped)
-		_stash_list.add_child(row)
 
 
 # ---------------------------------------------------------------- 交互
@@ -231,83 +366,25 @@ func _on_search_timer_timeout() -> void:
 		send_command(SearchTurnCommand.new())
 
 
-## 容器物品格子被点了一下 → 自动放进背包（先不旋转，放不下再试旋转）。
-func _on_loot_grid_clicked(index: int) -> void:
-	var active_id: int = int(_loot.active_container_id.get_value())
-	if active_id < 0:
-		return
-	var loot: Array[Dictionary] = _loot.get_loot(active_id)
-	if index < 0 or index >= loot.size():
-		return
-	var def_id: String = String(loot[index].get("def_id", ""))
-	var def: Dictionary = LootCatalog.item_def(def_id)
-	var spot: Vector2i = _inventory.find_free_spot(_backpack, def_id)
-	if spot.x < 0:
-		spot = _inventory.find_free_spot(_backpack, def_id, -1, true)
-	if spot.x < 0:
-		_set_log("背包放不下【%s】：没有合适的空位，先整理或拖进仓库。" % String(def.get("name", def_id)))
-		return
-	send_command(PickupLootCommand.new(active_id, index))
-	_set_log("放进背包：%s → (%d,%d)。" % [String(def.get("name", def_id)), spot.x, spot.y])
-
-
-## BackpackView 的落点校验：把布尔问题转成 CanPlaceQuery（只读）。
-func _can_place(def_id: String, x: int, y: int, ignore_uid: int, rotated: bool) -> bool:
-	return bool(send_query(CanPlaceQuery.new(def_id, x, y, ignore_uid, rotated)))
-
-
-func _on_backpack_item_dropped(payload: DragPayload, origin: Vector2i) -> void:
-	var def: Dictionary = LootCatalog.item_def(payload.def_id)
-	var suffix: String = "（已旋转）" if payload.rotated else ""
-	if payload.source == "backpack":
-		send_command(MoveBackpackItemCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
-		_set_log("移动：%s → (%d,%d)%s" % [String(def.get("name", payload.def_id)), origin.x, origin.y, suffix])
-	elif payload.source == "stash":
-		send_command(TakeFromStashCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
-		_set_log("从仓库取出：%s → 背包 (%d,%d)%s" % [String(def.get("name", payload.def_id)), origin.x, origin.y, suffix])
-	elif payload.source == "loot":
-		var active_id: int = int(_loot.active_container_id.get_value())
-		var loot: Array[Dictionary] = _loot.get_loot(active_id)
-		var index: int = -1
-		for i: int in range(loot.size()):
-			if int(loot[i].get("uid", 0)) == payload.uid:
-				index = i
-				break
-		if index >= 0:
-			send_command(PickupLootCommand.new(active_id, index, origin.x, origin.y, payload.rotated))
-			_set_log("从容器取出：%s → 背包 (%d,%d)%s" % [String(def.get("name", payload.def_id)), origin.x, origin.y, suffix])
-	_refresh()
-
-
-func _on_stash_row_dropped(payload: DragPayload) -> void:
-	_store_payload(payload)
-
-
-func _on_stash_drop_requested(payload: DragPayload) -> void:
-	_store_payload(payload)
-
-
-func _store_payload(payload: DragPayload) -> void:
-	if payload.source != "backpack":
-		return
-	var def: Dictionary = LootCatalog.item_def(payload.def_id)
-	send_command(StoreItemCommand.new(payload.uid))
-	_refresh()
-	_set_log("存入仓库：%s。" % String(def.get("name", payload.def_id)))
-
-
 func _on_store_all_pressed() -> void:
 	var items: Array[Dictionary] = _backpack.get_items()
 	if items.is_empty():
 		_set_log("背包是空的。")
 		return
+	var before: int = _stash.item_count()
 	for item: Dictionary in items:
 		send_command(StoreItemCommand.new(int(item.get("uid", 0))))
+	var stored: int = _stash.item_count() - before
 	_refresh()
-	_set_log("背包里的 %d 件物品已全部存入仓库。" % items.size())
+	if stored < items.size():
+		_set_log("已存入仓库 %d 件；仓库放不下，还有 %d 件留在背包。" % [stored, items.size() - stored])
+	else:
+		_set_log("背包里的 %d 件物品已全部存入仓库。" % stored)
 
 
 func _on_reset_pressed() -> void:
+	if _drag_payload != null:
+		_end_drag()
 	send_command(ResetRunCommand.new())
 	_refresh()
 	_set_log("演示已重置：所有容器回到未搜索，背包与仓库清空。")

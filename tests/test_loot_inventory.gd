@@ -21,6 +21,8 @@ func _process(_delta: float) -> bool:
 	failures += _t_roll_tiers_are_bounded()
 	failures += _t_pickup_respects_capacity_and_removes_pending()
 	failures += _t_pickup_loot_at_cell_with_rotation()
+	failures += _t_stash_is_a_grid_with_footprints()
+	failures += _t_container_loot_grid_uses_footprints()
 	failures += _t_move_command_rejects_overlap_and_accepts_valid()
 	failures += _t_store_and_take_roundtrip()
 	failures += _t_summary_query_counts_cells_and_value()
@@ -64,6 +66,14 @@ func _make_architecture() -> GxArchitecture:
 	return architecture
 
 
+func _seed_loot(architecture: GxArchitecture, container_id: int, item: Dictionary) -> void:
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	GxWriteGuard.begin()
+	inventory.auto_place(loot_model.get_loot_grid(container_id), item)
+	GxWriteGuard.end()
+
+
 func _t_catalog_is_consistent() -> int:
 	var expected_turns := {"white": 2, "green": 4, "blue": 6, "purple": 8, "gold": 10}
 	for tier: String in LootCatalog.container_tiers():
@@ -87,7 +97,7 @@ func _t_catalog_is_consistent() -> int:
 		var def: Dictionary = LootCatalog.item_def(def_id)
 		var w: int = int(def.get("w", 0))
 		var h: int = int(def.get("h", 0))
-		if w <= 0 or h <= 0 or w > BackpackModel.WIDTH or h > BackpackModel.HEIGHT:
+		if w <= 0 or h <= 0 or w > GridModel.DEFAULT_WIDTH or h > GridModel.DEFAULT_HEIGHT:
 			return _fail("item '%s' has an invalid footprint" % def_id)
 		if int(def.get("value", -1)) <= 0:
 			return _fail("item '%s' needs a positive value" % def_id)
@@ -109,7 +119,7 @@ func _t_fits_bounds_and_overlap() -> int:
 		return _fail("(2,2) is occupied by the 2x2 item")
 	if not inventory.fits(backpack, "gear", 3, 1):
 		return _fail("(3,1) should be free next to the 2x2 item")
-	if inventory.fits(backpack, "gear", BackpackModel.WIDTH, 0):
+	if inventory.fits(backpack, "gear", GridModel.DEFAULT_WIDTH, 0):
 		return _fail("out of bounds x must not fit")
 	if inventory.fits(backpack, "kings_crown", 4, 0):
 		return _fail("a 3x4 item at x=4 must not fit in a 6-wide backpack")
@@ -133,7 +143,7 @@ func _t_auto_place_finds_spot_and_respects_capacity() -> int:
 			return _fail("auto_place should fit 2x2 item #%d into a 6x4 backpack" % (i + 1))
 	if inventory.auto_place(backpack, {"uid": 99, "def_id": "gear"}):
 		return _fail("a full backpack must reject a 1x1 item")
-	if inventory.used_cells(backpack) != BackpackModel.WIDTH * BackpackModel.HEIGHT:
+	if inventory.used_cells(backpack) != GridModel.DEFAULT_WIDTH * GridModel.DEFAULT_HEIGHT:
 		return _fail("six 2x2 items should use all 24 cells, used=%d" % inventory.used_cells(backpack))
 	return 0
 
@@ -259,11 +269,9 @@ func _t_pickup_respects_capacity_and_removes_pending() -> int:
 	# 注册两个容器，确认拾取只动指定容器的列表
 	architecture.send_command(RegisterContainerCommand.new(0, "white"))
 	architecture.send_command(RegisterContainerCommand.new(1, "white"))
-	GxWriteGuard.begin()
-	loot_model.add_loot(0, {"uid": 201, "def_id": "gear"})
-	loot_model.add_loot(1, {"uid": 301, "def_id": "gear"})
-	GxWriteGuard.end()
-	architecture.send_command(PickupLootCommand.new(0, 0))
+	_seed_loot(architecture, 0, {"uid": 201, "def_id": "gear"})
+	_seed_loot(architecture, 1, {"uid": 301, "def_id": "gear"})
+	architecture.send_command(PickupLootCommand.new(0, 201))
 	if not loot_model.get_loot(0).is_empty():
 		return _fail("a successful pickup must remove the item from that container's list")
 	if loot_model.get_loot(1).size() != 1:
@@ -275,14 +283,14 @@ func _t_pickup_respects_capacity_and_removes_pending() -> int:
 	GxWriteGuard.begin()
 	backpack.add_item({"uid": 101, "def_id": "kings_crown", "x": 0, "y": 0})
 	backpack.add_item({"uid": 102, "def_id": "kings_crown", "x": 3, "y": 0})
-	loot_model.add_loot(0, {"uid": 202, "def_id": "gear"})
 	GxWriteGuard.end()
-	architecture.send_command(PickupLootCommand.new(0, 0))
+	_seed_loot(architecture, 0, {"uid": 202, "def_id": "gear"})
+	architecture.send_command(PickupLootCommand.new(0, 202))
 	if loot_model.get_loot(0).size() != 1:
 		return _fail("a full 24-cell backpack must reject the pickup")
 	if backpack.get_items().size() != 2:
 		return _fail("a rejected pickup must not change the backpack")
-	architecture.send_command(PickupLootCommand.new(0, 5))
+	architecture.send_command(PickupLootCommand.new(0, 999))
 	if loot_model.get_loot(0).size() != 1:
 		return _fail("an out-of-range loot index must be a no-op")
 	return 0
@@ -292,11 +300,9 @@ func _t_pickup_loot_at_cell_with_rotation() -> int:
 	var backpack := architecture.get_model(BackpackModel) as BackpackModel
 	var loot_model := architecture.get_model(LootModel) as LootModel
 	architecture.send_command(RegisterContainerCommand.new(0, "white"))
-	GxWriteGuard.begin()
-	loot_model.add_loot(0, {"uid": 401, "def_id": "bolt"})
-	GxWriteGuard.end()
+	_seed_loot(architecture, 0, {"uid": 401, "def_id": "bolt"})
 	# 指定坐标 + 旋转：放到 (4,0) → 2x1
-	architecture.send_command(PickupLootCommand.new(0, 0, 4, 0, true))
+	architecture.send_command(PickupLootCommand.new(0, 401, 4, 0, true))
 	var item: Dictionary = backpack.item_by_uid(401)
 	if item.is_empty():
 		return _fail("PickupLootCommand with a cell target should place the item")
@@ -305,10 +311,8 @@ func _t_pickup_loot_at_cell_with_rotation() -> int:
 	if not loot_model.get_loot(0).is_empty():
 		return _fail("the picked item should leave the container list")
 	# 越界落点（旋转后 2x1 放到 x=5）：拒绝，物品留在容器列表
-	GxWriteGuard.begin()
-	loot_model.add_loot(0, {"uid": 402, "def_id": "bolt"})
-	GxWriteGuard.end()
-	architecture.send_command(PickupLootCommand.new(0, 0, 5, 0, true))
+	_seed_loot(architecture, 0, {"uid": 402, "def_id": "bolt"})
+	architecture.send_command(PickupLootCommand.new(0, 402, 5, 0, true))
 	if loot_model.get_loot(0).size() != 1:
 		return _fail("an out-of-bounds cell target must refuse the pickup")
 	return 0
@@ -547,6 +551,60 @@ func _t_drag_payload_rotation() -> int:
 	# 连按两次 R = 转 180°：朝向回到原样，但抓取格换了位置
 	if payload.rotated or payload.offset != Vector2i(0, 2):
 		return _fail("two clockwise turns should give a 180-degree offset (0,2), got %s" % str(payload.offset))
+	return 0
+
+
+func _t_stash_is_a_grid_with_footprints() -> int:
+	var inventory := InventorySystem.new()
+	var stash := StashModel.new()
+	if not inventory.auto_place(stash, {"uid": 1, "def_id": "saw_disk"}):
+		return _fail("stash should auto-place a 2x2 item on its 6x4 grid")
+	if inventory.used_cells(stash) != 4:
+		return _fail("a 2x2 item should occupy 4 cells in the stash, got %d" % inventory.used_cells(stash))
+	var placed: Dictionary = stash.item_by_uid(1)
+	if not placed.has("x") or not placed.has("y"):
+		return _fail("stored stash items must carry grid coordinates")
+	if not inventory.auto_place(stash, {"uid": 2, "def_id": "kings_crown"}):
+		return _fail("stash should accept a 3x4 crown beside the 2x2 item")
+	if inventory.auto_place(stash, {"uid": 3, "def_id": "kings_crown"}):
+		return _fail("stash has only 8 cells left and must reject a second 3x4 crown")
+	if not inventory.auto_place(stash, {"uid": 4, "def_id": "bolt"}):
+		return _fail("a 1x2 bolt should still fit in the remaining stash space")
+	return 0
+
+
+func _t_container_loot_grid_uses_footprints() -> int:
+	var architecture := _make_architecture()
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	architecture.send_command(RegisterContainerCommand.new(0, "green"))
+	architecture.send_command(OpenContainerCommand.new(0))
+	for _i: int in range(4):
+		architecture.send_command(SearchTurnCommand.new())
+	var grid: GridModel = loot_model.get_loot_grid(0)
+	if grid == null:
+		return _fail("a container should own a loot grid")
+	var items: Array[Dictionary] = grid.get_items()
+	if items.is_empty():
+		return _fail("a searched green container should hold 1-2 items in its loot grid")
+	if grid.width != 6 or grid.height != 4:
+		return _fail("container loot grid should be 6x4, got %dx%d" % [grid.width, grid.height])
+	for i: int in range(items.size()):
+		var a: Dictionary = items[i]
+		var sa: Vector2i = LootCatalog.item_size(String(a.get("def_id", "")), bool(a.get("rotated", false)))
+		var ax: int = int(a.get("x", -1))
+		var ay: int = int(a.get("y", -1))
+		if ax < 0 or ay < 0 or ax + sa.x > grid.width or ay + sa.y > grid.height:
+			return _fail("container item %d is out of the 6x4 loot grid" % i)
+		for j: int in range(i + 1, items.size()):
+			var b: Dictionary = items[j]
+			var sb: Vector2i = LootCatalog.item_size(String(b.get("def_id", "")), bool(b.get("rotated", false)))
+			var bx: int = int(b.get("x", -1))
+			var by: int = int(b.get("y", -1))
+			if ax < bx + sb.x and bx < ax + sa.x and ay < by + sb.y and by < ay + sa.y:
+				return _fail("container loot grid items %d and %d overlap" % [i, j])
+	if inventory.used_cells(grid) < items.size():
+		return _fail("footprints in the loot grid should count at least 1 cell per item")
 	return 0
 
 
