@@ -10,6 +10,7 @@ GODOT="${GODOT:-godot}"
 PROJECT_DIR="${PROJECT_DIR:-$(pwd)}"
 SUITES=(
 	test_loot_inventory
+	test_battle_logic
 	test_visual_style
 )
 
