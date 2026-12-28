@@ -49,6 +49,10 @@ var _window_active: bool = false
 var _window_done: bool = false
 var _window_remaining: float = 0.0
 var _window_move: Vector2i = Vector2i.ZERO
+## 本窗口红区（来自 intent.cells）：按空格弹反前要先确认玩家此刻站在红区内。
+var _window_cells: Array[Vector2i] = []
+## 窗口里是否按了空格弹反。
+var _window_parry: bool = false
 
 # 暂停面板
 var _pause_open: bool = false
@@ -328,12 +332,26 @@ func _input(event: InputEvent) -> void:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
 			return
-		# 1) 借步窗口优先：方向键/WASD = 走 1 格（闪避/弹反），暂停也不能打断判定
+		# 1) 交锋窗口优先：空格 = 弹反（站在红区内 + 耗 1 能量，只受能量限制），方向键/WASD = 借步走 1 格（闪避/走位，每敌方阶段 1 次）；暂停也不能打断判定
 		var code := _settings.translated(key.keycode)
 		if _window_active and not _window_done:
+			if code == KEY_SPACE:
+				get_viewport().set_input_as_handled()
+				if _model.energy < BattleModel.PARRY_COST:
+					_board.spawn_popup(_model.player_pos, "能量不足", Color(0.86, 0.90, 0.98), 0.7, 15)
+				elif not _window_cells.has(_model.player_pos):
+					_board.spawn_popup(_model.player_pos, "不在红区内", Color(0.86, 0.90, 0.98), 0.7, 15)
+				else:
+					_window_parry = true
+					_window_done = true
+					_board.update_window(_window_remaining, Vector2i.ZERO, true)
+				return
 			var wdir: Vector2i = _key_to_dir(code)
 			if wdir != Vector2i.ZERO:
 				get_viewport().set_input_as_handled()
+				if not _model.borrow_available:
+					_board.spawn_popup(_model.player_pos, "借步已用", Color(0.86, 0.90, 0.98), 0.7, 15)
+					return
 				_window_move = wdir
 				_window_done = true
 				_board.update_window(_window_remaining, _window_move)
@@ -450,6 +468,7 @@ func _run_enemy_phase() -> void:
 		var eid: int = int(pending.get("id", -1))
 		var intent: Dictionary = pending.get("intent", {})
 		var move: Vector2i = Vector2i.ZERO
+		var parry: bool = false
 		var is_attack: bool = String(intent.get("kind", "")) == "attack"
 		var reachable := true
 		if is_attack and _model.reveal_radius > 0:
@@ -459,9 +478,11 @@ func _run_enemy_phase() -> void:
 				if absi(delta.x) + absi(delta.y) <= 1:
 					reachable = true
 					break
-		if is_attack and reachable and _model.borrow_available:
+		# 窗口开给两种输入：还在额度内的借步（方向键）或付得起 1 格能量的弹反（空格）。
+		if is_attack and reachable and (_model.borrow_available or _model.energy >= BattleModel.PARRY_COST):
 			move = await _open_window(pending)
-		send_command(ResolveEnemyActionCommand.new(eid, move))
+			parry = _window_parry
+		send_command(ResolveEnemyActionCommand.new(eid, move, parry))
 
 
 func _open_window(enemy: Dictionary) -> Vector2i:
@@ -478,6 +499,8 @@ func _open_window(enemy: Dictionary) -> Vector2i:
 	_window_done = false
 	_window_remaining = WINDOW_TIME + (0.25 if _model.has_gear and _model.kit.y == 2 else 0.0)
 	_window_move = Vector2i.ZERO
+	_window_cells = cells
+	_window_parry = false
 	if sfx_warn != null:
 		AudioManager.play_sfx(sfx_warn, -7)
 	_board.set_window(cells, _window_remaining)
@@ -494,7 +517,7 @@ func _process(delta: float) -> void:
 	if not _window_active or _window_done:
 		return
 	_window_remaining -= delta
-	_board.update_window(_window_remaining, _window_move)
+	_board.update_window(_window_remaining, _window_move, _window_parry)
 	if _window_remaining <= 0.0:
 		_window_done = true
 

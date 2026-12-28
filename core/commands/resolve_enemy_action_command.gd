@@ -5,18 +5,22 @@ extends GxCommand
 ## 借步 = 一次真实走位（墙/敌人/边界挡得住），每敌方阶段只有 1 次额度：
 ##   · 红区内 → 走出红区：完美闪避（0 伤）+ 下次攻击 +50%
 ##   · 红区内 → 仍在红区（横移/没走动）：吃原伤害
-##   · 红区外 → 朝攻击者方向踏入红区：弹反（反 100% 伤害 + 攻击者硬直）
-##   · 红区外 → 踏入红区但方向不对：吃原伤害
+##   · 红区外 → 踏入红区：吃原伤害（走位踏入不再算弹反）
 ##   · 红区外 → 没踏进红区：打空（0 伤）
 ## 窗口里按了方向键就算用掉本阶段额度（走没走成都算），防止无脑连按。
+## parry：窗口里按空格请求弹反（不占借步额度，只受能量限制）——
+##   必须「此刻站在红区内 + 能量 >= BattleModel.PARRY_COST」才成立：扣 1 能量 → 反弹 100% 伤害 + 攻击者硬直
+##   （反死原地变死亡宝箱）；不成立则不扣能量、按原判定结算（在区内吃伤害 / 区外打空）。
 
 var _enemy_id: int
 var _window_move: Vector2i
+var _parry: bool
 
 
-func _init(enemy_id: int, window_move: Vector2i = Vector2i.ZERO) -> void:
+func _init(enemy_id: int, window_move: Vector2i = Vector2i.ZERO, parry: bool = false) -> void:
 	_enemy_id = enemy_id
 	_window_move = window_move
+	_parry = parry
 
 
 func _on_execute() -> void:
@@ -86,7 +90,10 @@ func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary
 	var enemy_pos: Vector2i = enemy.get("pos", Vector2i.ZERO)
 	var start_pos: Vector2i = model.player_pos
 	var step: Vector2i = Vector2i.ZERO
-	if _window_move != Vector2i.ZERO and model.borrow_available:
+	var parry_ok: bool = _parry and system.can_parry(cells, start_pos, model.energy)
+	if parry_ok:
+		model.set_energy(model.energy - BattleModel.PARRY_COST)
+	elif _window_move != Vector2i.ZERO and model.borrow_available:
 		model.consume_borrow()
 		if system.is_dir4(_window_move):
 			step = _window_move
@@ -98,7 +105,7 @@ func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary
 	if model.player_hp <= 0:
 		return
 	var end_pos: Vector2i = model.player_pos
-	var outcome: String = system.evaluate_window(cells, start_pos, end_pos, step, enemy_pos)
+	var outcome: String = "parry" if parry_ok else system.evaluate_window(cells, start_pos, end_pos)
 	if model.has_gear and model.kit.z == 2 and outcome in ["dodge", "parry"]:
 		model.set_player_hp(model.player_hp + 8)
 	match outcome:

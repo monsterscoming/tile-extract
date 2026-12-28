@@ -1,7 +1,7 @@
 extends SceneTree
 ## 项目层回归：战斗（D2）—— 关卡加载（满铺色块）、移动与回合流转、四消（主角万能格 /
 ## 多色同消 / 主角格重刷 / 重刷保底）、攻击耗能/击杀/胜负/闪避增伤、敌人意图、
-## 借步窗口严格判定（闪避/弹反/命中/打空）、每敌方阶段 1 次借步额度、胜利奖励、补给。
+## 交锋窗口判定（闪避/命中/打空）、空格弹反（耗 1 能量、仅红区内、只受能量限制）、每敌方阶段 1 次借步额度、胜利奖励、补给。
 ## Run: godot --headless --path . --script res://tests/test_battle_logic.gd
 
 var _done := false
@@ -773,45 +773,48 @@ func _t_dodge_bonus_boosts_next_attack() -> int:
 	return 0
 
 
-## 借步窗口结果判定（纯函数）：严格按 卡片魔王 规则。
+## 交锋窗口结果判定（纯函数）：走出红区=闪避；其余吃招；区外=打空；踏入红区不再算弹反。
+## 弹反改由空格触发，条件单独由 can_parry 判：站在红区内 + 能量 ≥ PARRY_COST。
 func _t_window_evaluate_strict_rules() -> int:
 	var architecture := _fresh()
 	var system := architecture.get_system(BattleSystem) as BattleSystem
 	var cells: Array = [Vector2i(2, 2), Vector2i(3, 2)]
 	# 红区内 → 走出红区 = 闪避
-	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 1), Vector2i(0, -1), Vector2i(4, 2)) != "dodge":
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 1)) != "dodge":
 		return _fail("leaving the red zone from inside should be a dodge")
-	# 红区内 → 在红区内横移 = 命中（不再算弹反）
-	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 0), Vector2i(4, 2)) != "hit":
-		return _fail("moving inside the red zone must be a hit, not a parry")
+	# 红区内 → 在红区内横移 = 命中
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(3, 2)) != "hit":
+		return _fail("moving inside the red zone must be a hit")
 	# 红区内 → 没动（没按/撞墙） = 命中
-	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 2), Vector2i(-1, 0), Vector2i(4, 2)) != "hit":
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 2)) != "hit":
 		return _fail("staying inside the red zone must be a hit")
-	# 红区外 → 朝敌人踏入红区 = 弹反（敌人 (4,2)，玩家从 (1,2) 向右踏进 (2,2)）
-	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(4, 2)) != "parry":
-		return _fail("stepping into the red zone toward the enemy should be a parry")
-	# 红区外 → 背离敌人踏入红区 = 命中（敌人 (0,2)，玩家从 (1,2) 向右踏进 (2,2)）
-	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(0, 2)) != "hit":
-		return _fail("stepping into the red zone away from the enemy must be a hit")
-	# 红区外 → 横向踏入红区（与敌人同轴差为 0 的轴）= 命中（敌人 (1,0)，玩家从 (1,2) 向右踏进 (2,2)）
-	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(1, 0)) != "hit":
-		return _fail("stepping laterally into the red zone must be a hit, not a parry")
+	# 红区外 → 踏入红区（无论方向）= 命中：走位踏入不再算弹反
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2)) != "hit":
+		return _fail("stepping into the red zone must be a hit, never a parry")
 	# 红区外 → 一直在外 = 打空
-	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(1, 1), Vector2i(0, -1), Vector2i(4, 2)) != "miss":
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(1, 1)) != "miss":
 		return _fail("staying outside the red zone should be a whiff")
-	if system.step_moves_toward(Vector2i(1, 2), Vector2i(0, 0), Vector2i(4, 2)):
-		return _fail("a zero step must never count as moving toward the enemy")
+	# can_parry：站在红区内 + 能量够付 PARRY_COST 才成立
+	if BattleModel.PARRY_COST != 1:
+		return _fail("parry should cost exactly 1 energy, got %d" % BattleModel.PARRY_COST)
+	if not system.can_parry(cells, Vector2i(2, 2), BattleModel.PARRY_COST):
+		return _fail("parry should be allowed when inside the red zone with enough energy")
+	if system.can_parry(cells, Vector2i(2, 2), BattleModel.PARRY_COST - 1):
+		return _fail("parry must be denied when energy is below PARRY_COST")
+	if system.can_parry(cells, Vector2i(1, 2), 9):
+		return _fail("parry must be denied when the player is outside the red zone")
 	return 0
 
 
-## 借步窗口与 Command 结算：受击 / 闪避 / 弹反 / 额度已用无法再借步 / 打空。
+## 交锋窗口与 Command 结算：受击 / 闪避 / 空格弹反（耗能、反伤+硬直）/ 额度已用无法再借步 / 打空。
 ## 弩手（id 2）放在 (7,5)。玩家在 (8,5) 时 line3 红区 = (8,5),(9,5),(10,5)。
 func _t_window_borrow_and_enemy_resolution() -> int:
-	var setup := func(architecture: GxArchitecture, player_pos: Vector2i) -> Dictionary:
+	var setup := func(architecture: GxArchitecture, player_pos: Vector2i, energy: int = 0) -> Dictionary:
 		var model := architecture.get_model(BattleModel) as BattleModel
 		var system := architecture.get_system(BattleSystem) as BattleSystem
 		GxWriteGuard.begin()
 		model.set_player_pos(player_pos)
+		model.set_energy(energy)
 		model.set_facing(Vector2i(-1, 0))
 		model.set_enemy_pos(2, Vector2i(7, 5))
 		model.set_enemy_counter(2, 0)
@@ -859,13 +862,16 @@ func _t_window_borrow_and_enemy_resolution() -> int:
 	if model.facing != Vector2i(0, -1):
 		return _fail("a window step should turn facing to the step direction (0,-1), got %s" % str(model.facing))
 
-	# 3) 弹反：玩家红区外 (8,4)，按 ↓ 朝弩手方向踏入 (8,5) → 反弹 15（55 -> 40）+ 硬直
+	# 3) 空格弹反：红区内 (8,5) 能量 3 按空格 → 原地不动、扣 1 能量、反弹 15（55 -> 40）+ 硬直，
+	#    不占借步额度（弹反只受能量限制）
 	architecture = _fresh()
 	model = architecture.get_model(BattleModel) as BattleModel
-	setup.call(architecture, Vector2i(8, 4))
-	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(0, 1)))
+	setup.call(architecture, Vector2i(8, 5), 3)
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO, true))
 	if model.player_pos != Vector2i(8, 5):
-		return _fail("parry step should enter the red zone at (8,5), got %s" % str(model.player_pos))
+		return _fail("a space parry must not move the player, got %s" % str(model.player_pos))
+	if model.energy != 2:
+		return _fail("a parry should cost 1 energy (3 -> 2), got %d" % model.energy)
 	var crossbow: Dictionary = model.enemy_by_id(2)
 	if int(crossbow.get("hp", 0)) != 40:
 		return _fail("parry should reflect 15 damage (55 -> 40), got %s" % str(crossbow.get("hp", -1)))
@@ -875,13 +881,90 @@ func _t_window_borrow_and_enemy_resolution() -> int:
 		return _fail("a parry should take 0 damage")
 	if model.dodge_bonus_ready:
 		return _fail("a parry should not also grant the dodge bonus")
+	if not model.borrow_available:
+		return _fail("a parry consumes energy only, never the borrow budget")
 	_resolve_enemy_phase(architecture)
 	if model.phase != "player":
 		return _fail("enemy phase should end after all enemies acted")
 	if String(model.enemy_by_id(2).get("intent", {}).get("kind", "")) != "wait":
 		return _fail("a staggered enemy should waste its next action (intent = wait)")
 
-	# 4) 额度已用：同一敌方阶段再次借步无效（按了方向也不动，照吃伤害）
+	# 4) 走位踏入红区不再弹反：红区外 (8,4) 按 ↓ 踏进 (8,5) → 吃 15 伤害，能量不动、额度照扣
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	setup.call(architecture, Vector2i(8, 4), 3)
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(0, 1)))
+	if model.player_pos != Vector2i(8, 5):
+		return _fail("a borrow step should still enter the red zone at (8,5), got %s" % str(model.player_pos))
+	if model.player_hp != 85:
+		return _fail("stepping into the red zone must take the 15 damage now, got hp %d" % model.player_hp)
+	if model.energy != 3:
+		return _fail("a borrow step must not spend energy, got %d" % model.energy)
+	if int(model.enemy_by_id(2).get("hp", 0)) != 55:
+		return _fail("stepping into the red zone must not reflect damage anymore, got %s" % str(model.enemy_by_id(2).get("hp", -1)))
+	if model.borrow_available:
+		return _fail("using a borrow step should still consume the borrow budget")
+
+	# 5) 能量不足按空格弹不出来：红区内能量 0 按空格 → 不扣能量、照吃 15 伤害、不打敌人
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	setup.call(architecture, Vector2i(8, 5), 0)
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO, true))
+	if model.energy != 0:
+		return _fail("a failed parry must not spend energy, got %d" % model.energy)
+	if model.player_hp != 85:
+		return _fail("a parry without energy should take the 15 damage, got hp %d" % model.player_hp)
+	if int(model.enemy_by_id(2).get("hp", 0)) != 55:
+		return _fail("a parry without energy must not hurt the enemy")
+	if model.dodge_bonus_ready:
+		return _fail("a failed parry must not grant the dodge bonus")
+
+	# 6) 红区外按空格弹不出来：玩家在 (8,4) 能量 3 按空格 → 不扣能量、打空 0 伤害
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	setup.call(architecture, Vector2i(8, 4), 3)
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO, true))
+	if model.energy != 3:
+		return _fail("a parry outside the red zone must not spend energy, got %d" % model.energy)
+	if model.player_hp != 100:
+		return _fail("a parry outside the red zone resolves as a whiff (0 damage), got hp %d" % model.player_hp)
+	if int(model.enemy_by_id(2).get("hp", 0)) != 55:
+		return _fail("a parry outside the red zone must not hurt the enemy")
+
+	# 7) 只受能量限制：同一敌方阶段两个攻击你的敌人可各弹一次，各扣 1 能量、都不占借步额度
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	model.set_player_pos(Vector2i(8, 5))
+	model.set_energy(2)
+	model.set_facing(Vector2i(-1, 0))
+	# 近战兵（id 1）贴到 (8,4)：cross 红区 = (8,4),(8,3),(8,5),(7,4),(9,4)，也罩住玩家 (8,5)
+	model.set_enemy_pos(1, Vector2i(8, 4))
+	model.set_enemy_counter(1, 0)
+	model.set_enemy_pos(2, Vector2i(7, 5))
+	model.set_enemy_counter(2, 0)
+	system.compute_intents(model)
+	model.begin_enemy_phase()
+	GxWriteGuard.end()
+	if String(model.enemy_by_id(1).get("intent", {}).get("kind", "")) != "attack":
+		return _fail("melee at (8,4) should intend to attack the player at (8,5)")
+	architecture.send_command(ResolveEnemyActionCommand.new(1, Vector2i.ZERO, true))
+	if model.player_hp != 100 or int(model.enemy_by_id(1).get("hp", 0)) != 60:
+		return _fail("first parry should reflect 20 damage (80 -> 60) without hurting the player, hp %d / enemy %s" % [model.player_hp, str(model.enemy_by_id(1).get("hp", -1))])
+	if model.energy != 1:
+		return _fail("first parry should leave 1 energy (2 -> 1), got %d" % model.energy)
+	if not model.borrow_available:
+		return _fail("parrying must not consume the borrow budget")
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO, true))
+	if model.energy != 0:
+		return _fail("second parry in the same enemy phase should cost the last energy (1 -> 0), got %d" % model.energy)
+	if model.player_hp != 100 or int(model.enemy_by_id(2).get("hp", 0)) != 40:
+		return _fail("second parry should reflect 15 damage (55 -> 40) without hurting the player, hp %d / enemy %s" % [model.player_hp, str(model.enemy_by_id(2).get("hp", -1))])
+	if model.phase != "player":
+		return _fail("enemy phase should end after both enemies acted, phase=%s" % model.phase)
+
+	# 8) 额度已用：同一敌方阶段借步无效（按了方向也不动，照吃伤害）
 	architecture = _fresh()
 	model = architecture.get_model(BattleModel) as BattleModel
 	setup.call(architecture, Vector2i(8, 5))

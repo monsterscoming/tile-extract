@@ -94,6 +94,7 @@ var _match_previews: Dictionary = {}
 var _window_cells: Array[Vector2i] = []
 var _window_remaining: float = 0.0
 var _window_move: Vector2i = Vector2i.ZERO
+var _window_parry: bool = false
 var _window_active: bool = false
 
 # 位置/朝向的视觉插值（token："player" 或 "e<id>"）
@@ -263,13 +264,15 @@ func set_window(cells: Array[Vector2i], remaining: float) -> void:
 	_window_cells = cells
 	_window_remaining = remaining
 	_window_move = Vector2i.ZERO
+	_window_parry = false
 	_window_active = true
 	queue_redraw()
 
 
-func update_window(remaining: float, move: Vector2i) -> void:
+func update_window(remaining: float, move: Vector2i, parry: bool = false) -> void:
 	_window_remaining = remaining
 	_window_move = move
+	_window_parry = parry
 	queue_redraw()
 
 
@@ -277,6 +280,7 @@ func clear_window() -> void:
 	_window_active = false
 	_window_cells.clear()
 	_window_move = Vector2i.ZERO
+	_window_parry = false
 	queue_redraw()
 
 
@@ -941,7 +945,7 @@ func _draw() -> void:
 			var rect: Rect2 = _cell_rect(origin, cell, 5.0)
 			draw_rect(rect, Color(1.0, 0.25, 0.25, 0.28), true)
 			draw_rect(rect, Color(1.0, 0.35, 0.35, 0.85), false, 2.0)
-	# 4) 借步窗口：红区高亮 + 顶部提示
+	# 4) 交锋窗口：红区高亮 + 顶部提示（空格弹反 / 方向键借步）
 	if _window_active:
 		for cell: Vector2i in _window_cells:
 			if not _model.in_bounds(cell):
@@ -949,10 +953,15 @@ func _draw() -> void:
 			var rect: Rect2 = _cell_rect(origin, cell, 7.0)
 			draw_rect(rect, Color(1.0, 0.75, 0.3, 0.25), true)
 			draw_rect(rect, Color(1.0, 0.82, 0.42, 0.95), false, 2.5)
-		var text: String = "借步    %.2f s" % maxf(_window_remaining, 0.0)
-		if _window_move != Vector2i.ZERO:
+		var can_parry: bool = _model.energy >= BattleModel.PARRY_COST and _window_cells.has(_model.player_pos)
+		var text: String = "方向 借步    %.2f s（不在红区/能量不足）" % maxf(_window_remaining, 0.0)
+		if can_parry:
+			text = "空格 弹反(-%d能量) ｜ 方向 借步    %.2f s" % [BattleModel.PARRY_COST, maxf(_window_remaining, 0.0)]
+		if _window_parry:
+			text = "空格 弹反！    %.2f s" % maxf(_window_remaining, 0.0)
+		elif _window_move != Vector2i.ZERO:
 			text += " ｜ 已选 %s" % _dir_arrow(_window_move)
-		draw_rect(Rect2(size.x * 0.5 - 110, 0, 220, 34), Color(0.02, 0.06, 0.08, 0.95))
+		draw_rect(Rect2(size.x * 0.5 - 190, 0, 380, 34), Color(0.02, 0.06, 0.08, 0.95))
 		draw_string(font, Vector2(10.0, 24.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 15, Color(1.0, 0.86, 0.48))
 	# 4.5) 死亡宝箱：敌人倒下后留在原地的容器 token（压出格子边界；主角在旁边时金光呼吸 + E 提示徽章）
 	var highlight_chest_id: int = _chest_highlight_id()

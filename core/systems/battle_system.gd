@@ -1,8 +1,8 @@
 class_name BattleSystem
 extends GxSystem
 ## 战斗规则：四消（主角万能格）匹配与重刷（连击概率闸门 / 不连击时避开主角脚下的四消）、
-## 可行走判定、武器与敌人攻击范围、敌人意图、借步窗口结果判定（闪避/弹反/命中/打空）、
-## 死亡宝箱容器同步。
+## 可行走判定、武器与敌人攻击范围、敌人意图、借步窗口结果判定（闪避/命中/打空）、
+## 空格弹反条件（can_parry）、死亡宝箱容器同步。
 
 ## 连击概率闸门：一次四消结算后，只有这个概率允许「开连击」（重刷时保底在主角脚下再凑一次四消）。
 ## 没通过（默认 75%）时重刷会尽量避开主角脚下的四消，连击到此为止，避免动不动就一路连消。
@@ -468,30 +468,22 @@ func update_alerts(model: BattleModel) -> Array[Dictionary]:
 	return woken
 
 
-## 借步窗口结果判定（纯函数）：
-##   "dodge" 红区内走出红区；"parry" 红区外朝敌人踏入红区；
-##   "hit"   其余仍被命中（在红区里没走出去 / 从外踏入但方向不对 / 从外踏入红区横移）；
+## 借步窗口结果判定（纯函数，弹反不走这里——弹反由空格触发，见 can_parry）：
+##   "dodge" 红区内走出红区；"hit" 其余仍被命中（在红区里没走出去 / 从红区外踏入红区——踏入不再算弹反）；
 ##   "miss"  红区外打空。
-func evaluate_window(cells: Array, start_pos: Vector2i, end_pos: Vector2i, step: Vector2i, enemy_pos: Vector2i) -> String:
+func evaluate_window(cells: Array, start_pos: Vector2i, end_pos: Vector2i) -> String:
 	var in_before: bool = cells.has(start_pos)
 	var in_after: bool = cells.has(end_pos)
 	if in_before:
 		return "dodge" if not in_after else "hit"
 	if in_after:
-		if step != Vector2i.ZERO and step_moves_toward(start_pos, step, enemy_pos):
-			return "parry"
 		return "hit"
 	return "miss"
 
 
-## 这一步是否「朝攻击者方向」：必须正交一步，且沿该轴把与攻击者的距离拉近（斜向/背离/横移都不算）。
-func step_moves_toward(from: Vector2i, step: Vector2i, target: Vector2i) -> bool:
-	if not is_dir4(step):
-		return false
-	var delta: Vector2i = target - from
-	if step.x != 0:
-		return step.y == 0 and delta.x != 0 and step.x == _sign(delta.x)
-	return delta.y != 0 and step.y == _sign(delta.y)
+## 空格弹反成立条件（纯函数）：此刻站在红区内 且 能量够付 BattleModel.PARRY_COST。
+func can_parry(cells: Array, player_pos: Vector2i, energy: int) -> bool:
+	return energy >= BattleModel.PARRY_COST and cells.has(player_pos)
 
 
 ## 战斗与搜刮打通：胜利时按关卡的 reward_tier 从 LootCatalog 抽 1 件塞进背包。

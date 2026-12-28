@@ -5,6 +5,8 @@ extends GxModel
 ## 只存状态与读写方法；移动、消除、伤害、意图等规则在 BattleSystem / Command。
 
 const ENERGY_MAX := 10
+## 空格弹反的耗能：窗口里按空格弹反成功就扣这么多能量（只受能量限制，不占借步额度）。
+const PARRY_COST := 1
 ## 死亡宝箱在 LootModel 里的容器 id 起点（9000 起，避开场景容器的 0..4）。
 const CHEST_CONTAINER_BASE := 9000
 
@@ -38,7 +40,7 @@ var energy := 0
 var equipped_color := ""
 
 ## 借步额度：每个敌方阶段只有 1 次（一回合两动：1 次正常行动 + 最多 1 次借步）。
-## 窗口里按了方向键就算用掉额度（走没走成都算），防止无脑连按。
+## 窗口里按了方向键就算用掉额度（走没走成都算），防止无脑连按。空格弹反不占这个额度。
 var borrow_available := false
 ## 完美闪避的奖励：下次攻击伤害 +50%（由 AttackCommand 取用并清掉）。
 var dodge_bonus_ready := false

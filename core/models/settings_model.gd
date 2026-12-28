@@ -4,7 +4,7 @@ extends GxModel
 const DEFAULTS := {"volume":100, "effects":85, "ambient":40, "mute":false,
 	"fullscreen":false, "resolution":0, "vsync":true, "fps":0, "zoom":1,
 	"shake":65, "flash":true, "hints":true, "danger":true, "arcs":true, "banners":true}
-const KEYS := {"上":KEY_W, "下":KEY_S, "左":KEY_A, "右":KEY_D, "搜索":KEY_E, "撤离":KEY_F, "地图":KEY_M, "补给一":KEY_1, "补给二":KEY_2, "补给三":KEY_3}
+const KEYS := {"上":KEY_W, "下":KEY_S, "左":KEY_A, "右":KEY_D, "搜索":KEY_E, "撤离":KEY_F, "地图":KEY_M, "补给一":KEY_1, "补给二":KEY_2, "补给三":KEY_3, "弹反":KEY_SPACE}
 const SIZES := [Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080), Vector2i(960,540)]
 const LIMITS := [0, 30, 60, 120, 144]
 var revision := GxBindableProperty.new(0)
