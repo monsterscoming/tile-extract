@@ -23,6 +23,10 @@ func _process(_delta: float) -> bool:
 	failures += _t_pickup_loot_at_cell_with_rotation()
 	failures += _t_stash_is_a_grid_with_footprints()
 	failures += _t_move_stash_item_command()
+	failures += _t_swap_when_space_allows()
+	failures += _t_swap_refused_when_no_room()
+	failures += _t_swap_rotated_and_stash_swap()
+	failures += _t_swap_big_item_with_multiple_small_items()
 	failures += _t_container_loot_grid_uses_footprints()
 	failures += _t_move_command_rejects_overlap_and_accepts_valid()
 	failures += _t_store_and_take_roundtrip()
@@ -326,20 +330,25 @@ func _t_move_command_rejects_overlap_and_accepts_valid() -> int:
 	backpack.add_item({"uid": 1, "def_id": "saw_disk", "x": 0, "y": 0})
 	backpack.add_item({"uid": 2, "def_id": "gear", "x": 4, "y": 0})
 	GxWriteGuard.end()
+	# 压到齿轮 → 交换：链锯盘去 (4,0)，齿轮回链锯盘原来的 (0,0)
 	architecture.send_command(MoveBackpackItemCommand.new(1, 4, 0))
-	var moved: Dictionary = backpack.item_by_uid(1)
-	if int(moved.get("x", -1)) != 0 or int(moved.get("y", -1)) != 0:
-		return _fail("moving onto another item must be rejected")
-	architecture.send_command(MoveBackpackItemCommand.new(1, 4, 2))
-	moved = backpack.item_by_uid(1)
-	if int(moved.get("x", -1)) != 4 or int(moved.get("y", -1)) != 2:
+	var saw: Dictionary = backpack.item_by_uid(1)
+	var gear: Dictionary = backpack.item_by_uid(2)
+	if int(saw.get("x", -1)) != 4 or int(saw.get("y", -1)) != 0:
+		return _fail("the dragged saw disk should take the drop spot (4,0)")
+	if int(gear.get("x", -1)) != 0 or int(gear.get("y", -1)) != 0:
+		return _fail("the gear should move into the saw disk's old spot (0,0)")
+	# 越界落点（2x2 放到 x=5）→ 拒绝
+	architecture.send_command(MoveBackpackItemCommand.new(1, 5, 0))
+	saw = backpack.item_by_uid(1)
+	if int(saw.get("x", -1)) != 4:
+		return _fail("an out-of-bounds move must be rejected")
+	# 空位普通移动 → 成功
+	architecture.send_command(MoveBackpackItemCommand.new(1, 2, 2))
+	saw = backpack.item_by_uid(1)
+	if int(saw.get("x", -1)) != 2 or int(saw.get("y", -1)) != 2:
 		return _fail("moving to a free 2x2 spot should succeed")
-	architecture.send_command(MoveBackpackItemCommand.new(1, 5, 2))
-	moved = backpack.item_by_uid(1)
-	if int(moved.get("x", -1)) != 4:
-		return _fail("moving out of bounds must be rejected")
 	return 0
-
 
 func _t_store_and_take_roundtrip() -> int:
 	var architecture := _make_architecture()
@@ -581,21 +590,135 @@ func _t_move_stash_item_command() -> int:
 	stash.add_item({"uid": 1, "def_id": "bolt", "x": 0, "y": 0})
 	stash.add_item({"uid": 2, "def_id": "gear", "x": 3, "y": 0})
 	GxWriteGuard.end()
-	# 压到别的物品上 → 拒绝
+	# 压到齿轮 → 交换：螺栓去 (3,0)，齿轮回 (0,0)
 	architecture.send_command(MoveStashItemCommand.new(1, 3, 0, false))
-	var item: Dictionary = stash.item_by_uid(1)
-	if int(item.get("x", -1)) != 0 or int(item.get("y", -1)) != 0:
-		return _fail("moving a stash item onto another item must be rejected")
+	var bolt: Dictionary = stash.item_by_uid(1)
+	var gear: Dictionary = stash.item_by_uid(2)
+	if int(bolt.get("x", -1)) != 3 or int(bolt.get("y", -1)) != 0:
+		return _fail("stash swap: the dragged bolt should take the drop spot (3,0)")
+	if int(gear.get("x", -1)) != 0 or int(gear.get("y", -1)) != 0:
+		return _fail("stash swap: the gear should move into the bolt's old spot (0,0)")
 	# 合法 + 旋转（1x2 → 2x1 放到 (4,3)）
 	architecture.send_command(MoveStashItemCommand.new(1, 4, 3, true))
-	item = stash.item_by_uid(1)
-	if int(item.get("x", -1)) != 4 or int(item.get("y", -1)) != 3 or not bool(item.get("rotated", false)):
+	bolt = stash.item_by_uid(1)
+	if int(bolt.get("x", -1)) != 4 or int(bolt.get("y", -1)) != 3 or not bool(bolt.get("rotated", false)):
 		return _fail("a valid rotated move inside the stash should apply")
 	# 越界（旋转后 2x1 放 x=5）→ 拒绝
 	architecture.send_command(MoveStashItemCommand.new(1, 5, 3, true))
-	item = stash.item_by_uid(1)
-	if int(item.get("x", -1)) != 4:
+	bolt = stash.item_by_uid(1)
+	if int(bolt.get("x", -1)) != 4:
 		return _fail("an out-of-bounds move inside the stash must be rejected")
+	return 0
+
+func _t_swap_when_space_allows() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "gear", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "saw_disk", "x": 2, "y": 0})
+	GxWriteGuard.end()
+	# 把 1x1 的齿轮拖到 2x2 的链锯盘上 → 交换位置
+	architecture.send_command(MoveBackpackItemCommand.new(1, 2, 0, false))
+	var gear: Dictionary = backpack.item_by_uid(1)
+	var saw: Dictionary = backpack.item_by_uid(2)
+	if int(gear.get("x", -1)) != 2 or int(gear.get("y", -1)) != 0:
+		return _fail("the dragged gear should take the saw disk's spot (2,0), got (%s,%s)" % [str(gear.get("x", -1)), str(gear.get("y", -1))])
+	if int(saw.get("x", -1)) != 0 or int(saw.get("y", -1)) != 0:
+		return _fail("the saw disk should move to the gear's old spot (0,0), got (%s,%s)" % [str(saw.get("x", -1)), str(saw.get("y", -1))])
+	return 0
+
+
+func _t_swap_refused_when_no_room() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "bolt", "x": 3, "y": 0})
+	backpack.add_item({"uid": 3, "def_id": "gear", "x": 3, "y": 2})
+	GxWriteGuard.end()
+	# 把螺栓拖到王冠上：螺栓能进 (0,0)，但王冠回不到 (3,0)（被 (3,2) 的齿轮挡住）→ 不能交换
+	architecture.send_command(MoveBackpackItemCommand.new(2, 0, 0, false))
+	var crown: Dictionary = backpack.item_by_uid(1)
+	var bolt: Dictionary = backpack.item_by_uid(2)
+	var gear: Dictionary = backpack.item_by_uid(3)
+	if int(crown.get("x", -1)) != 0 or int(crown.get("y", -1)) != 0:
+		return _fail("a refused swap must leave the crown untouched")
+	if int(bolt.get("x", -1)) != 3 or int(bolt.get("y", -1)) != 0:
+		return _fail("a refused swap must leave the bolt at its old spot")
+	if int(gear.get("x", -1)) != 3 or int(gear.get("y", -1)) != 2:
+		return _fail("a refused swap must leave the blocking gear untouched")
+	# 盘面几乎满了：再拖一颗 1x1 到王冠上（(5,3) 的齿轮）→ 王冠搬不走（没有任何 3x4 空位）→ 也拒绝
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 4, "def_id": "gear", "x": 5, "y": 3})
+	GxWriteGuard.end()
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	if not inventory.plan_drop(backpack, 4, "gear", 0, 0, false).is_empty():
+		return _fail("with no 3x4 free space left, swapping the gear into the crown's spot must be refused")
+	return 0
+
+
+func _t_swap_big_item_with_multiple_small_items() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "gear", "x": 3, "y": 0})
+	backpack.add_item({"uid": 3, "def_id": "gear", "x": 4, "y": 0})
+	backpack.add_item({"uid": 4, "def_id": "bolt", "x": 3, "y": 1})
+	GxWriteGuard.end()
+	# 把 3x4 的王冠拖到 (3,0)，压到齿轮、齿轮、螺栓 3 件 → 3 件小物件搬进王冠腾出的 3x4 区域
+	architecture.send_command(MoveBackpackItemCommand.new(1, 3, 0, false))
+	var crown: Dictionary = backpack.item_by_uid(1)
+	if int(crown.get("x", -1)) != 3 or int(crown.get("y", -1)) != 0:
+		return _fail("the 3x4 crown should land on the drop spot (3,0)")
+	var g2: Dictionary = backpack.item_by_uid(2)
+	var g3: Dictionary = backpack.item_by_uid(3)
+	var bolt: Dictionary = backpack.item_by_uid(4)
+	for item: Dictionary in [g2, g3, bolt]:
+		var item_size: Vector2i = LootCatalog.item_size(String(item.get("def_id", "")), bool(item.get("rotated", false)))
+		var ix: int = int(item.get("x", -1))
+		var iy: int = int(item.get("y", -1))
+		if ix < 0 or iy < 0 or ix + item_size.x > 3 or iy + item_size.y > 4:
+			return _fail("displaced small items should be packed inside the vacated 3x4 region, got (%d,%d) size %s" % [ix, iy, str(item_size)])
+	# 三件两两不重叠
+	var displaced: Array[Dictionary] = [g2, g3, bolt]
+	for i: int in range(displaced.size()):
+		var a: Dictionary = displaced[i]
+		var sa: Vector2i = LootCatalog.item_size(String(a.get("def_id", "")), bool(a.get("rotated", false)))
+		for j: int in range(i + 1, displaced.size()):
+			var b: Dictionary = displaced[j]
+			var sb: Vector2i = LootCatalog.item_size(String(b.get("def_id", "")), bool(b.get("rotated", false)))
+			if int(a.get("x", 0)) < int(b.get("x", 0)) + sb.x and int(b.get("x", 0)) < int(a.get("x", 0)) + sa.x and int(a.get("y", 0)) < int(b.get("y", 0)) + sb.y and int(b.get("y", 0)) < int(a.get("y", 0)) + sa.y:
+				return _fail("displaced small items must not overlap each other")
+	return 0
+
+
+func _t_swap_rotated_and_stash_swap() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var stash := architecture.get_model(StashModel) as StashModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "bolt", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "gear", "x": 2, "y": 0})
+	stash.add_item({"uid": 11, "def_id": "gear", "x": 0, "y": 0})
+	stash.add_item({"uid": 12, "def_id": "bolt", "x": 2, "y": 0})
+	GxWriteGuard.end()
+	# 背包：1x2 螺栓旋转成 2x1 拖到 1x1 齿轮上 → 交换，螺栓保持旋转
+	architecture.send_command(MoveBackpackItemCommand.new(1, 2, 0, true))
+	var bolt: Dictionary = backpack.item_by_uid(1)
+	var gear: Dictionary = backpack.item_by_uid(2)
+	if int(bolt.get("x", -1)) != 2 or int(bolt.get("y", -1)) != 0 or not bool(bolt.get("rotated", false)):
+		return _fail("a rotated swap should place the rotated bolt at the gear's old origin")
+	if int(gear.get("x", -1)) != 0 or int(gear.get("y", -1)) != 0:
+		return _fail("the gear should take the bolt's old origin (0,0)")
+	# 仓库内同样能交换
+	architecture.send_command(MoveStashItemCommand.new(12, 0, 0, false))
+	var s_bolt: Dictionary = stash.item_by_uid(12)
+	var s_gear: Dictionary = stash.item_by_uid(11)
+	if int(s_bolt.get("x", -1)) != 0 or int(s_bolt.get("y", -1)) != 0:
+		return _fail("stash swap: the dragged bolt should take the gear's spot (0,0)")
+	if int(s_gear.get("x", -1)) != 2 or int(s_gear.get("y", -1)) != 0:
+		return _fail("stash swap: the gear should move to the bolt's old spot (2,0)")
 	return 0
 
 

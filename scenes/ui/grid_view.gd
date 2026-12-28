@@ -15,8 +15,10 @@ signal item_pressed(payload: DragPayload, mouse_global: Vector2)
 @export var accept_drop: bool = true
 @export var accept_sources: PackedStringArray = PackedStringArray(["backpack", "stash", "loot"])
 
-## main.gd 注入：can_place(def_id, x, y, ignore_uid, rotated) -> bool
+## main.gd 注入：can_place(def_id, x, y, ignore_uid, rotated) -> bool（别处拖进来的校验）
 var can_place: Callable = Callable()
+## main.gd 注入：can_drop_same(uid, def_id, x, y, rotated) -> bool（同网格内移动/交换的校验）
+var can_drop_same: Callable = Callable()
 
 var _items: Array[Dictionary] = []
 var _dragging_uid := -1
@@ -93,13 +95,17 @@ func can_drop_at(payload: DragPayload, local_pos: Vector2) -> bool:
 		return false
 	if not accept_sources.has(payload.source):
 		return false
-	if not can_place.is_valid():
-		return false
 	var target: Vector2i = drop_origin_at(payload, local_pos)
 	if target.x < 0:
 		return false
-	var ignore_uid: int = payload.uid if payload.source == source else -1
-	return bool(can_place.call(payload.def_id, target.x, target.y, ignore_uid, payload.rotated))
+	if payload.source == source:
+		# 同一网格内拖：普通移动 或 与压到的那一件交换位置（由 can_drop_same 判定）
+		if not can_drop_same.is_valid():
+			return false
+		return bool(can_drop_same.call(payload.uid, payload.def_id, target.x, target.y, payload.rotated))
+	if not can_place.is_valid():
+		return false
+	return bool(can_place.call(payload.def_id, target.x, target.y, -1, payload.rotated))
 
 
 ## 落点换算成被拖物品的左上角格子；鼠标在格子外返回 (-1, -1)。

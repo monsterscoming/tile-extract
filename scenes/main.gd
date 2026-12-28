@@ -48,7 +48,9 @@ func _on_controller_ready() -> void:
 	for view: GridGridView in _views:
 		view.item_pressed.connect(_on_item_pressed.bind(view))
 	_backpack_view.can_place = _make_can_place(_backpack)
+	_backpack_view.can_drop_same = _make_can_same_drop(_backpack)
 	_stash_grid.can_place = _make_can_place(_stash)
+	_stash_grid.can_drop_same = _make_can_same_drop(_stash)
 	_drag_ghost = ItemGhost.new()
 	_drag_ghost.visible = false
 	_drag_ghost.z_index = 100
@@ -103,6 +105,36 @@ func _make_theme() -> Theme:
 func _make_can_place(grid: GridModel) -> Callable:
 	return func(def_id: String, x: int, y: int, ignore_uid: int, rotated: bool) -> bool:
 		return _inventory.fits(grid, def_id, x, y, ignore_uid, rotated)
+
+
+## 同网格内拖放校验：移动或交换都算合法（plan_drop 非空）。
+func _make_can_same_drop(grid: GridModel) -> Callable:
+	return func(uid: int, def_id: String, x: int, y: int, rotated: bool) -> bool:
+		return not _inventory.plan_drop(grid, uid, def_id, x, y, rotated).is_empty()
+
+
+func _def_name(def_id: String) -> String:
+	return String(LootCatalog.item_def(def_id).get("name", def_id))
+
+
+func _uid_name(grid: GridModel, uid: int) -> String:
+	var item: Dictionary = grid.item_by_uid(uid)
+	if item.is_empty():
+		return "?"
+	return _def_name(String(item.get("def_id", "")))
+
+
+## 交换日志用：把被换走的那几件（可能多件）的名字拼起来。
+func _swapped_names(grid: GridModel, plan: Dictionary) -> String:
+	var names: Array[String] = []
+	var raw: Variant = plan.get("placements", null)
+	if raw is Array:
+		var placements: Array = raw
+		for p: Dictionary in placements:
+			names.append(_uid_name(grid, int(p.get("uid", -1))))
+	if names.is_empty():
+		return "?"
+	return "、".join(names)
 
 
 
@@ -201,8 +233,14 @@ func _apply_drop(view: GridGridView, payload: DragPayload, origin: Vector2i) -> 
 	var def_name: String = String(def.get("name", payload.def_id))
 	var suffix: String = "（已旋转）" if payload.rotated else ""
 	if view == _backpack_view and payload.source == "backpack":
+		var plan: Dictionary = _inventory.plan_drop(_backpack, payload.uid, payload.def_id, origin.x, origin.y, payload.rotated)
+		if plan.is_empty():
+			return false
 		send_command(MoveBackpackItemCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
-		_set_log("移动：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		if String(plan.get("kind", "")) == "swap":
+			_set_log("交换：%s ↔ %s%s" % [def_name, _swapped_names(_backpack, plan), suffix])
+		else:
+			_set_log("移动：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
 		return true
 	if view == _stash_grid and payload.source == "backpack":
 		var spot: Vector2i = _inventory.find_free_spot(_stash, payload.def_id)
@@ -215,8 +253,14 @@ func _apply_drop(view: GridGridView, payload: DragPayload, origin: Vector2i) -> 
 		_set_log("存入仓库：%s → 仓库 (%d,%d)" % [def_name, spot.x, spot.y])
 		return true
 	if view == _stash_grid and payload.source == "stash":
+		var plan: Dictionary = _inventory.plan_drop(_stash, payload.uid, payload.def_id, origin.x, origin.y, payload.rotated)
+		if plan.is_empty():
+			return false
 		send_command(MoveStashItemCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
-		_set_log("移动（仓库）：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
+		if String(plan.get("kind", "")) == "swap":
+			_set_log("交换（仓库）：%s ↔ %s%s" % [def_name, _swapped_names(_stash, plan), suffix])
+		else:
+			_set_log("移动（仓库）：%s → (%d,%d)%s" % [def_name, origin.x, origin.y, suffix])
 		return true
 	if view == _backpack_view and payload.source == "stash":
 		send_command(TakeFromStashCommand.new(payload.uid, origin.x, origin.y, payload.rotated))

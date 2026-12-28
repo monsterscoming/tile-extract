@@ -1,7 +1,8 @@
 class_name MoveStashItemCommand
 extends GxCommand
-## 意图：把仓库里 uid 物品挪到左上角 (x, y)，可带旋转状态（仓库内自由拖动摆放，和背包同一套规则）。
-## 不合法（越界/重叠）则什么都不发生。
+## 意图：把仓库里 uid 物品挪到左上角 (x, y)，可带旋转状态（与背包同一套规则）。
+## 落点没压到别人 → 普通移动；压到一件或多件 → 交换位置（自己落到目标格，被压到的搬进自己原来的空间，空间不够就拒绝）；
+## 不合法（越界 / 交换后放不下）→ 什么都不发生。
 
 var _uid: int
 var _x: int
@@ -24,6 +25,16 @@ func _on_execute() -> void:
 	var item: Dictionary = stash.item_by_uid(_uid)
 	if item.is_empty():
 		return
-	if not inventory.fits(stash, String(item.get("def_id", "")), _x, _y, _uid, _rotated):
+	var plan: Dictionary = inventory.plan_drop(stash, _uid, String(item.get("def_id", "")), _x, _y, _rotated)
+	if plan.is_empty():
 		return
-	stash.set_position(_uid, _x, _y, _rotated)
+	if String(plan.get("kind", "")) == "move":
+		stash.set_position(_uid, _x, _y, _rotated)
+		return
+	var to: Vector2i = plan.get("to", Vector2i(_x, _y))
+	stash.set_position(_uid, to.x, to.y, _rotated)
+	var placements_raw: Variant = plan.get("placements", null)
+	if placements_raw is Array:
+		var placements: Array = placements_raw
+		for p: Dictionary in placements:
+			stash.set_position(int(p.get("uid", -1)), int(p.get("x", _x)), int(p.get("y", _y)), bool(p.get("rotated", false)))
