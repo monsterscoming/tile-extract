@@ -18,11 +18,13 @@
 
 已实现并在 Godot 4.7 实跑通过（门禁 14/14 套件）：
 
-- **搜刮**：5 档容器（白 2 / 绿 4 / 蓝 6 / 紫 8 / 金 10 回合）。点容器等级即开始，**回合自动推进**（`scenes/main.tscn` 里的 `SearchTimer`，默认 0.45 秒/回合，可在编辑器调），进度环按回合点亮；搜满按容器权重表抽物品进「搜到的物品」。
+- **搜刮（多容器 · 各自独立列表）**：场景里摆了 5 个容器占位（普通箱/军用箱/精密箱/加密箱/首领箱，各 2/4/6/8/10 回合）。点某个容器 → 打开**它自己的**物品列表并开始搜索，**回合自动推进**（`SearchTimer`，默认 0.45 秒/回合）；搜满后物品进**该容器自己的列表**。
+- **已搜完的容器**：再次打开只切到它的列表，**不消耗回合、不重新搜索、不重骰**；进度/列表/是否搜完都按容器分别记账。重置后容器注册保留、全部回到「未搜索」。
+- **容器占位场景**：`scenes/ui/container_slot.tscn`（`ContainerSlot`），导出 `container_id`（对应哪个槽位）、`tier`（白/绿/蓝/紫/金：改它就改搜索回合数与掉落表）、`display_name`（留空用档位表名）、`icon`（换图）。在 `scenes/main.tscn` 的 `ContainersFlow` 里直接增删/改属性即可。
 - **背包**：6×4 = 24 格；21 件物品（白/绿/蓝/紫/金/红 六档，占格 1×1 ~ 3×4，支持旋转）。**拖拽移动，拖拽过程中按 R 旋转**（越界/重叠落点会被拒绝，物品不会掉）；点搜到的物品自动找空位放入（放不下会先试旋转）。
 - **仓库**：把背包物品**拖到右侧仓库面板即存入**；把仓库里的物品**拖到背包格子即取出**（同样可按 R 旋转，放不下留在仓库）。「全部存入仓库」一键清空背包。
 - **UI 占位**：全部节点在 `scenes/main.tscn` 里（`Root` / `Margin` / 三栏面板 / `BackpackGrid` / `SearchRing` / `StashPanel` / `LogLabel` / `SearchTimer`），带唯一名，直接在编辑器里调大小、位置、间距；`BackpackGrid` 脚本导出 `cell_size`、`padding` 两个参数可调格子像素。
-- **图标预留**：每件物品一个 32×32 PNG，路径约定 `res://assets/icons/items/<def_id>.png`（`LootCatalog.icon_path()`），换图标直接替换同名 PNG 即可；缺图自动回落为品质色方块。图标同时用在搜刮清单按钮、背包格、拖拽残影、仓库行。
+- **图标预留**：物品图标 32×32 PNG，约定 `res://assets/icons/items/<def_id>.png`（`LootCatalog.icon_path()`）；容器占位图标 48×48 PNG 在 `assets/icons/containers/<tier>.png`（也可在场景里直接换 `icon` 属性）。换图标覆盖同名 PNG 即可，缺图自动回落为品质色方块。
 - **回合**：每推进 1 格搜索 = 1 回合，与规则书口径一致（每步都花回合）。
 
 尚未实现（下一步）：战斗盘（充能格三消 + 敌人意图 + 交锋窗口）、存档、局内多阶段流程。
@@ -40,8 +42,8 @@ godot --headless --path . --import           # 首次必须跑：生成全局类
 
 界面说明（主场景 `scenes/main.tscn`）：
 
-1. 左侧点容器等级 → 进度环出现刻度，**自动**每 0.45 秒推进 1 回合（回合数 +1），搜满后物品出现在「搜到的物品」。
-2. 点搜到的物品 → 自动放进背包第一个空位（先试不旋转，再试旋转）。
+1. 左侧点任一容器占位 → 打开它自己的列表，进度环出现刻度，**自动**每 0.45 秒推进 1 回合；搜满后物品进它自己的列表（再点别的容器会切到那个容器的列表）。
+2. 点列表里的物品 → 自动放进背包第一个空位（先试不旋转，再试旋转）。已搜完的容器再点只切列表、不扣回合。
 3. 背包里**拖拽**物品移动，拖拽中按 **R** 旋转；落点非法（越界/重叠）松手会被拒绝。
 4. 把背包物品**拖到右侧仓库面板**（或某一行）→ 存入仓库；把仓库物品**拖到背包格子** → 取出并放到该格（拖拽中按 R 同样可旋转）；「全部存入仓库」一键存入。
 
@@ -57,14 +59,14 @@ core/
 ├── data/loot_catalog.gd    数据表：物品 / 容器 / 品质色板
 ├── models/                 BackpackModel · StashModel · LootModel（状态）
 ├── systems/                InventorySystem（摆放规则）· LootSystem（容器回合与掉落）
-├── commands/               StartSearch / SearchTurn / PickupLoot / MoveBackpackItem /
-│                           StoreItem / TakeFromStash / ResetRun
+├── commands/               RegisterContainer / OpenContainer / SearchTurn / PickupLoot /
+│                           MoveBackpackItem / StoreItem / TakeFromStash / ResetRun
 ├── queries/                BackpackSummaryQuery · CanPlaceQuery
 └── events/                 SearchProgressedEvent · LootFoundEvent
 scenes/
 ├── main.tscn + main.gd     入口场景与控制器（GxControllerNode）
-└── ui/                     BackpackView（网格拖放）· SearchRingView（进度环）· ItemDraw / ItemIcons ·
-                            DragPayload / ItemGhost（拖拽与 R 旋转）· StashItemRow / StashDropZone
+└── ui/                     container_slot.tscn（容器占位场景）· BackpackView（网格拖放）· SearchRingView ·
+                            ItemDraw / ItemIcons · DragPayload / ItemGhost（拖拽与 R 旋转）· StashItemRow / StashDropZone
 tests/                      项目层回归（test_loot_inventory）+ run_all.sh
 scripts/verify.sh           提交前门禁（跑完三条通过标准）
 visual/                     可复用画面风格模块（模板自带）

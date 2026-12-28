@@ -17,7 +17,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_fits_bounds_and_overlap()
 	failures += _t_auto_place_finds_spot_and_respects_capacity()
 	failures += _t_search_turns_and_completion()
-	failures += _t_start_search_resets_progress_and_keeps_pending()
+	failures += _t_containers_have_own_lists_and_reopen_costs_no_turns()
 	failures += _t_roll_tiers_are_bounded()
 	failures += _t_pickup_respects_capacity_and_removes_pending()
 	failures += _t_move_command_rejects_overlap_and_accepts_valid()
@@ -143,53 +143,90 @@ func _t_search_turns_and_completion() -> int:
 	var progress_events: Array[String] = []
 	var found_counts: Array[int] = []
 	architecture.register_event(SearchProgressedEvent, func(event: SearchProgressedEvent) -> void:
-		progress_events.append("%d/%d/%s" % [event.done, event.total, str(event.completed)]))
+		progress_events.append("%d:%d/%d/%s" % [event.container_id, event.done, event.total, str(event.completed)]))
 	architecture.register_event(LootFoundEvent, func(event: LootFoundEvent) -> void:
 		found_counts.append(event.count))
+	# 还没注册/打开容器：推进回合无效
 	architecture.send_command(SearchTurnCommand.new())
 	if loot_model.turns_used != 0:
-		return _fail("searching before choosing a container must do nothing")
-	architecture.send_command(StartSearchCommand.new("white"))
-	if loot_model.search_total != 2 or loot_model.search_done != 0:
-		return _fail("white container should need 2 turns (done=0)")
+		return _fail("searching before registering/opening a container must do nothing")
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	architecture.send_command(OpenContainerCommand.new(0))
+	if int(loot_model.get_container(0).get("total", 0)) != 2:
+		return _fail("white container should need 2 turns")
+	if int(loot_model.get_container(0).get("done", 0)) != 0:
+		return _fail("opening a fresh container should start at 0/2")
 	architecture.send_command(SearchTurnCommand.new())
-	if loot_model.search_done != 1 or loot_model.turns_used != 1:
+	if int(loot_model.get_container(0).get("done", 0)) != 1 or loot_model.turns_used != 1:
 		return _fail("first search turn should advance to 1/2 and spend 1 turn")
-	if not loot_model.get_pending().is_empty():
+	if not loot_model.get_loot(0).is_empty():
 		return _fail("loot should only appear after the final search turn")
 	architecture.send_command(SearchTurnCommand.new())
-	if not loot_model.is_search_complete():
+	var container: Dictionary = loot_model.get_container(0)
+	if not bool(container.get("searched", false)):
 		return _fail("second search turn should complete the white container")
 	if loot_model.turns_used != 2:
 		return _fail("two search turns should spend exactly 2 turns")
-	var pending: Array[Dictionary] = loot_model.get_pending()
-	if pending.size() != 1:
-		return _fail("white container should yield exactly 1 item, got %d" % pending.size())
+	if loot_model.get_loot(0).size() != 1:
+		return _fail("white container should yield exactly 1 item, got %d" % loot_model.get_loot(0).size())
 	if found_counts != [1]:
 		return _fail("LootFoundEvent should fire once with count 1, got %s" % str(found_counts))
 	if progress_events.size() != 3:
-		return _fail("expected 3 progress events (start + 2 turns), got %d" % progress_events.size())
+		return _fail("expected 3 progress events (open + 2 turns), got %d" % progress_events.size())
+	if not progress_events[0].begins_with("0:0/2/"):
+		return _fail("first progress event should be the open event 0/2, got %s" % progress_events[0])
 	architecture.send_command(SearchTurnCommand.new())
-	if loot_model.turns_used != 2 or loot_model.get_pending().size() != 1:
+	if loot_model.turns_used != 2 or loot_model.get_loot(0).size() != 1:
 		return _fail("searching a completed container must be a no-op")
 	return 0
 
-
-func _t_start_search_resets_progress_and_keeps_pending() -> int:
+func _t_containers_have_own_lists_and_reopen_costs_no_turns() -> int:
 	var architecture := _make_architecture()
 	var loot_model := architecture.get_model(LootModel) as LootModel
-	architecture.send_command(StartSearchCommand.new("white"))
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	architecture.send_command(RegisterContainerCommand.new(1, "green"))
+	architecture.send_command(RegisterContainerCommand.new(2, "gold"))
+	# 容器 0：白箱 2 回合 → 它自己的列表
+	architecture.send_command(OpenContainerCommand.new(0))
 	architecture.send_command(SearchTurnCommand.new())
 	architecture.send_command(SearchTurnCommand.new())
-	if loot_model.get_pending().size() != 1:
-		return _fail("white container should have yielded 1 item")
-	architecture.send_command(StartSearchCommand.new("gold"))
-	if loot_model.search_total != 10 or loot_model.search_done != 0:
-		return _fail("starting the gold container should reset progress to 0/10")
-	if loot_model.get_pending().size() != 1:
-		return _fail("pending loot from the previous container must be kept")
+	var loot0: Array[Dictionary] = loot_model.get_loot(0)
+	if loot0.size() != 1:
+		return _fail("white container should have its own 1 item, got %d" % loot0.size())
+	# 容器 1：绿箱 4 回合 → 它自己的列表
+	architecture.send_command(OpenContainerCommand.new(1))
+	if loot_model.turns_used != 2:
+		return _fail("opening another container must not spend a turn by itself")
+	architecture.send_command(SearchTurnCommand.new())
+	if int(loot_model.get_container(1).get("done", 0)) != 1 or int(loot_model.get_container(0).get("done", 0)) != 2:
+		return _fail("progress must be tracked per container")
+	for _i: int in range(3):
+		architecture.send_command(SearchTurnCommand.new())
+	if not bool(loot_model.get_container(1).get("searched", false)):
+		return _fail("green container should be searched after 4 turns")
+	var loot1: Array[Dictionary] = loot_model.get_loot(1)
+	if loot1.is_empty() or loot1.size() > 2:
+		return _fail("green container should hold 1-2 items in its own list, got %d" % loot1.size())
+	if loot_model.turns_used != 6:
+		return _fail("turns_used should be 2 + 4 = 6, got %d" % loot_model.turns_used)
+	# 再次打开已搜过的容器 0：只切列表，不消耗回合、不重新搜索
+	architecture.send_command(OpenContainerCommand.new(0))
+	if int(loot_model.active_container_id.get_value()) != 0:
+		return _fail("reopening a searched container should switch the active container")
+	if loot_model.turns_used != 6:
+		return _fail("reopening a searched container must not spend turns, got %d" % loot_model.turns_used)
+	architecture.send_command(SearchTurnCommand.new())
+	if loot_model.turns_used != 6:
+		return _fail("SearchTurnCommand on a searched container must be a no-op")
+	if loot_model.get_loot(0).size() != loot0.size():
+		return _fail("reopening must not reroll or clear the container's own list")
+	# 容器 2 仍是未搜索状态，不受影响
+	var c2: Dictionary = loot_model.get_container(2)
+	if int(c2.get("done", 0)) != 0 or bool(c2.get("searched", false)):
+		return _fail("an untouched container must stay unsearched")
+	if not loot_model.get_loot(2).is_empty():
+		return _fail("an untouched container should have no loot")
 	return 0
-
 
 func _t_roll_tiers_are_bounded() -> int:
 	var loot_system := LootSystem.new()
@@ -218,33 +255,36 @@ func _t_pickup_respects_capacity_and_removes_pending() -> int:
 	var architecture := _make_architecture()
 	var backpack := architecture.get_model(BackpackModel) as BackpackModel
 	var loot_model := architecture.get_model(LootModel) as LootModel
-	# 1) 背包有空位：拾取成功，待拾取列表移除该件
+	# 注册两个容器，确认拾取只动指定容器的列表
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	architecture.send_command(RegisterContainerCommand.new(1, "white"))
 	GxWriteGuard.begin()
-	loot_model.add_pending({"uid": 201, "def_id": "gear"})
+	loot_model.add_loot(0, {"uid": 201, "def_id": "gear"})
+	loot_model.add_loot(1, {"uid": 301, "def_id": "gear"})
 	GxWriteGuard.end()
-	architecture.send_command(PickupLootCommand.new(0))
-	if not loot_model.get_pending().is_empty():
-		return _fail("a successful pickup must remove the item from pending")
+	architecture.send_command(PickupLootCommand.new(0, 0))
+	if not loot_model.get_loot(0).is_empty():
+		return _fail("a successful pickup must remove the item from that container's list")
+	if loot_model.get_loot(1).size() != 1:
+		return _fail("picking from container 0 must not touch container 1's list")
 	if backpack.get_items().size() != 1:
 		return _fail("a successful pickup must place the item in the backpack")
-	# 2) 背包被两顶王冠（3×4 ×2 = 24 格）占满：连 1×1 也放不下
+	# 背包被两顶王冠（3×4 ×2 = 24 格）占满：连 1×1 也放不下
 	architecture.send_command(ResetRunCommand.new())
 	GxWriteGuard.begin()
 	backpack.add_item({"uid": 101, "def_id": "kings_crown", "x": 0, "y": 0})
 	backpack.add_item({"uid": 102, "def_id": "kings_crown", "x": 3, "y": 0})
-	loot_model.add_pending({"uid": 202, "def_id": "gear"})
+	loot_model.add_loot(0, {"uid": 202, "def_id": "gear"})
 	GxWriteGuard.end()
-	architecture.send_command(PickupLootCommand.new(0))
-	if loot_model.get_pending().size() != 1:
+	architecture.send_command(PickupLootCommand.new(0, 0))
+	if loot_model.get_loot(0).size() != 1:
 		return _fail("a full 24-cell backpack must reject the pickup")
 	if backpack.get_items().size() != 2:
 		return _fail("a rejected pickup must not change the backpack")
-	# 3) 越界 index 什么都不做
-	architecture.send_command(PickupLootCommand.new(5))
-	if loot_model.get_pending().size() != 1:
-		return _fail("an out-of-range pending index must be a no-op")
+	architecture.send_command(PickupLootCommand.new(0, 5))
+	if loot_model.get_loot(0).size() != 1:
+		return _fail("an out-of-range loot index must be a no-op")
 	return 0
-
 
 func _t_move_command_rejects_overlap_and_accepts_valid() -> int:
 	var architecture := _make_architecture()
@@ -342,17 +382,22 @@ func _t_reset_clears_everything() -> int:
 	backpack.add_item({"uid": 1, "def_id": "gear", "x": 0, "y": 0})
 	stash.add_item({"uid": 2, "def_id": "gear"})
 	GxWriteGuard.end()
-	architecture.send_command(StartSearchCommand.new("green"))
+	architecture.send_command(RegisterContainerCommand.new(0, "green"))
+	architecture.send_command(OpenContainerCommand.new(0))
 	architecture.send_command(SearchTurnCommand.new())
 	architecture.send_command(ResetRunCommand.new())
 	if not backpack.get_items().is_empty() or not stash.get_items().is_empty():
 		return _fail("reset must clear backpack and stash")
-	if loot_model.turns_used != 0 or loot_model.search_done != 0 or loot_model.is_searching():
-		return _fail("reset must clear the search state")
-	if not loot_model.get_pending().is_empty():
-		return _fail("reset must clear pending loot")
+	if loot_model.turns_used != 0:
+		return _fail("reset must clear turns_used")
+	if int(loot_model.active_container_id.get_value()) != -1:
+		return _fail("reset must clear the active container")
+	var c: Dictionary = loot_model.get_container(0)
+	if c.is_empty() or int(c.get("done", 0)) != 0 or bool(c.get("searched", false)):
+		return _fail("reset must keep container registration but clear its progress")
+	if not loot_model.get_loot(0).is_empty():
+		return _fail("reset must clear container loot")
 	return 0
-
 
 func _t_rotation_swaps_footprint() -> int:
 	var backpack := BackpackModel.new()

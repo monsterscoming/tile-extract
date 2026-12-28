@@ -1,9 +1,15 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scenes/ui/search_ring.gd" id="2_ring"]
 [ext_resource type="Script" path="res://scenes/ui/backpack_view.gd" id="3_backpack"]
 [ext_resource type="Script" path="res://scenes/ui/stash_drop_zone.gd" id="4_stashzone"]
+[ext_resource type="PackedScene" path="res://scenes/ui/container_slot.tscn" id="5_slot"]
+[ext_resource type="Texture2D" path="res://assets/icons/containers/white.png" id="6_containers_white"]
+[ext_resource type="Texture2D" path="res://assets/icons/containers/green.png" id="7_containers_green"]
+[ext_resource type="Texture2D" path="res://assets/icons/containers/blue.png" id="8_containers_blue"]
+[ext_resource type="Texture2D" path="res://assets/icons/containers/purple.png" id="9_containers_purple"]
+[ext_resource type="Texture2D" path="res://assets/icons/containers/gold.png" id="10_containers_gold"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -71,40 +77,48 @@ theme_override_constants/separation = 8
 
 [node name="SearchTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
 layout_mode = 2
-text = "① 搜刮：点容器等级开始，回合自动推进"
+text = "① 搜刮：点容器打开它自己的列表（自动推进回合）"
 
-[node name="TierRow" type="HBoxContainer" parent="Root/Margin/Column/Body/SearchPanel"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TierWhite" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+[node name="ContainersFlow" type="HFlowContainer" parent="Root/Margin/Column/Body/SearchPanel"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "白 2"
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
-[node name="TierGreen" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
-unique_name_in_owner = true
+[node name="SlotWhite" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("5_slot")]
 layout_mode = 2
-text = "绿 4"
+container_id = 0
+tier = "white"
+icon = ExtResource("6_containers_white")
 
-[node name="TierBlue" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
-unique_name_in_owner = true
+[node name="SlotGreen" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("5_slot")]
 layout_mode = 2
-text = "蓝 6"
+container_id = 1
+tier = "green"
+icon = ExtResource("7_containers_green")
 
-[node name="TierPurple" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
-unique_name_in_owner = true
+[node name="SlotBlue" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("5_slot")]
 layout_mode = 2
-text = "紫 8"
+container_id = 2
+tier = "blue"
+icon = ExtResource("8_containers_blue")
 
-[node name="TierGold" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
-unique_name_in_owner = true
+[node name="SlotPurple" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("5_slot")]
 layout_mode = 2
-text = "金 10"
+container_id = 3
+tier = "purple"
+icon = ExtResource("9_containers_purple")
+
+[node name="SlotGold" parent="Root/Margin/Column/Body/SearchPanel/ContainersFlow" instance=ExtResource("5_slot")]
+layout_mode = 2
+container_id = 4
+tier = "gold"
+icon = ExtResource("10_containers_gold")
 
 [node name="TierStatus" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
 unique_name_in_owner = true
 layout_mode = 2
+autowrap_mode = 3
 text = "当前容器：未选择"
 
 [node name="RingCenter" type="CenterContainer" parent="Root/Margin/Column/Body/SearchPanel"]
@@ -119,8 +133,10 @@ mouse_filter = 2
 script = ExtResource("2_ring")
 
 [node name="LootTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+unique_name_in_owner = true
 layout_mode = 2
-text = "搜到的物品（点一下放进背包）"
+autowrap_mode = 3
+text = "搜到的物品（先点上方容器）"
 
 [node name="LootList" type="VBoxContainer" parent="Root/Margin/Column/Body/SearchPanel"]
 unique_name_in_owner = true
