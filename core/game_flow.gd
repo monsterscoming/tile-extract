@@ -1,14 +1,15 @@
 extends GxControllerNode
-## Autoload: GameFlow —— 顶层流程控制器（当前只有 main 一个阶段）。
+## Autoload: GameFlow —— 顶层流程控制器（仓库 main ↔ 战斗演示 battle）。
 ##
-## 通过覆写 _resolve_architecture() 把架构的创建时机钉在这里：autoload 先于
-## 主场景加载，所以主场景里的控制器解析默认架构时，它已经就绪。
-## 后续加「进图 → 撤离 → 仓库」等阶段时，在 PHASE_SCENES 里补映射即可。
+## 阶段转换由架构事件驱动（BattleRequestedEvent / ReturnToMainEvent），表现层只发 Command，
+## 不直接调 go()/current_phase()。通过覆写 _resolve_architecture() 把架构创建钉在这里。
 
 const PHASE_MAIN := &"main"
+const PHASE_BATTLE := &"battle"
 
 const PHASE_SCENES := {
 	&"main": "res://scenes/main.tscn",
+	&"battle": "res://scenes/battle.tscn",
 }
 
 ## 阶段已经切换。表现层想跟随流程时监听这个，不要去读状态机内部。
@@ -28,11 +29,12 @@ func _on_controller_ready() -> void:
 	_machine.state_changed.connect(_on_phase_changed)
 	# start() 不触发 state_changed：主场景已经是 main.tscn，不需要再切一次。
 	_machine.start(PHASE_MAIN)
+	register_event(BattleRequestedEvent, _on_battle_requested)
+	register_event(ReturnToMainEvent, _on_return_to_main)
 
 
 func _exit_tree() -> void:
-	# 退出时释放架构：GameArchitecture._instance 是 static var，不会随场景树消失，
-	# 不释放会被引擎退出检查报「ObjectDB instances were leaked」。
+	# 退出时释放架构：GameArchitecture._instance 是 static var，不会随场景树消失。
 	_machine = null
 	GameArchitecture.reset_instance()
 
@@ -47,6 +49,16 @@ func go(phase: StringName) -> void:
 
 func current_phase() -> StringName:
 	return _machine.current_name() if _machine != null else &""
+
+
+func _on_battle_requested(_event: BattleRequestedEvent) -> void:
+	if current_phase() != PHASE_BATTLE:
+		go(PHASE_BATTLE)
+
+
+func _on_return_to_main(_event: ReturnToMainEvent) -> void:
+	if current_phase() != PHASE_MAIN:
+		go(PHASE_MAIN)
 
 
 func _on_phase_changed(from_phase: StringName, to_phase: StringName) -> void:

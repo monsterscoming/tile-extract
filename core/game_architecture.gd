@@ -62,5 +62,7 @@ func _on_register() -> void:
 	register_model(BackpackModel.new())
 	register_model(StashModel.new())
 	register_model(LootModel.new())
+	register_model(BattleModel.new())
 	register_system(InventorySystem.new())
 	register_system(LootSystem.new())
+	register_system(BattleSystem.new())

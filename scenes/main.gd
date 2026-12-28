@@ -6,6 +6,7 @@ extends GxControllerNode
 
 @onready var _root: Control = %Root
 @onready var _turn_label: Label = %TurnLabel
+@onready var _battle_button: Button = %BattleButton
 @onready var _reset_button: Button = %ResetButton
 @onready var _containers_flow: HFlowContainer = %ContainersFlow
 @onready var _tier_status: Label = %TierStatus
@@ -64,6 +65,7 @@ func _on_controller_ready() -> void:
 				_slots.append(slot)
 				slot.opened.connect(_on_container_opened)
 				send_command(RegisterContainerCommand.new(slot.container_id, slot.tier))
+	_battle_button.pressed.connect(_on_battle_pressed)
 	_reset_button.pressed.connect(_on_reset_pressed)
 	_store_all_button.pressed.connect(_on_store_all_pressed)
 	_search_timer.timeout.connect(_on_search_timer_timeout)
@@ -444,6 +446,10 @@ func _on_store_all_pressed() -> void:
 		_set_log("已存入仓库 %d 件；仓库放不下，还有 %d 件留在背包。" % [stored, items.size() - stored])
 	else:
 		_set_log("背包里的 %d 件物品已全部存入仓库。" % stored)
+
+
+func _on_battle_pressed() -> void:
+	send_command(EnterBattleCommand.new())
 
 
 func _on_reset_pressed() -> void:

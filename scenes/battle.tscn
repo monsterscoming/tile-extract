@@ -1,0 +1,113 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/battle.gd" id="1_battle"]
+[ext_resource type="Script" path="res://scenes/ui/battle_board_view.gd" id="2_board"]
+
+[node name="Battle" type="Node"]
+script = ExtResource("1_battle")
+
+[node name="Root" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.075, 0.1, 1)
+
+[node name="Header" type="HBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 14.0
+offset_top = 10.0
+offset_right = -14.0
+offset_bottom = 44.0
+grow_horizontal = 2
+
+[node name="TitleLabel" type="Label" parent="Root/Header"]
+layout_mode = 2
+text = "战斗演示 D1：充能格三消 + 同步回合 + 交锋窗口"
+
+[node name="TopSpacer" type="Control" parent="Root/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ResetButton" type="Button" parent="Root/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "重置战斗"
+
+[node name="BackButton" type="Button" parent="Root/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "返回仓库"
+
+[node name="Board" type="Control" parent="Root"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(592, 400)
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 608.0
+offset_bottom = 456.0
+mouse_filter = 2
+script = ExtResource("2_board")
+
+[node name="HudBox" type="VBoxContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 624.0
+offset_top = 56.0
+offset_right = 1138.0
+offset_bottom = 620.0
+theme_override_constants/separation = 8
+
+[node name="HpLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "生命：100 / 100"
+
+[node name="EnergyLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "能量：0 / 10"
+
+[node name="WeaponLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = "当前武器：无"
+
+[node name="EnemyLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = ""
+
+[node name="TurnLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "回合：0　你的回合"
+
+[node name="HintLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = ""
+
+[node name="LogLabel" type="Label" parent="Root/HudBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = ""
