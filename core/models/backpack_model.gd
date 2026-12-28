@@ -32,6 +32,7 @@ func add_item(item: Dictionary) -> void:
 		"def_id": String(item.get("def_id", "")),
 		"x": int(item.get("x", 0)),
 		"y": int(item.get("y", 0)),
+		"rotated": bool(item.get("rotated", false)),
 	})
 	_bump()
 
@@ -47,11 +48,12 @@ func remove_by_uid(uid: int) -> Dictionary:
 	return {}
 
 
-func set_position(uid: int, x: int, y: int) -> void:
+func set_position(uid: int, x: int, y: int, rotated: bool = false) -> void:
 	for i: int in range(_items.size()):
 		if int(_items[i].get("uid", -1)) == uid:
 			_items[i]["x"] = x
 			_items[i]["y"] = y
+			_items[i]["rotated"] = rotated
 			_bump()
 			return
 

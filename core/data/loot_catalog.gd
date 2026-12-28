@@ -108,3 +108,20 @@ static func items_of_tier(tier: String) -> Array[String]:
 		if String(def.get("tier", "")) == tier:
 			out.append(def_id)
 	return out
+
+
+## 占格尺寸（单位：格）；rotated = true 时宽高互换。未知物品返回 (0,0)。
+static func item_size(def_id: String, rotated: bool = false) -> Vector2i:
+	var def: Dictionary = item_def(def_id)
+	if def.is_empty():
+		return Vector2i.ZERO
+	var w: int = int(def.get("w", 0))
+	var h: int = int(def.get("h", 0))
+	if rotated:
+		return Vector2i(h, w)
+	return Vector2i(w, h)
+
+
+## 物品图标路径约定：32×32 像素 PNG，缺图时界面回落为品质色方块。
+static func icon_path(def_id: String) -> String:
+	return "res://assets/icons/items/%s.png" % def_id

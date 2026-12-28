@@ -1,14 +1,11 @@
 class_name SearchRingView
 extends Control
 ## 搜索进度环：环上刻度 = 需要搜的回合数；亮起的刻度 = 已搜回合；中间显示 done / total。
+## 尺寸由场景里的 custom_minimum_size 决定，方便在编辑器里调大小。
 
 var _tier: String = ""
 var _done: int = 0
 var _total: int = 0
-
-
-func _ready() -> void:
-	custom_minimum_size = Vector2(172, 172)
 
 
 func set_progress(tier: String, done: int, total: int) -> void:

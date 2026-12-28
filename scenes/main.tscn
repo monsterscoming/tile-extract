@@ -1,6 +1,193 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scenes/ui/search_ring.gd" id="2_ring"]
+[ext_resource type="Script" path="res://scenes/ui/backpack_view.gd" id="3_backpack"]
+[ext_resource type="Script" path="res://scenes/ui/stash_drop_zone.gd" id="4_stashzone"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
+
+[node name="Root" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.075, 0.1, 1)
+
+[node name="Margin" type="MarginContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="Column" type="VBoxContainer" parent="Root/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TopBar" type="HBoxContainer" parent="Root/Margin/Column"]
+layout_mode = 2
+
+[node name="TurnLabel" type="Label" parent="Root/Margin/Column/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "回合：0"
+
+[node name="TopSpacer" type="Control" parent="Root/Margin/Column/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ResetButton" type="Button" parent="Root/Margin/Column/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "重置演示"
+
+[node name="Body" type="HBoxContainer" parent="Root/Margin/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="SearchPanel" type="VBoxContainer" parent="Root/Margin/Column/Body"]
+layout_mode = 2
+custom_minimum_size = Vector2(300, 0)
+theme_override_constants/separation = 8
+
+[node name="SearchTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+layout_mode = 2
+text = "① 搜刮：点容器等级开始，回合自动推进"
+
+[node name="TierRow" type="HBoxContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TierWhite" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "白 2"
+
+[node name="TierGreen" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "绿 4"
+
+[node name="TierBlue" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "蓝 6"
+
+[node name="TierPurple" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "紫 8"
+
+[node name="TierGold" type="Button" parent="Root/Margin/Column/Body/SearchPanel/TierRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "金 10"
+
+[node name="TierStatus" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "当前容器：未选择"
+
+[node name="RingCenter" type="CenterContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SearchRing" type="Control" parent="Root/Margin/Column/Body/SearchPanel/RingCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(172, 172)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_ring")
+
+[node name="LootTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
+layout_mode = 2
+text = "搜到的物品（点一下放进背包）"
+
+[node name="LootList" type="VBoxContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BackpackPanel" type="VBoxContainer" parent="Root/Margin/Column/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BackpackTitle" type="Label" parent="Root/Margin/Column/Body/BackpackPanel"]
+layout_mode = 2
+text = "② 背包 6×4（拖拽移动，拖拽中按 R 旋转）"
+
+[node name="BackpackGrid" type="Control" parent="Root/Margin/Column/Body/BackpackPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 204)
+layout_mode = 2
+mouse_filter = 0
+script = ExtResource("3_backpack")
+
+[node name="SummaryLabel" type="Label" parent="Root/Margin/Column/Body/BackpackPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "已用 0 / 24 格"
+
+[node name="Actions" type="HBoxContainer" parent="Root/Margin/Column/Body/BackpackPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StoreAllButton" type="Button" parent="Root/Margin/Column/Body/BackpackPanel/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "全部存入仓库"
+
+[node name="StashPanel" type="PanelContainer" parent="Root/Margin/Column/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("4_stashzone")
+
+[node name="StashBox" type="VBoxContainer" parent="Root/Margin/Column/Body/StashPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StashTitle" type="Label" parent="Root/Margin/Column/Body/StashPanel/StashBox"]
+layout_mode = 2
+text = "③ 仓库（拖到背包格子取出；把背包物品拖到这里存入）"
+
+[node name="StashScroll" type="ScrollContainer" parent="Root/Margin/Column/Body/StashPanel/StashBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="StashList" type="VBoxContainer" parent="Root/Margin/Column/Body/StashPanel/StashBox/StashScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="LogLabel" type="Label" parent="Root/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+text = ""
+
+[node name="SearchTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 0.45

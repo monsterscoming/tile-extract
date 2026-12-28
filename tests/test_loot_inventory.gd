@@ -25,6 +25,12 @@ func _process(_delta: float) -> bool:
 	failures += _t_summary_query_counts_cells_and_value()
 	failures += _t_can_place_query_matches_system()
 	failures += _t_reset_clears_everything()
+	failures += _t_rotation_swaps_footprint()
+	failures += _t_move_command_with_rotation()
+	failures += _t_auto_place_falls_back_to_rotated()
+	failures += _t_take_from_stash_at_cell_with_rotation()
+	failures += _t_can_place_query_with_rotation()
+	failures += _t_drag_payload_rotation()
 	failures += _t_view_does_not_write_models_directly()
 	for architecture: GxArchitecture in _architectures:
 		if is_instance_valid(architecture):
@@ -345,6 +351,129 @@ func _t_reset_clears_everything() -> int:
 		return _fail("reset must clear the search state")
 	if not loot_model.get_pending().is_empty():
 		return _fail("reset must clear pending loot")
+	return 0
+
+
+func _t_rotation_swaps_footprint() -> int:
+	var backpack := BackpackModel.new()
+	var inventory := InventorySystem.new()
+	if LootCatalog.item_size("bolt", false) != Vector2i(1, 2):
+		return _fail("bolt should be 1x2 unrotated")
+	if LootCatalog.item_size("bolt", true) != Vector2i(2, 1):
+		return _fail("bolt should be 2x1 rotated")
+	if not inventory.fits(backpack, "bolt", 5, 0, -1, false):
+		return _fail("a 1x2 bolt at x=5,y=0 should fit (6 wide)")
+	if inventory.fits(backpack, "bolt", 5, 0, -1, true):
+		return _fail("a 2x1 rotated bolt at x=5 would overflow (x+2 > 6)")
+	if not inventory.fits(backpack, "bolt", 4, 0, -1, true):
+		return _fail("a 2x1 rotated bolt at x=4 should fit")
+	# 已放置的旋转物品，其它物品要按旋转后的尺寸避让
+	backpack.add_item({"uid": 1, "def_id": "bolt", "x": 0, "y": 0, "rotated": true})
+	if inventory.fits(backpack, "gear", 1, 0):
+		return _fail("(1,0) is occupied by the rotated 2x1 bolt")
+	if not inventory.fits(backpack, "gear", 0, 1):
+		return _fail("(0,1) is free below the rotated 2x1 bolt")
+	return 0
+
+
+func _t_move_command_with_rotation() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "bolt", "x": 0, "y": 0})
+	GxWriteGuard.end()
+	# 旋转后 2 格宽，放到 x=5 会越界 → 拒绝
+	architecture.send_command(MoveBackpackItemCommand.new(1, 5, 0, true))
+	var item: Dictionary = backpack.item_by_uid(1)
+	if int(item.get("x", -1)) != 0 or bool(item.get("rotated", true)):
+		return _fail("an out-of-bounds rotated move must be rejected")
+	# 旋转后放到 (4, 3) 合法
+	architecture.send_command(MoveBackpackItemCommand.new(1, 4, 3, true))
+	item = backpack.item_by_uid(1)
+	if int(item.get("x", -1)) != 4 or int(item.get("y", -1)) != 3 or not bool(item.get("rotated", false)):
+		return _fail("a valid rotated move should apply position and rotated=true")
+	return 0
+
+
+func _t_auto_place_falls_back_to_rotated() -> int:
+	var backpack := BackpackModel.new()
+	var inventory := InventorySystem.new()
+	# 占满到只剩 (4,3) 与 (5,3) 两格相邻：1x2 放不下，旋转成 2x1 才放得下
+	backpack.add_item({"uid": 1, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "precision_disk", "x": 3, "y": 0})
+	backpack.add_item({"uid": 3, "def_id": "gear", "x": 3, "y": 3})
+	backpack.add_item({"uid": 6, "def_id": "gear", "x": 5, "y": 0})
+	backpack.add_item({"uid": 7, "def_id": "gear", "x": 5, "y": 1})
+	backpack.add_item({"uid": 8, "def_id": "gear", "x": 5, "y": 2})
+	if not inventory.auto_place(backpack, {"uid": 4, "def_id": "bolt"}):
+		return _fail("auto_place should fall back to the rotated orientation for the 1x2 bolt")
+	var placed: Dictionary = backpack.item_by_uid(4)
+	if int(placed.get("x", -1)) != 4 or int(placed.get("y", -1)) != 3:
+		return _fail("the rotated bolt should land at (4,3), got (%s,%s)" % [str(placed.get("x", -1)), str(placed.get("y", -1))])
+	if not bool(placed.get("rotated", false)):
+		return _fail("a fallback placement must mark rotated=true")
+	if inventory.auto_place(backpack, {"uid": 5, "def_id": "gear"}):
+		return _fail("the backpack is now full and must reject another 1x1")
+	return 0
+
+
+func _t_take_from_stash_at_cell_with_rotation() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var stash := architecture.get_model(StashModel) as StashModel
+	GxWriteGuard.begin()
+	stash.add_item({"uid": 7, "def_id": "bolt"})
+	GxWriteGuard.end()
+	# 指定坐标 + 旋转：放到 (4, 0) 旋转后 2x1
+	architecture.send_command(TakeFromStashCommand.new(7, 4, 0, true))
+	var item: Dictionary = backpack.item_by_uid(7)
+	if item.is_empty():
+		return _fail("taking from stash at a cell should place the item")
+	if int(item.get("x", -1)) != 4 or int(item.get("y", -1)) != 0 or not bool(item.get("rotated", false)):
+		return _fail("the taken item should land at (4,0) with rotated=true")
+	if not stash.get_items().is_empty():
+		return _fail("the taken item should leave the stash")
+	# 越界坐标：拒绝，物品留在仓库
+	GxWriteGuard.begin()
+	stash.add_item({"uid": 8, "def_id": "bolt"})
+	GxWriteGuard.end()
+	architecture.send_command(TakeFromStashCommand.new(8, 5, 0, true))
+	if stash.get_items().size() != 1:
+		return _fail("an out-of-bounds take must leave the item in the stash")
+	return 0
+
+
+func _t_can_place_query_with_rotation() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "kings_crown", "x": 0, "y": 0})
+	GxWriteGuard.end()
+	# 王冠占 3 列（0–2），剩 3 列（3–5）：1x2 竖放可以，2x1 横放只能放到 x<=4
+	if not bool(architecture.send_query(CanPlaceQuery.new("bolt", 5, 0, -1, false))):
+		return _fail("unrotated 1x2 bolt at (5,0) should fit")
+	if bool(architecture.send_query(CanPlaceQuery.new("bolt", 5, 0, -1, true))):
+		return _fail("rotated 2x1 bolt at (5,0) should not fit")
+	if not bool(architecture.send_query(CanPlaceQuery.new("bolt", 4, 0, -1, true))):
+		return _fail("rotated 2x1 bolt at (4,0) should fit")
+	return 0
+
+
+func _t_drag_payload_rotation() -> int:
+	# 抓在 3x4 王冠的第 (2,1) 格（0-based），旋转后应落在新的 4x3 网格里对应的格
+	var payload := DragPayload.new("backpack", 1, "kings_crown", false, Vector2i(2, 1))
+	payload.rotate_cw()
+	if not payload.rotated:
+		return _fail("DragPayload.rotate_cw should toggle rotated")
+	var expected := Vector2i(4 - 1 - 1, 2)
+	if payload.offset != expected:
+		return _fail("rotated grab offset should be %s, got %s" % [str(expected), str(payload.offset)])
+	if LootCatalog.item_size(payload.def_id, payload.rotated) != Vector2i(4, 3):
+		return _fail("rotated kings_crown footprint should be 4x3")
+	payload.rotate_cw()
+	# 连按两次 R = 转 180°：朝向回到原样，但抓取格换了位置
+	if payload.rotated or payload.offset != Vector2i(0, 2):
+		return _fail("two clockwise turns should give a 180-degree offset (0,2), got %s" % str(payload.offset))
 	return 0
 
 
