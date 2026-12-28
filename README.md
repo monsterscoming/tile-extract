@@ -1,17 +1,65 @@
-# TileExtract（Godot 4.4+）
+# TileExtract · 回合制四消搜打撤
 
-回合制四消搜打撤 demo，基于 `game-template` 骨架（架构见 [`ARCHITECTURE.md`](ARCHITECTURE.md)，
-项目规则见 [`agent.md`](agent.md)，通用规则见 [`addons/gd-common/agent.md`](addons/gd-common/agent.md)）。
+Godot 4 俯视角 2D 原型（**v0.6「第 06 勘探队」** · 引擎 Godot 4.7 / 4.4+ · 纯 GDScript，无第三方运行时依赖）。
 
-设计文档在 `docs/design/`：
+> **一句话**：在 6×4 的背包里拼战利品，带三件常备装备进 8×6 ~ 128×96 的连续地图。走位就是攻击和充能——踩上色块凑够四消切武器，边躲敌人的红区意图和倒计时的场地机关，边把箱子里的东西塞进背包，最后走到撤离点读条带回仓库；倒下只丢本局新得的东西，仓库是安全的。
+
+## 核心循环
+
+```
+整备大厅（三槽位装备 → 选图出击）
+   ↓
+进图：移动 / 攻击 / 用补给 / 搜索 各占一拍；踩色块凑同色 ≥3 → 四消 → 切武器 + 回能
+   ↓                                   ↑
+结算：先机关、再敌人（意图提前亮红区，0.7 秒借步窗口可闪避 / 弹反）
+   ↓
+搜刮：开容器转圈计数 → 6×4 战利品格 → 拖 / 双击塞进背包（回字形摆放或自动整理）
+   ↓
+撤离：踩信标按 F 读条（exit_turns 拍）或清场拿奖励 → 回大厅存入仓库
+```
+
+## 现在有什么
+
+| 模块 | 内容 |
+|---|---|
+| 搜刮与背包 | 容器 / 6×4 背包 / 6×4 仓库三张同规则 48px 网格；R 旋转、压物交换、跨网格拖放交换、双击自动整理放入；每个容器独立记账 |
+| 战前整备 | 主武器 / 护具 / 核心三个实体槽位（9 件装备），从仓库或背包拖入，错槽拒绝、同类交换；首发 9 件套只配发一次 |
+| 同步回合战斗 | 满盘三色块 + 主角万能格，四消切换同色武器并回能；连击概率续行、最多 4 段；敌人分休眠/警觉与攻击意图，借步窗口内可闪避（下次攻击 ×1.5）或弹反 |
+| 地图与机关 | 3 张连续地图（沉雾矿谷 44×28、潮汐船坞 60×36、北岭中继站 12×8）；大地图探索迷雾（视野 9 格）；医疗站 / 蓄能站 / 电网；周期机关 地刺 / 蒸汽阀 / 放电线圈（倒计时预报、敌我通伤、倒下留死亡宝箱） |
+| 撤离与结算 | 行动限与撤离读条，撤离点按 F 或清场拿奖励；失败 / 放弃只扣本局新得且仍在背包里的物品 |
+| 关卡编辑器 | 游戏内「关卡编辑器」：新建 8×6 ~ 128×96、画地形与点位、区域名、撤销重做、校验、保存选用与导出 `.tres`（见 [EDITOR.md](EDITOR.md)） |
+| 数值表 | Notion 9 张数值表（全局 / 武器 / 敌人 / 整备 / 物品 / 容器 / 消耗品 / 机关 / 关卡）作为调参入口，`tools/notion_sync/notion_tuning.py` 双向同步回 GDScript 数据表与 `.tres`（见 [docs/tuning/README.md](docs/tuning/README.md)） |
+| 质量门禁 | `scripts/verify.sh`：headless 导入 → 启动 0 错误 0 泄漏 → 全部测试套件（当前 20 套，含 gd-common）；CI 同款见 `.github/workflows/verify.yml` |
+
+## 怎么跑起来
+
+```bash
+git clone --recurse-submodules https://github.com/monsterscoming/tile-extract.git
+cd tile-extract
+godot --headless --path . --import     # 首次必须：生成全局类缓存
+```
+
+用 Godot 4.4+ 打开项目，确认 **项目设置 → 插件 → gd-common** 已启用，按 F5 从标题画面开始。操作与制图细节见 [EDITOR.md](EDITOR.md)，本项目规则见 [agent.md](agent.md)、通用层规则见 [addons/gd-common/agent.md](addons/gd-common/agent.md)，架构见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+提交前门禁：`GODOT=<Godot 可执行文件> bash scripts/verify.sh`（或 PATH 里有 `godot` 时直接 `bash scripts/verify.sh`）。
+
+## 文档导航
 
 | 文件 | 内容 |
 |---|---|
+| [EDITOR.md](EDITOR.md) | 当前版本操作手册：关卡编辑器、周期机关、键位与显示设置 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 分层架构、目录职责与改动约束 |
+| [docs/tuning/README.md](docs/tuning/README.md) | 数值总表、评估派生列、Notion ↔ 项目双向同步 · Notion 页：<https://app.notion.com/p/4447db3aad2981e3abefd2fd6e12d5b4> |
 | `docs/design/rulebook.md` | 规则书（v0.6）：回合结构、数值公式、回合上限、搜刮与品质 |
 | `docs/design/demo_core_mechanics.md` | Godot Demo 核心机制清单（M01–M11、占位数值表、里程碑） |
 | `docs/design/reference_chivalware_teardown.md` | 机制参考拆解（Chivalware） |
 | `docs/design/feasibility_v0.1.md` | 立项可行性评估（历史） |
-| `docs/tuning/README.md` | 数值总表与 Notion 双向同步（改值入口、同步命令、范围与校验） |
+
+## 项目状态与已知边界
+
+- 原型 / 纵向切片阶段；全部数值仍是占位（`[PLACEHOLDER]`），没有经过试玩校准，改 Notion 表即可同步回项目试。
+- 没有跨进程存档（个人偏好与自制关卡会存到 `user://`，背包与仓库不跨进程保存）。
+- 下文保留从 v0.2 到 v0.6 的逐版本记录（含旧操作方式与历史实现），当前操作与规则以「当前版本 v0.6」和 [EDITOR.md](EDITOR.md) 为准。
 
 ---
 
