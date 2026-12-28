@@ -6,6 +6,7 @@ extends Control
 ## 在场景里用导出属性配置：source（本网格的拖拽来源名）、grid_width/height、cell_size、accept_drop、accept_sources。
 
 signal item_pressed(payload: DragPayload, mouse_global: Vector2)
+signal item_double_clicked(payload: DragPayload, mouse_global: Vector2)
 
 @export var source: String = "backpack"
 @export var grid_width: int = 6
@@ -46,11 +47,16 @@ func _gui_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			var payload: DragPayload = payload_at(mb.position)
-			if payload != null:
+			if payload == null:
+				return
+			if mb.double_click:
+				# 双击：不开始拖拽，抛双击信号（容器格子用它"双击放进背包"）
+				item_double_clicked.emit(payload, get_global_mouse_position())
+			else:
 				item_pressed.emit(payload, get_global_mouse_position())
 
 
-## 鼠标点到的物品 → 拖拽载荷（含抓取格 offset 与当前朝向）；空处返回 null。
+## 鼠标点到的物品 → 拖拽载荷（含"光标在物品里的相对位置"与当前朝向）；空处返回 null。
 func payload_at(local_pos: Vector2) -> DragPayload:
 	var cell: Vector2i = cell_at(local_pos)
 	if cell.x < 0:
@@ -58,13 +64,22 @@ func payload_at(local_pos: Vector2) -> DragPayload:
 	var item: Dictionary = item_at_cell(cell)
 	if item.is_empty():
 		return null
-	var offset := Vector2i(cell.x - int(item.get("x", 0)), cell.y - int(item.get("y", 0)))
+	var def_id: String = String(item.get("def_id", ""))
+	var rotated: bool = bool(item.get("rotated", false))
+	var size_cells: Vector2i = LootCatalog.item_size(def_id, rotated)
+	if size_cells.x <= 0 or size_cells.y <= 0:
+		return null
+	var origin := Vector2(padding + int(item.get("x", 0)) * cell_size, padding + int(item.get("y", 0)) * cell_size)
+	var size_px: Vector2 = Vector2(size_cells) * float(cell_size)
+	var frac: Vector2 = (local_pos - origin) / size_px
+	frac = Vector2(clampf(frac.x, 0.0, 1.0), clampf(frac.y, 0.0, 1.0))
 	return DragPayload.new(
 		source,
 		int(item.get("uid", 0)),
-		String(item.get("def_id", "")),
-		bool(item.get("rotated", false)),
-		offset,
+		def_id,
+		rotated,
+		frac,
+		float(cell_size),
 	)
 
 
@@ -108,14 +123,24 @@ func can_drop_at(payload: DragPayload, local_pos: Vector2) -> bool:
 	return bool(can_place.call(payload.def_id, target.x, target.y, -1, payload.rotated))
 
 
-## 落点换算成被拖物品的左上角格子；鼠标在格子外返回 (-1, -1)。
+## 落点换算成被拖物品的左上角格子（按像素精确算：鼠标 - 抓取点在物品里的相对位置 → 最近的格）。
+## 鼠标不在网格范围内时返回 (-1, -1)。
 func drop_origin_at(payload: DragPayload, local_pos: Vector2) -> Vector2i:
 	if payload == null:
 		return Vector2i(-1, -1)
-	var cell: Vector2i = cell_at(local_pos)
-	if cell.x < 0:
+	if local_pos.x < padding or local_pos.y < padding:
 		return Vector2i(-1, -1)
-	return cell - payload.offset
+	var grid_px: Vector2 = Vector2(grid_width, grid_height) * float(cell_size)
+	if local_pos.x > padding + grid_px.x or local_pos.y > padding + grid_px.y:
+		return Vector2i(-1, -1)
+	var size_cells: Vector2i = LootCatalog.item_size(payload.def_id, payload.rotated)
+	if size_cells.x <= 0 or size_cells.y <= 0:
+		return Vector2i(-1, -1)
+	var size_px: Vector2 = Vector2(size_cells) * float(cell_size)
+	var top_left: Vector2 = local_pos - payload.grab_frac * size_px
+	var gx: int = int(roundf((top_left.x - padding) / float(cell_size)))
+	var gy: int = int(roundf((top_left.y - padding) / float(cell_size)))
+	return Vector2i(gx, gy)
 
 
 func _draw() -> void:

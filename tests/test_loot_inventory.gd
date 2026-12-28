@@ -39,6 +39,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_take_from_stash_at_cell_with_rotation()
 	failures += _t_can_place_query_with_rotation()
 	failures += _t_drag_payload_rotation()
+	failures += _t_drop_origin_is_pixel_precise()
 	failures += _t_view_does_not_write_models_directly()
 	for architecture: GxArchitecture in _architectures:
 		if is_instance_valid(architecture):
@@ -547,21 +548,63 @@ func _t_can_place_query_with_rotation() -> int:
 
 
 func _t_drag_payload_rotation() -> int:
-	# 抓在 3x4 王冠的第 (2,1) 格（0-based），旋转后应落在新的 4x3 网格里对应的格
-	var payload := DragPayload.new("backpack", 1, "kings_crown", false, Vector2i(2, 1))
+	# 抓在 3x4 王冠的 (0.7, 0.3) 相对位置：旋转 90° 后相对位置应变成 (1-0.3, 0.7)
+	var payload := DragPayload.new("backpack", 1, "kings_crown", false, Vector2(0.7, 0.3), 48.0)
+	if LootCatalog.item_size(payload.def_id, payload.rotated) != Vector2i(3, 4):
+		return _fail("kings_crown should be 3x4 unrotated")
 	payload.rotate_cw()
 	if not payload.rotated:
 		return _fail("DragPayload.rotate_cw should toggle rotated")
-	var expected := Vector2i(4 - 1 - 1, 2)
-	if payload.offset != expected:
-		return _fail("rotated grab offset should be %s, got %s" % [str(expected), str(payload.offset)])
+	if not payload.grab_frac.is_equal_approx(Vector2(0.7, 0.7)):
+		return _fail("rotated grab point should be (0.7, 0.7), got %s" % str(payload.grab_frac))
 	if LootCatalog.item_size(payload.def_id, payload.rotated) != Vector2i(4, 3):
 		return _fail("rotated kings_crown footprint should be 4x3")
+	# 抓取点对应的像素位置也必须跟着转：旧 (gx,gy) → 新 (H-gy, gx)
+	var old_grab_px := Vector2(0.7, 0.3) * Vector2(3.0, 4.0) * 48.0
+	var new_grab_px: Vector2 = payload.grab_frac * Vector2(4.0, 3.0) * 48.0
+	if not new_grab_px.is_equal_approx(Vector2(4.0 * 48.0 - old_grab_px.y, old_grab_px.x)):
+		return _fail("grab pixel should rotate with the item, got %s" % str(new_grab_px))
 	payload.rotate_cw()
-	# 连按两次 R = 转 180°：朝向回到原样，但抓取格换了位置
-	if payload.rotated or payload.offset != Vector2i(0, 2):
-		return _fail("two clockwise turns should give a 180-degree offset (0,2), got %s" % str(payload.offset))
+	if payload.rotated or not payload.grab_frac.is_equal_approx(Vector2(0.3, 0.7)):
+		return _fail("two clockwise turns should give a 180-degree grab point (0.3, 0.7), got %s" % str(payload.grab_frac))
 	return 0
+
+
+func _t_drop_origin_is_pixel_precise() -> int:
+	var view := GridGridView.new()
+	view.cell_size = 48
+	view.grid_width = 6
+	view.grid_height = 4
+	view.padding = 6.0
+	view.set_state([{"uid": 1, "def_id": "bolt", "x": 1, "y": 1, "rotated": false}])
+	# 在 1x2 螺栓里偏一点的像素上按下去：相对位置要精确记住，原地松手落点必须回到 (1,1)
+	var local := Vector2(6.0 + 1 * 48 + 12.0, 6.0 + 1 * 48 + 30.0)
+	var payload: DragPayload = view.payload_at(local)
+	if payload == null:
+		view.free()
+		return _fail("payload_at should return a payload over the item")
+	if not payload.grab_frac.is_equal_approx(Vector2(12.0 / 48.0, 30.0 / 96.0)):
+		view.free()
+		return _fail("grab_frac should record the exact pixel grab point, got %s" % str(payload.grab_frac))
+	if view.drop_origin_at(payload, local) != Vector2i(1, 1):
+		view.free()
+		return _fail("dropping at the same pixel should snap back to (1,1), got %s" % str(view.drop_origin_at(payload, local)))
+	if view.drop_origin_at(payload, local + Vector2(48, 48)) != Vector2i(2, 2):
+		view.free()
+		return _fail("moving the mouse by one cell should move the origin by one cell")
+	# 拖出网格外 → 无效落点
+	if view.drop_origin_at(payload, Vector2(-10, 10)) != Vector2i(-1, -1):
+		view.free()
+		return _fail("dropping outside the grid must return (-1,-1)")
+	# 旋转后：抓取点保持在物品上的同一块（相对像素点跟着转）
+	payload.rotate_cw()
+	var grab_px: Vector2 = payload.grab_frac * Vector2(2.0, 1.0) * 48.0
+	if not grab_px.is_equal_approx(Vector2(96.0 - 30.0, 12.0)):
+		view.free()
+		return _fail("rotated grab pixel should be (66,12), got %s" % str(grab_px))
+	view.free()
+	return 0
+
 
 
 func _t_stash_is_a_grid_with_footprints() -> int:

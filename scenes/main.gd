@@ -47,6 +47,7 @@ func _on_controller_ready() -> void:
 	_views = [_backpack_view, _stash_grid, _loot_grid]
 	for view: GridGridView in _views:
 		view.item_pressed.connect(_on_item_pressed.bind(view))
+		view.item_double_clicked.connect(_on_item_double_clicked.bind(view))
 	_backpack_view.can_place = _make_can_place(_backpack)
 	_backpack_view.can_drop_same = _make_can_same_drop(_backpack)
 	_stash_grid.can_place = _make_can_place(_stash)
@@ -71,7 +72,7 @@ func _on_controller_ready() -> void:
 	register_event(SearchProgressedEvent, _on_search_progressed)
 	register_event(LootFoundEvent, _on_loot_found)
 	_refresh()
-	_set_log("点上方容器：先转圈，转完显示它自己的物品格子（占格与背包/仓库一致）。物品可拖拽：按 R 旋转，拖到背包/仓库格子放下；点一下容器格子里的物品自动放进背包。")
+	_set_log("点上方容器：先转圈，转完显示它自己的物品格子（占格与背包/仓库一致）。物品可拖拽：按 R 旋转，拖到背包/仓库格子放下（盖住别的物品=交换）；容器里的物品双击才进背包。")
 
 
 func _make_theme() -> Theme:
@@ -210,9 +211,9 @@ func _finish_drag() -> void:
 		if _apply_drop(view, payload, origin):
 			handled = true
 			break
-	if not handled and not moved and payload.source == "loot":
-		# 只是点了一下容器格子里的物品 → 自动放进背包
-		_pickup_from_container(payload.uid)
+	# 单击不拖动 = 什么都不做；容器里的物品要"双击"才进背包（见 _on_item_double_clicked）
+	if not handled and not moved:
+		pass
 	_end_drag()
 	_refresh()
 
@@ -274,7 +275,17 @@ func _apply_drop(view: GridGridView, payload: DragPayload, origin: Vector2i) -> 
 	return false
 
 
-## 点一下容器格子里的物品（没拖动）→ 自动放进背包。
+## 双击容器格子里的物品 → 自动放进背包。
+func _on_item_double_clicked(payload: DragPayload, _mouse_global: Vector2, view: GridGridView) -> void:
+	if view != _loot_grid:
+		return
+	if _drag_payload != null:
+		_end_drag()
+	_pickup_from_container(payload.uid)
+	_refresh()
+
+
+## 双击/从容器格子拖进背包时的自动落位拾取。
 func _pickup_from_container(uid: int) -> void:
 	var active_id: int = int(_loot.active_container_id.get_value())
 	if active_id < 0:
@@ -364,7 +375,7 @@ func _refresh_loot_area() -> void:
 		if loot.is_empty():
 			_loot_title.text = "【%s】已搜完：物品已全部取走" % container_name
 		else:
-			_loot_title.text = "【%s】物品 %d 件（点一下放进背包，或拖到背包格子）" % [container_name, loot.size()]
+			_loot_title.text = "【%s】物品 %d 件（双击放进背包，或拖到背包格子）" % [container_name, loot.size()]
 	else:
 		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
 		_loot_title.visible = false
@@ -446,7 +457,7 @@ func _on_search_progressed(event: SearchProgressedEvent) -> void:
 
 
 func _on_loot_found(event: LootFoundEvent) -> void:
-	_set_log("从【%s】搜出 %d 件物品，在格子里点一下或拖进背包。" % [_container_label(event.container_id), event.count])
+	_set_log("从【%s】搜出 %d 件物品：双击进背包，或拖到背包格子。" % [_container_label(event.container_id), event.count])
 
 
 func _set_log(text: String) -> void:
