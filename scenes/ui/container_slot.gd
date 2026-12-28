@@ -1,3 +1,4 @@
+@tool
 class_name ContainerSlot
 extends PanelContainer
 ## 容器占位场景（scenes/ui/container_slot.tscn）。
@@ -10,10 +11,22 @@ extends PanelContainer
 
 signal opened(container_id: int)
 
-@export var container_id: int = 0
-@export var tier: String = "white"
-@export var display_name: String = ""
-@export var icon: Texture2D
+@export_range(0, 8999) var container_id: int = 0
+@export_enum("white", "green", "blue", "purple", "gold") var tier: String = "white":
+	set(value):
+		tier = value
+		if is_node_ready():
+			refresh_static()
+@export var display_name: String = "":
+	set(value):
+		display_name = value
+		if is_node_ready():
+			refresh_static()
+@export var icon: Texture2D:
+	set(value):
+		icon = value
+		if is_node_ready():
+			refresh_static()
 
 @onready var _icon: TextureRect = %Icon
 @onready var _name_label: Label = %NameLabel
@@ -23,6 +36,9 @@ var _status: String = "未搜索"
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		refresh_static()
+		return
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)

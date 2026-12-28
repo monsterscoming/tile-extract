@@ -1,3 +1,4 @@
+@tool
 class_name ItemIcons
 extends RefCounted
 ## 物品图标入口：约定路径 LootCatalog.icon_path(def_id)（32×32 PNG）。

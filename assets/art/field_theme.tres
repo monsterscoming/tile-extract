@@ -1,0 +1,94 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="SystemFont" id="UI"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "SimHei", "Arial")
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 14.0
+content_margin_bottom = 14.0
+bg_color = Color(0.097, 0.091, 0.065, 0.97)
+border_width_top = 2
+border_width_bottom = 1
+border_color = Color(0.43, 0.35, 0.23, 1)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_left = 0
+corner_radius_bottom_right = 0
+shadow_color = Color(0, 0, 0, 0.23)
+shadow_size = 6
+shadow_offset = Vector2(0, 5)
+
+[sub_resource type="StyleBoxFlat" id="Normal"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.225, 0.217, 0.162, 1)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_left = 0
+corner_radius_bottom_right = 0
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.42, 0.31, 0.17, 1)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_left = 0
+corner_radius_bottom_right = 0
+
+[sub_resource type="StyleBoxFlat" id="Action"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+content_margin_top = 9.0
+content_margin_bottom = 9.0
+bg_color = Color(0.9, 0.59, 0.24, 1)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_left = 0
+corner_radius_bottom_right = 0
+
+[sub_resource type="StyleBoxFlat" id="Hot"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+content_margin_top = 9.0
+content_margin_bottom = 9.0
+bg_color = Color(1, 0.8, 0.45, 1)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_left = 0
+corner_radius_bottom_right = 0
+
+[resource]
+default_font = SubResource("UI")
+default_font_size = 15
+Label/colors/font_color = Color(0.91, 0.88, 0.77, 1)
+PanelContainer/styles/panel = SubResource("Panel")
+Button/styles/normal = SubResource("Normal")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Hover")
+Button/colors/font_color = Color(0.91, 0.96, 0.95, 1)
+Action/base_type = &"Button"
+Action/styles/normal = SubResource("Action")
+Action/styles/hover = SubResource("Hot")
+Action/styles/pressed = SubResource("Hot")
+Action/colors/font_color = Color(0.06, 0.1, 0.12, 1)
+Action/colors/font_hover_color = Color(0.06, 0.1, 0.12, 1)
+Action/colors/font_pressed_color = Color(0.06, 0.1, 0.12, 1)
+Action/colors/font_focus_color = Color(0.06, 0.1, 0.12, 1)
+Section/base_type = &"Label"
+Section/font_sizes/font_size = 20
+Section/colors/font_color = Color(0.96, 0.72, 0.39, 1)
+Caption/base_type = &"Label"
+Caption/font_sizes/font_size = 14
+Caption/colors/font_color = Color(0.79, 0.74, 0.62, 1)
+Panel/styles/panel = SubResource("Panel")
+OptionButton/styles/normal = SubResource("Normal")
+OptionButton/styles/hover = SubResource("Hover")
+OptionButton/styles/pressed = SubResource("Hover")
+PopupMenu/styles/panel = SubResource("Panel")

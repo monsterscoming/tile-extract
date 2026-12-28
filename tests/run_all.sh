@@ -12,6 +12,10 @@ SUITES=(
 	test_loot_inventory
 	test_battle_logic
 	test_visual_style
+	test_menu_flow
+	test_raid
+	test_field_flow
+	test_exploration
 )
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

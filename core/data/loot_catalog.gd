@@ -1,3 +1,4 @@
+@tool
 class_name LootCatalog
 extends RefCounted
 ## 数据表：物品定义、容器定义、品质色板。纯静态数据，不含规则。
@@ -17,6 +18,7 @@ const TIER_NAMES := {
 	"purple": "紫",
 	"gold": "金",
 	"red": "红",
+	"corpse": "死亡",
 }
 
 const TIER_COLORS := {
@@ -26,9 +28,11 @@ const TIER_COLORS := {
 	"purple": Color(0.72, 0.45, 1.0),
 	"gold": Color(1.0, 0.80, 0.30),
 	"red": Color(1.0, 0.36, 0.36),
+	"corpse": Color(0.80, 0.62, 0.36),
 }
 
 ## 物品：id -> {name, tier, w, h, tag, value}。w/h 是占格（背包 6×4）。
+# >>> NOTION TUNING:ITEMS >>>（本区块由 tools/notion_sync 生成，手改会被 Notion 同步覆盖）
 const ITEMS := {
 	# 白：废料
 	"gear": {"name": "齿轮", "tier": "white", "w": 1, "h": 1, "tag": "废料", "value": 10},
@@ -58,18 +62,27 @@ const ITEMS := {
 	"kings_crown": {"name": "疯王的王冠", "tier": "red", "w": 3, "h": 4, "tag": "任务", "value": 1500},
 	"black_floppy": {"name": "黑色软盘阵列", "tier": "red", "w": 2, "h": 3, "tag": "任务", "value": 700},
 }
+# <<< NOTION TUNING:ITEMS <<<
 
 ## 容器：tier -> {name, turns, count: [min, max], drops: [{tier, weight}]}
+# >>> NOTION TUNING:CONTAINERS >>>
 const CONTAINERS := {
 	"white": {"name": "普通箱", "turns": 2, "count": [1, 1], "drops": [{"tier": "white", "weight": 70}, {"tier": "green", "weight": 30}]},
 	"green": {"name": "军用箱", "turns": 4, "count": [1, 2], "drops": [{"tier": "white", "weight": 30}, {"tier": "green", "weight": 50}, {"tier": "blue", "weight": 20}]},
 	"blue": {"name": "精密箱", "turns": 6, "count": [1, 2], "drops": [{"tier": "green", "weight": 30}, {"tier": "blue", "weight": 50}, {"tier": "purple", "weight": 20}]},
 	"purple": {"name": "加密箱", "turns": 8, "count": [2, 2], "drops": [{"tier": "blue", "weight": 40}, {"tier": "purple", "weight": 45}, {"tier": "gold", "weight": 15}]},
 	"gold": {"name": "首领箱", "turns": 10, "count": [2, 3], "drops": [{"tier": "purple", "weight": 40}, {"tier": "gold", "weight": 45}, {"tier": "red", "weight": 15}]},
+	# 死亡宝箱：敌人倒下后留在原地、可以在战斗中搜索的容器（不进主场景的 5 个常驻容器档位）
+	"corpse": {"name": "死亡宝箱", "turns": 2, "count": [1, 2], "drops": [{"tier": "white", "weight": 40}, {"tier": "green", "weight": 45}, {"tier": "blue", "weight": 15}]},
 }
+# <<< NOTION TUNING:CONTAINERS <<<
 
 
 static func item_def(def_id: String) -> Dictionary:
+	var slot := FieldKit.lookup(def_id)
+	if slot.x >= 0:
+		var gear: Dictionary = FieldKit.GEAR[slot.x][slot.y]
+		return {"name":gear["name"], "tag":FieldKit.SLOTS[slot.x], "desc":gear["desc"], "tier":["gold","white","green"][slot.x], "w":1, "h":1, "value":0}
 	var def: Variant = ITEMS.get(def_id, null)
 	if def is Dictionary:
 		return def

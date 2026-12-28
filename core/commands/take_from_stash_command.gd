@@ -1,8 +1,9 @@
 class_name TakeFromStashCommand
 extends GxCommand
 ## 意图：把仓库里 uid 物品取回背包。
-## 不带坐标（x < 0）时自动找空位；带坐标时按 (x, y, rotated) 放到指定位置（拖拽落点）。
-## 放不下则留在仓库。
+## 不带坐标（x < 0）时自动找空位；带坐标时按 (x, y, rotated) 放到指定位置（拖拽落点）：
+##   落点空 → 普通放入；压到背包里一件或多件物品 → 交换（自己落到 (x, y)，被压到的搬回仓库腾出的空间里）；
+##   放不下（含交换后仓库放不下）则留在仓库。
 
 var _uid: int
 var _x: int
@@ -30,8 +31,9 @@ func _on_execute() -> void:
 	if _x < 0 or _y < 0:
 		if not inventory.auto_place(backpack, {"uid": _uid, "def_id": def_id}):
 			return
-	else:
-		if not inventory.fits(backpack, def_id, _x, _y, -1, _rotated):
-			return
-		backpack.add_item({"uid": _uid, "def_id": def_id, "x": _x, "y": _y, "rotated": _rotated})
-	stash.remove_by_uid(_uid)
+		stash.remove_by_uid(_uid)
+		return
+	var plan: Dictionary = inventory.plan_drop_between(stash, backpack, _uid, def_id, _x, _y, _rotated)
+	if plan.is_empty():
+		return
+	inventory.apply_drop_between(stash, backpack, _uid, def_id, _rotated, plan)

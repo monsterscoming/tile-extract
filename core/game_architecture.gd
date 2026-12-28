@@ -59,10 +59,13 @@ static func reset_instance() -> void:
 
 
 func _on_register() -> void:
+	register_utility(AudioBusUtility.new())
 	register_model(BackpackModel.new())
 	register_model(StashModel.new())
+	register_model(RigModel.new())
 	register_model(LootModel.new())
 	register_model(BattleModel.new())
+	register_model(SettingsModel.new())
 	register_system(InventorySystem.new())
 	register_system(LootSystem.new())
 	register_system(BattleSystem.new())

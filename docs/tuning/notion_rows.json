@@ -1,0 +1,705 @@
+{
+  "global": [
+    {
+      "key": "energy_max",
+      "name": "能量上限",
+      "value": 10,
+      "unit": "点",
+      "group": "战斗",
+      "source": "core/models/battle_model.gd · BattleModel.ENERGY_MAX",
+      "desc": "共享能量池上限；四消充能与补给回能都会被截断到此值。",
+      "status": "当前"
+    },
+    {
+      "key": "chain_continue_chance",
+      "name": "连击续行概率",
+      "value": 0.25,
+      "unit": "概率",
+      "group": "战斗",
+      "source": "core/systems/battle_system.gd · BattleSystem.CHAIN_CONTINUE_CHANCE",
+      "desc": "每次四消后掷骰；通过才允许重刷时在主角脚下保底再凑一次四消（否则尽量避开）。",
+      "status": "当前"
+    },
+    {
+      "key": "max_chain",
+      "name": "最大连击段数",
+      "value": 4,
+      "unit": "段",
+      "group": "战斗",
+      "source": "core/commands/move_player_command.gd · MovePlayerCommand.MAX_CHAIN",
+      "desc": "一次移动最多触发的四消段数（含首段）。",
+      "status": "当前"
+    },
+    {
+      "key": "match_clear_threshold",
+      "name": "四消阈值（同色格数）",
+      "value": 3,
+      "unit": "格",
+      "group": "战斗",
+      "source": "core/systems/battle_system.gd · BattleSystem.find_player_matches",
+      "desc": "经主角连起来的同色块达到该数即触发四消（同色 3 格 + 主角 = 4）。",
+      "status": "当前"
+    },
+    {
+      "key": "max_loadout",
+      "name": "战斗补给槽上限",
+      "value": 3,
+      "unit": "件",
+      "group": "整备",
+      "source": "core/commands/setup_battle_command.gd · SetupBattleCommand.MAX_LOADOUT",
+      "desc": "进战斗时自动从背包挑进补给栏的消耗品上限（数字键 1-3）。",
+      "status": "当前"
+    },
+    {
+      "key": "window_time",
+      "name": "借步窗口时长",
+      "value": 0.7,
+      "unit": "秒",
+      "group": "战斗",
+      "source": "scenes/battle.gd · WINDOW_TIME",
+      "desc": "敌人每次攻击结算前，可输入 1 次借步走位的窗口时长。",
+      "status": "当前"
+    },
+    {
+      "key": "dash_window_bonus",
+      "name": "反应披风：借步窗口加成",
+      "value": 0.25,
+      "unit": "秒",
+      "group": "整备",
+      "source": "scenes/battle.gd · battle.gd:_open_window",
+      "desc": "护具「反应披风」（kit.y == 2）附带的借步窗口延长。",
+      "status": "当前"
+    },
+    {
+      "key": "dodge_damage_mult",
+      "name": "完美闪避：下次攻击倍率",
+      "value": 1.5,
+      "unit": "倍",
+      "group": "战斗",
+      "source": "core/commands/attack_command.gd · AttackCommand._on_execute",
+      "desc": "完美闪避后下一次攻击的伤害倍率（向上取整）。",
+      "status": "当前"
+    },
+    {
+      "key": "resonance_bonus",
+      "name": "核心·共振：主武器色伤害加成",
+      "value": 10,
+      "unit": "点",
+      "group": "整备",
+      "source": "core/models/battle_model.gd · BattleModel.weapon_damage",
+      "desc": "核心「共振」（kit.z == 0）用主武器槽位色攻击时的额外伤害。",
+      "status": "当前"
+    },
+    {
+      "key": "flow_energy_bonus",
+      "name": "核心·回流：每次四消额外回能",
+      "value": 2,
+      "unit": "点",
+      "group": "整备",
+      "source": "core/commands/move_player_command.gd · MovePlayerCommand._resolve_matches",
+      "desc": "核心「回流」（kit.z == 1）每次四消在消除格数之外额外回复的能量。",
+      "status": "当前"
+    },
+    {
+      "key": "reverse_heal",
+      "name": "核心·逆转：闪避/弹反回血",
+      "value": 8,
+      "unit": "点",
+      "group": "整备",
+      "source": "core/commands/resolve_enemy_action_command.gd · ResolveEnemyActionCommand._resolve_attack",
+      "desc": "核心「逆转」（kit.z == 2）成功闪避或弹反时恢复的生命。",
+      "status": "当前"
+    },
+    {
+      "key": "pad_med_heal",
+      "name": "回复格（med）：回血",
+      "value": 30,
+      "unit": "点",
+      "group": "地图",
+      "source": "core/models/battle_model.gd · BattleModel.set_player_pos",
+      "desc": "踩到回复格（med）回复的生命；触发后该格消失。",
+      "status": "当前"
+    },
+    {
+      "key": "pad_power_energy",
+      "name": "充能格（power）：回能",
+      "value": 5,
+      "unit": "点",
+      "group": "地图",
+      "source": "core/models/battle_model.gd · BattleModel.set_player_pos",
+      "desc": "踩到充能格（power）回复的能量；触发后该格消失。",
+      "status": "当前"
+    },
+    {
+      "key": "pad_spike_damage",
+      "name": "陷阱格（spike）：伤害",
+      "value": 12,
+      "unit": "点",
+      "group": "地图",
+      "source": "core/models/battle_model.gd · BattleModel.set_player_pos",
+      "desc": "踩到陷阱格（spike）受到的伤害；触发后该格消失。",
+      "status": "当前"
+    },
+    {
+      "key": "reveal_radius",
+      "name": "大地图探索视野半径",
+      "value": 9,
+      "unit": "格",
+      "group": "地图",
+      "source": "core/models/battle_model.gd · BattleModel.configure_raid",
+      "desc": "地图宽 > 16 或高 > 10 时开启的圆形探索视野（0 = 不遮罩，全部可见）。",
+      "status": "当前"
+    },
+    {
+      "key": "grid_width",
+      "name": "背包/仓库/战利品格宽度",
+      "value": 6,
+      "unit": "格",
+      "group": "搜刮",
+      "source": "core/models/grid_model.gd · GridModel.DEFAULT_WIDTH",
+      "desc": "GridModel 默认宽度（6×4 = 24 格）；背包、仓库、容器战利品格共用。",
+      "status": "当前"
+    },
+    {
+      "key": "grid_height",
+      "name": "背包/仓库/战利品格高度",
+      "value": 4,
+      "unit": "格",
+      "group": "搜刮",
+      "source": "core/models/grid_model.gd · GridModel.DEFAULT_HEIGHT",
+      "desc": "GridModel 默认高度（6×4 = 24 格）。",
+      "status": "当前"
+    },
+    {
+      "key": "chest_search_tick",
+      "name": "死亡宝箱搜索节拍",
+      "value": 0.45,
+      "unit": "秒",
+      "group": "搜刮",
+      "source": "scenes/battle.tscn · ChestSearchTimer.wait_time",
+      "desc": "战斗中开启宝箱/容器搜索时，每拍自动推进 1 格搜索（= 1 回合）。",
+      "status": "当前"
+    },
+    {
+      "key": "raid_default_turn_limit",
+      "name": "关卡默认行动限",
+      "value": 55,
+      "unit": "回合",
+      "group": "关卡",
+      "source": "core/data/raid_room.gd · RaidRoom.turn_limit",
+      "desc": "RaidRoom 未在 .tres 覆写时的默认行动回合上限。",
+      "status": "当前"
+    },
+    {
+      "key": "raid_default_exit_turns",
+      "name": "关卡默认撤离读条回合",
+      "value": 3,
+      "unit": "回合",
+      "group": "关卡",
+      "source": "core/data/raid_room.gd · RaidRoom.exit_turns",
+      "desc": "RaidRoom 未在 .tres 覆写时的默认撤离所需回合数。",
+      "status": "当前"
+    }
+  ],
+  "weapons": [
+    {
+      "key": "blue",
+      "name": "阔剑",
+      "cost": 3,
+      "damage": 35,
+      "pattern": "fan",
+      "pattern_cn": "扇形扫击",
+      "dpt": 20.0
+    },
+    {
+      "key": "orange",
+      "name": "战锤",
+      "cost": 4,
+      "damage": 45,
+      "pattern": "front",
+      "pattern_cn": "正面重击",
+      "dpt": 22.5
+    },
+    {
+      "key": "purple",
+      "name": "连弩",
+      "cost": 2,
+      "damage": 20,
+      "pattern": "line3",
+      "pattern_cn": "直线穿透",
+      "dpt": 13.3
+    }
+  ],
+  "enemies": [
+    {
+      "key": "warden",
+      "name": "守望者",
+      "hp": 145,
+      "damage": 26,
+      "pattern": "pulse",
+      "period": 3,
+      "aggro_range": 6,
+      "chest_tier": "purple"
+    },
+    {
+      "key": "melee",
+      "name": "近战兵",
+      "hp": 80,
+      "damage": 20,
+      "pattern": "cross",
+      "period": 2,
+      "aggro_range": 4,
+      "chest_tier": "corpse"
+    },
+    {
+      "key": "crossbow",
+      "name": "弩手",
+      "hp": 55,
+      "damage": 15,
+      "pattern": "line3",
+      "period": 2,
+      "aggro_range": 6,
+      "chest_tier": "corpse"
+    }
+  ],
+  "gear": [
+    {
+      "key": "blue",
+      "name": "折锋阔剑",
+      "slot": "主武器",
+      "desc": "扇形扫击 · 35 伤 / 3 能"
+    },
+    {
+      "key": "orange",
+      "name": "熔芯战锤",
+      "slot": "主武器",
+      "desc": "正面重击 · 45 伤 / 4 能"
+    },
+    {
+      "key": "purple",
+      "name": "穿云连弩",
+      "slot": "主武器",
+      "desc": "直线穿透 · 20 伤 / 2 能"
+    },
+    {
+      "key": "plate",
+      "name": "复合重甲",
+      "slot": "护具",
+      "desc": "生命 130 · 初始能量 4",
+      "hp": 130,
+      "energy": 4
+    },
+    {
+      "key": "coil",
+      "name": "蓄能背心",
+      "slot": "护具",
+      "desc": "生命 100 · 初始能量 8",
+      "hp": 100,
+      "energy": 8
+    },
+    {
+      "key": "dash",
+      "name": "反应披风",
+      "slot": "护具",
+      "desc": "生命 90 · 初始能量 5 · 借步 +0.25 秒",
+      "hp": 90,
+      "energy": 5
+    },
+    {
+      "key": "resonance",
+      "name": "共振",
+      "slot": "核心",
+      "desc": "主武器色攻击额外造成 10 伤害"
+    },
+    {
+      "key": "flow",
+      "name": "回流",
+      "slot": "核心",
+      "desc": "每次四消额外回复 2 点能量"
+    },
+    {
+      "key": "reverse",
+      "name": "逆转",
+      "slot": "核心",
+      "desc": "成功闪避或弹反时恢复 8 生命"
+    }
+  ],
+  "items": [
+    {
+      "key": "gear",
+      "name": "齿轮",
+      "tier": "白",
+      "w": 1,
+      "h": 1,
+      "tag": "废料",
+      "value": 10,
+      "per_cell": 10.0
+    },
+    {
+      "key": "cloth",
+      "name": "布片",
+      "tier": "白",
+      "w": 1,
+      "h": 1,
+      "tag": "废料",
+      "value": 8,
+      "per_cell": 8.0
+    },
+    {
+      "key": "old_battery",
+      "name": "旧电池",
+      "tier": "白",
+      "w": 1,
+      "h": 1,
+      "tag": "废料",
+      "value": 12,
+      "per_cell": 12.0
+    },
+    {
+      "key": "bolt",
+      "name": "螺栓",
+      "tier": "白",
+      "w": 1,
+      "h": 2,
+      "tag": "废料",
+      "value": 16,
+      "per_cell": 8.0
+    },
+    {
+      "key": "copper_wire",
+      "name": "铜线",
+      "tier": "绿",
+      "w": 1,
+      "h": 1,
+      "tag": "材料",
+      "value": 25,
+      "per_cell": 25.0
+    },
+    {
+      "key": "tape",
+      "name": "胶带",
+      "tier": "绿",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 20,
+      "per_cell": 20.0
+    },
+    {
+      "key": "spring",
+      "name": "弹簧",
+      "tier": "绿",
+      "w": 1,
+      "h": 2,
+      "tag": "材料",
+      "value": 40,
+      "per_cell": 20.0
+    },
+    {
+      "key": "fuse",
+      "name": "保险丝",
+      "tier": "绿",
+      "w": 1,
+      "h": 1,
+      "tag": "材料",
+      "value": 30,
+      "per_cell": 30.0
+    },
+    {
+      "key": "molotov",
+      "name": "燃烧瓶",
+      "tier": "蓝",
+      "w": 1,
+      "h": 2,
+      "tag": "消耗品",
+      "value": 60,
+      "per_cell": 30.0
+    },
+    {
+      "key": "scope_lens",
+      "name": "瞄准镜片",
+      "tier": "蓝",
+      "w": 1,
+      "h": 2,
+      "tag": "组件",
+      "value": 90,
+      "per_cell": 45.0
+    },
+    {
+      "key": "ration",
+      "name": "军粮",
+      "tier": "蓝",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 50,
+      "per_cell": 50.0
+    },
+    {
+      "key": "drill_bit",
+      "name": "电钻钻头",
+      "tier": "蓝",
+      "w": 2,
+      "h": 1,
+      "tag": "材料",
+      "value": 70,
+      "per_cell": 35.0
+    },
+    {
+      "key": "saw_disk",
+      "name": "链锯盘",
+      "tier": "紫",
+      "w": 2,
+      "h": 2,
+      "tag": "武器",
+      "value": 150,
+      "per_cell": 37.5
+    },
+    {
+      "key": "afterimage_chip",
+      "name": "残影芯片",
+      "tier": "紫",
+      "w": 1,
+      "h": 2,
+      "tag": "组件",
+      "value": 140,
+      "per_cell": 70.0
+    },
+    {
+      "key": "ap_mag",
+      "name": "破甲弹",
+      "tier": "紫",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 110,
+      "per_cell": 110.0
+    },
+    {
+      "key": "tactical_grip",
+      "name": "战术握把",
+      "tier": "紫",
+      "w": 2,
+      "h": 1,
+      "tag": "组件",
+      "value": 120,
+      "per_cell": 60.0
+    },
+    {
+      "key": "big_pack",
+      "name": "大背包",
+      "tier": "金",
+      "w": 2,
+      "h": 2,
+      "tag": "组件",
+      "value": 300,
+      "per_cell": 75.0
+    },
+    {
+      "key": "vault_ext",
+      "name": "保险箱扩容",
+      "tier": "金",
+      "w": 2,
+      "h": 1,
+      "tag": "组件",
+      "value": 260,
+      "per_cell": 130.0
+    },
+    {
+      "key": "precision_disk",
+      "name": "精密武器盘",
+      "tier": "金",
+      "w": 2,
+      "h": 3,
+      "tag": "武器",
+      "value": 420,
+      "per_cell": 70.0
+    },
+    {
+      "key": "kings_crown",
+      "name": "疯王的王冠",
+      "tier": "红",
+      "w": 3,
+      "h": 4,
+      "tag": "任务",
+      "value": 1500,
+      "per_cell": 125.0
+    },
+    {
+      "key": "black_floppy",
+      "name": "黑色软盘阵列",
+      "tier": "红",
+      "w": 2,
+      "h": 3,
+      "tag": "任务",
+      "value": 700,
+      "per_cell": 116.7
+    }
+  ],
+  "containers": [
+    {
+      "key": "white",
+      "name": "普通箱",
+      "turns": 2,
+      "count_min": 1,
+      "count_max": 1,
+      "drops": "white:70 / green:30",
+      "exp_value": 16.7,
+      "exp_per_turn": 8.3
+    },
+    {
+      "key": "green",
+      "name": "军用箱",
+      "turns": 4,
+      "count_min": 1,
+      "count_max": 2,
+      "drops": "white:30 / green:50 / blue:20",
+      "exp_value": 47.0,
+      "exp_per_turn": 11.8
+    },
+    {
+      "key": "blue",
+      "name": "精密箱",
+      "turns": 6,
+      "count_min": 1,
+      "count_max": 2,
+      "drops": "green:30 / blue:50 / purple:20",
+      "exp_value": 102.6,
+      "exp_per_turn": 17.1
+    },
+    {
+      "key": "purple",
+      "name": "加密箱",
+      "turns": 8,
+      "count_min": 2,
+      "count_max": 2,
+      "drops": "blue:40 / purple:45 / gold:15",
+      "exp_value": 269.0,
+      "exp_per_turn": 33.6
+    },
+    {
+      "key": "gold",
+      "name": "首领箱",
+      "turns": 10,
+      "count_min": 2,
+      "count_max": 3,
+      "drops": "purple:40 / gold:45 / red:15",
+      "exp_value": 910.0,
+      "exp_per_turn": 91.0
+    },
+    {
+      "key": "corpse",
+      "name": "死亡宝箱",
+      "turns": 2,
+      "count_min": 1,
+      "count_max": 2,
+      "drops": "white:40 / green:45 / blue:15",
+      "exp_value": 41.5,
+      "exp_per_turn": 20.8
+    }
+  ],
+  "consumables": [
+    {
+      "key": "ration",
+      "name": "军粮",
+      "heal": 30
+    },
+    {
+      "key": "tape",
+      "name": "胶带",
+      "heal": 15
+    },
+    {
+      "key": "ap_mag",
+      "name": "破甲弹",
+      "energy": 4
+    },
+    {
+      "key": "molotov",
+      "name": "燃烧瓶",
+      "aoe_damage": 20
+    }
+  ],
+  "devices": [
+    {
+      "key": "teeth",
+      "name": "升降地刺",
+      "period": 3,
+      "damage": 18,
+      "shape": "仅中心 1 格（踩中自身）",
+      "desc": "踩中即按周期结算伤害；预报剩余 1 回合时中心格亮起。",
+      "per_turn": 6.0
+    },
+    {
+      "key": "vent",
+      "name": "蒸汽阀",
+      "period": 4,
+      "damage": 12,
+      "shape": "十字 1 格（中心 + 上下左右邻格，遇墙/宝箱截断）",
+      "desc": "按周期对十字邻格喷汽；中心不受影响，墙体挡住范围。",
+      "per_turn": 3.0
+    },
+    {
+      "key": "arc",
+      "name": "放电线圈",
+      "period": 2,
+      "damage": 10,
+      "shape": "水平 ±2 格（中心 + 左右各 2 格，遇墙/宝箱截断）",
+      "desc": "按周期沿水平方向放电 2 格；中心不受影响，墙体挡住范围。",
+      "per_turn": 5.0
+    }
+  ],
+  "levels": [
+    {
+      "key": "relay",
+      "title": "北岭中继站",
+      "file": "core/data/relay.tres",
+      "turn_limit": 55,
+      "exit_turns": 3,
+      "cache_tier": "white",
+      "width": 12,
+      "height": 8,
+      "enemies": 2,
+      "enemy_detail": "melee×1 crossbow×1",
+      "chests": 1,
+      "pads": 0,
+      "devices": 0,
+      "device_detail": "",
+      "threat_per_turn": 17.5
+    },
+    {
+      "key": "basin",
+      "title": "沉雾矿谷",
+      "file": "core/data/basin.tres",
+      "turn_limit": 136,
+      "exit_turns": 3,
+      "cache_tier": "white",
+      "width": 44,
+      "height": 28,
+      "enemies": 7,
+      "enemy_detail": "melee×3 crossbow×3 warden×1",
+      "chests": 6,
+      "pads": 6,
+      "devices": 8,
+      "device_detail": "teeth×3 vent×3 arc×2",
+      "threat_per_turn": 98.2
+    },
+    {
+      "key": "tidal",
+      "title": "潮汐船坞",
+      "file": "core/data/tidal.tres",
+      "turn_limit": 190,
+      "exit_turns": 3,
+      "cache_tier": "white",
+      "width": 60,
+      "height": 36,
+      "enemies": 11,
+      "enemy_detail": "melee×5 crossbow×4 warden×2",
+      "chests": 9,
+      "pads": 10,
+      "devices": 11,
+      "device_detail": "teeth×4 vent×4 arc×3",
+      "threat_per_turn": 148.3
+    }
+  ]
+}

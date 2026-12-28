@@ -1,0 +1,88 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/pause_panel.gd" id="1_pause"]
+
+[ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
+
+[node name="PausePanel" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme = ExtResource("theme")
+script = ExtResource("1_pause")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Center" type="CenterContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Box" type="PanelContainer" parent="Center"]
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/Box"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Column" type="VBoxContainer" parent="Center/Box/Margin"]
+layout_mode = 2
+custom_minimum_size = Vector2(220, 0)
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Center/Box/Margin/Column"]
+layout_mode = 2
+horizontal_alignment = 1
+text = "已暂停"
+
+[node name="ResumeButton" type="Button" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "继续"
+
+[node name="SettingsButton" type="Button" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "设置"
+
+[node name="ReturnToStartButton" type="Button" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "返回标题"
+[node name="ResetButton" type="Button" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+text = "重新出击"
+
+[node name="BackButton" type="Button" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+text = "放弃行动并返回大厅"
+
+[node name="PauseHint" type="Label" parent="Center/Box/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.612,0.784,0.745,1)
+text = "M 查看地图与状态    /    E 搜索    /    F 撤离"
+

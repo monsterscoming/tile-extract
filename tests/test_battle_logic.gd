@@ -1,5 +1,7 @@
 extends SceneTree
-## 项目层回归：战斗（D1）—— 关卡加载、移动/三消充能、攻击耗能/击杀/胜负、敌人意图、闪避/弹反/受击。
+## 项目层回归：战斗（D2）—— 关卡加载（满铺色块）、移动与回合流转、四消（主角万能格 /
+## 多色同消 / 主角格重刷 / 重刷保底）、攻击耗能/击杀/胜负/闪避增伤、敌人意图、
+## 借步窗口严格判定（闪避/弹反/命中/打空）、每敌方阶段 1 次借步额度、胜利奖励、补给。
 ## Run: godot --headless --path . --script res://tests/test_battle_logic.gd
 
 var _done := false
@@ -12,9 +14,30 @@ func _process(_delta: float) -> bool:
 	_done = true
 	var failures := 0
 	failures += _t_setup_loads_level()
-	failures += _t_move_wall_noop_and_match_trigger()
+	failures += _t_move_wall_noop_and_turn_flow()
+	failures += _t_four_match_wildcard_connects_two_sides()
+	failures += _t_four_match_multi_color_and_player_cell_rerolls()
+	failures += _t_move_four_match_integration()
+	failures += _t_reroll_chain_gate_controls_next_match()
+	failures += _t_chain_is_gated_and_capped()
+	failures += _t_match_resolved_event_payload()
+	failures += _t_board_match_fx_lifecycle()
 	failures += _t_attack_energy_damage_kill_and_win()
-	failures += _t_dodge_parry_hit_and_whiff()
+	failures += _t_attack_event_and_fx_lifecycle()
+	failures += _t_move_into_enemy_auto_attacks()
+	failures += _t_board_facing_arrow_follows_model_facing()
+	failures += _t_enemy_aggro_range_wakes_on_approach()
+	failures += _t_death_chest_is_obstacle()
+	failures += _t_death_chest_on_kill_and_win_phase_search()
+	failures += _t_death_chest_search_costs_turn_and_setup_clears()
+	failures += _t_dodge_bonus_boosts_next_attack()
+	failures += _t_window_evaluate_strict_rules()
+	failures += _t_window_borrow_and_enemy_resolution()
+	failures += _t_victory_grants_reward_once()
+	failures += _t_setup_brings_consumables_into_loadout()
+	failures += _t_use_consumable_heals_and_consumes_from_backpack()
+	failures += _t_use_consumable_aoe_damages_all_enemies()
+	failures += _t_use_consumable_invalid_slot_is_noop()
 	failures += _t_flow_has_battle_scene()
 	for architecture: GxArchitecture in _architectures:
 		if is_instance_valid(architecture):
@@ -40,7 +63,11 @@ func _make_architecture() -> GxArchitecture:
 	_architectures.append(architecture)
 	architecture.initialize()
 	architecture.register_model(BattleModel.new())
+	architecture.register_model(BackpackModel.new())
+	architecture.register_model(LootModel.new())
 	architecture.register_system(BattleSystem.new())
+	architecture.register_system(InventorySystem.new())
+	architecture.register_system(LootSystem.new())
 	return architecture
 
 
@@ -48,6 +75,32 @@ func _fresh() -> GxArchitecture:
 	var architecture := _make_architecture()
 	architecture.send_command(SetupBattleCommand.new("demo_room"))
 	return architecture
+
+
+## 在架构里的 BattleModel 上直接铺一个小盘面（墙/三色块，玩家位置），不经过关卡表。
+func _load_board(architecture: GxArchitecture, rows: Array[String], player: Vector2i) -> BattleModel:
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var w: int = 0
+	for row: String in rows:
+		w = maxi(w, row.length())
+	GxWriteGuard.begin()
+	model.begin_level("test_board", w, rows.size())
+	for y: int in range(rows.size()):
+		var row: String = rows[y]
+		for x: int in range(row.length()):
+			var pos := Vector2i(x, y)
+			match row.substr(x, 1):
+				"#":
+					model.add_wall(pos)
+				"b":
+					model.set_charge(pos, "blue")
+				"o":
+					model.set_charge(pos, "orange")
+				"p":
+					model.set_charge(pos, "purple")
+	model.set_player_pos(player)
+	GxWriteGuard.end()
+	return model
 
 
 func _resolve_enemy_phase(architecture: GxArchitecture) -> void:
@@ -64,6 +117,7 @@ func _resolve_enemy_phase(architecture: GxArchitecture) -> void:
 func _t_setup_loads_level() -> int:
 	var architecture := _fresh()
 	var model := architecture.get_model(BattleModel) as BattleModel
+	var system := architecture.get_system(BattleSystem) as BattleSystem
 	if model.width != 12 or model.height != 8:
 		return _fail("demo level should be 12x8")
 	if model.player_pos != Vector2i(1, 6):
@@ -72,62 +126,359 @@ func _t_setup_loads_level() -> int:
 		return _fail("initial player state should be hp 100 / energy 0 / no weapon")
 	if model.phase != "player" or model.turn != 0:
 		return _fail("battle should start in player phase on turn 0")
+	if model.borrow_available or model.dodge_bonus_ready:
+		return _fail("borrow / dodge bonus should start unavailable")
 	if not model.is_wall(Vector2i(0, 0)):
 		return _fail("border cells should be walls")
-	if model.tile_color(Vector2i(3, 2)) != "blue" or model.tile_color(Vector2i(6, 2)) != "orange" or model.tile_color(Vector2i(2, 4)) != "purple":
-		return _fail("charge tiles should load with their colors")
-	if model.tile_color(Vector2i(1, 6)) != "":
-		return _fail("player spawn should be a floor tile")
+	# 除墙外铺满色块（不留空地）
+	for y: int in range(model.height):
+		for x: int in range(model.width):
+			var pos := Vector2i(x, y)
+			if model.is_wall(pos):
+				continue
+			if model.tile_color(pos) == "":
+				return _fail("non-wall cell %s should be covered by a color tile" % str(pos))
+	if model.tile_color(Vector2i(3, 2)) != "blue" or model.tile_color(Vector2i(1, 2)) != "orange" or model.tile_color(Vector2i(3, 3)) != "purple":
+		return _fail("board tiles should load with their colors")
+	if model.tile_color(Vector2i(1, 6)) != "blue":
+		return _fail("player spawn tile (1,6) should keep its underlying color tile")
+	if not system.has_any_match_potential(model):
+		return _fail("demo board should contain at least one four-match spot")
 	if model.enemy_count() != 2:
 		return _fail("demo level should spawn 2 enemies")
-	var intents_ok: bool = true
-	for enemy: Dictionary in model.get_enemies():
-		if String(enemy.get("intent", {}).get("kind", "")) != "move":
-			intents_ok = false
-	if not intents_ok:
-		return _fail("enemies should start with a move intent (counter = period - 1)")
 	var melee: Dictionary = model.enemy_by_id(1)
 	if melee.get("pos", Vector2i.ZERO) != Vector2i(9, 2):
 		return _fail("melee enemy should spawn at (9,2)")
-	var dir: Vector2i = melee.get("intent", {}).get("dir", Vector2i.ZERO)
-	if dir != Vector2i(-1, 0):
-		return _fail("melee should intend to step toward the player (left), got %s" % str(dir))
+	if model.enemy_by_id(2).get("pos", Vector2i.ZERO) != Vector2i(10, 5):
+		return _fail("crossbow enemy should spawn at (10,5)")
+	# 触发范围：开局玩家离两个敌人都很远 → 都处于休眠（未发现玩家、意图 dormant）
+	for enemy: Dictionary in model.get_enemies():
+		if bool(enemy.get("alerted", true)):
+			return _fail("enemies should start dormant (not alerted) while far from the player")
+		if String(enemy.get("intent", {}).get("kind", "")) != "dormant":
+			return _fail("dormant enemies should start with intent 'dormant', got %s" % str(enemy.get("intent", {})))
 	return 0
 
 
-func _t_move_wall_noop_and_match_trigger() -> int:
+func _t_move_wall_noop_and_turn_flow() -> int:
 	var architecture := _fresh()
 	var model := architecture.get_model(BattleModel) as BattleModel
-	var system := architecture.get_system(BattleSystem) as BattleSystem
 	# 撞墙：无效且不消耗回合
 	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
 	if model.player_pos != Vector2i(1, 6) or model.turn != 0 or model.phase != "player":
 		return _fail("walking into a wall must not consume a turn")
-	# 向上走到 (1,5) 地板：算 1 回合 → 敌方阶段
+	# 向上走到 (1,5)：算 1 回合 → 敌方阶段，并补满借步额度
 	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
 	if model.player_pos != Vector2i(1, 5) or model.turn != 1 or model.phase != "enemy":
 		return _fail("a valid move should spend 1 turn and enter the enemy phase")
 	if model.facing != Vector2i(0, -1):
 		return _fail("facing should follow the last move")
+	if not model.borrow_available:
+		return _fail("entering the enemy phase should refill the borrow budget")
 	_resolve_enemy_phase(architecture)
 	if model.phase != "player":
 		return _fail("enemy phase should hand the turn back to the player")
-	# 向右踩到紫色组（(2,5),(3,5),(2,4) 三连）：能量 +3、装备紫色（连弩）
-	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
-	if model.player_pos != Vector2i(2, 5):
-		return _fail("player should step onto (2,5)")
-	if model.energy != 3:
-		return _fail("a 3-tile match should grant 3 energy, got %d" % model.energy)
-	if model.equipped_color != "purple":
-		return _fail("equipped slot should become purple, got '%s'" % model.equipped_color)
-	if model.turn != 2:
-		return _fail("turn should be 2 after two player actions")
-	if model.phase != "enemy":
-		return _fail("a match move should still hand over to the enemy phase")
-	if system.find_group_cells(model, 3).is_empty():
-		return _fail("refilled board must keep at least one >=3 group")
-	if model.tile_color(Vector2i(2, 5)) == "":
-		return _fail("matched tiles should be refilled with a color, not left empty")
+	if model.borrow_available:
+		return _fail("borrow budget should be cleared after the enemy phase ends")
+	return 0
+
+
+## 四消：主角是万能格 —— 左 2 橙 + 主角 + 右 1 橙 = 3 橙 + 1 主角 = 4，触发消除。
+func _t_four_match_wildcard_connects_two_sides() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	var rows: Array[String] = [
+		"######",
+		"#b#b##",
+		"#oopo#",
+		"#b#b##",
+		"######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+	# 玩家从 (3,1) 下到 (3,2)：左 (2,2),(1,2) 两橙 + 右 (4,2) 一橙，经主角汇合
+	var target := Vector2i(3, 2)
+	var matches: Dictionary = system.find_player_matches(model, target)
+	if not matches.has("orange"):
+		return _fail("2 orange on the left + 1 on the right through the player should form a four-match")
+	if matches.has("blue") or matches.has("purple"):
+		return _fail("only orange reaches 3 tiles next to the player in this layout")
+	var cells: Array = matches["orange"]
+	if cells.size() != 3:
+		return _fail("orange group should be 3 tiles (+ player = 4), got %d" % cells.size())
+	for expected: Vector2i in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(4, 2)]:
+		if not cells.has(expected):
+			return _fail("orange group should include %s" % str(expected))
+	# 结算：清 3 个橙 + 主角格，主角格也被重刷
+	var result: Dictionary = system.clear_and_refill_matches(model, matches, target)
+	if int(result.get("cleared", -1)) != 3:
+		return _fail("clear should count 3 cleared color tiles (excluding the player cell), got %s" % str(result.get("cleared")))
+	if String(result.get("main_color", "")) != "orange":
+		return _fail("main color should be orange, got '%s'" % String(result.get("main_color", "")))
+	var cleared_cells: Array = result.get("cleared_cells", [])
+	if cleared_cells.size() != 4 or not cleared_cells.has(target):
+		return _fail("cleared set should include the 3 tiles plus the player cell (%s)" % str(cleared_cells))
+	for cell: Vector2i in cleared_cells:
+		if model.tile_color(cell) == "":
+			return _fail("cleared cell %s should be rerolled to a color, not left empty" % str(cell))
+	if not system.has_any_match_potential(model):
+		return _fail("rerolled board must keep at least one four-match spot")
+	return 0
+
+
+## 多色同时满足 → 一起消；主角脚下格也参与重刷；并列时主色按 蓝 > 橙 > 紫。
+func _t_four_match_multi_color_and_player_cell_rerolls() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	var rows: Array[String] = [
+		"#######",
+		"###b###",
+		"#oopbbo#",
+		"###o###",
+		"#######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(2, 2))
+	var target := Vector2i(3, 2)
+	var matches: Dictionary = system.find_player_matches(model, target)
+	if not matches.has("orange") or not matches.has("blue"):
+		return _fail("both orange (left/up) and blue (right/up) reach 3 tiles, got %s" % str(matches.keys()))
+	if matches.has("purple"):
+		return _fail("purple should not match here (player cell color is ignored)")
+	var result: Dictionary = system.clear_and_refill_matches(model, matches, target)
+	if int(result.get("cleared", -1)) != 6:
+		return _fail("both colors should clear together (3 + 3 = 6 tiles), got %s" % str(result.get("cleared")))
+	var counts: Dictionary = result.get("color_counts", {})
+	if int(counts.get("orange", -1)) != 3 or int(counts.get("blue", -1)) != 3:
+		return _fail("color_counts should record both colors as 3, got %s" % str(counts))
+	if String(result.get("main_color", "")) != "blue":
+		return _fail("tie should resolve to blue (COLOR_ORDER priority), got '%s'" % String(result.get("main_color", "")))
+	var cleared_cells: Array = result.get("cleared_cells", [])
+	if cleared_cells.size() != 7 or not cleared_cells.has(target):
+		return _fail("cleared set should be 6 tiles + player cell = 7, got %d" % cleared_cells.size())
+	if not system.has_any_match_potential(model):
+		return _fail("rerolled board must keep at least one four-match spot")
+	return 0
+
+
+## 移动触发四消的完整 Command 链：装备主色武器、加能量、清掉可消组并保底有解。
+func _t_move_four_match_integration() -> int:
+	var architecture := _make_architecture()
+	var rows: Array[String] = [
+		"######",
+		"#b#b##",
+		"#oopo#",
+		"#b#b##",
+		"######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	model.rng.seed = 20261228
+	var logs: Array[String] = []
+	var handler := func(event: BattleLogEvent) -> void:
+		logs.append(event.text)
+	architecture.register_event(BattleLogEvent, handler)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	architecture.unregister_event(BattleLogEvent, handler)
+	if model.player_pos != Vector2i(3, 2):
+		return _fail("player should move down to (3,2), got %s" % str(model.player_pos))
+	if model.turn != 1 or model.phase != "enemy":
+		return _fail("a match move should still spend 1 turn and enter the enemy phase")
+	if model.energy < 3:
+		return _fail("a four-match should grant at least 3 energy, got %d" % model.energy)
+	if model.equipped_color == "":
+		return _fail("a four-match should equip a weapon")
+	var has_match_log: bool = false
+	var first_log_hammer: bool = false
+	for i: int in range(logs.size()):
+		var line: String = logs[i]
+		if line.contains("四消"):
+			has_match_log = true
+			if i == 0 and line.contains("战锤"):
+				first_log_hammer = true
+	if not has_match_log:
+		return _fail("move should log a 四消 event, got %s" % str(logs))
+	if not first_log_hammer:
+		return _fail("first match should clear orange and equip the hammer (战锤), logs: %s" % str(logs))
+	if model.energy < BattleModel.ENERGY_MAX and not system.find_player_matches(model, model.player_pos).is_empty():
+		return _fail("after the cascade loop finishes, no four-match should remain at the player's cell")
+	if not system.has_any_match_potential(model):
+		return _fail("board must keep at least one four-match spot after clearing")
+	return 0
+
+
+## 连击闸门（重刷口径）：keep_chain=false 时重刷避开主角脚下的四消且盘面仍有解；
+## keep_chain=true 时保底在主角脚下再凑出一次四消（连击继续）。
+func _t_reroll_chain_gate_controls_next_match() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	var rows: Array[String] = [
+		"#######",
+		"#bopbo#",
+		"#opbop#",
+		"#bopbo#",
+		"#opbop#",
+		"#######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 2))
+	var hub := Vector2i(3, 2)
+	var matches: Dictionary = {"blue": [Vector2i(2, 2), Vector2i(3, 1), Vector2i(4, 2)]}
+	for seed_value: int in range(1, 11):
+		model.rng.seed = seed_value
+		GxWriteGuard.begin()
+		system.clear_and_refill_matches(model, matches, hub, false)
+		GxWriteGuard.end()
+		if not system.find_player_matches(model, hub).is_empty():
+			return _fail("keep_chain=false must reroll so the player's cell has no immediate match (seed %d)" % seed_value)
+		if not system.has_any_match_potential(model):
+			return _fail("keep_chain=false must still keep at least one match spot on the board (seed %d)" % seed_value)
+		GxWriteGuard.begin()
+		system.clear_and_refill_matches(model, matches, hub, true)
+		GxWriteGuard.end()
+		if system.find_player_matches(model, hub).is_empty():
+			return _fail("keep_chain=true must guarantee another match at the player's cell (seed %d)" % seed_value)
+		if not system.has_any_match_potential(model):
+			return _fail("keep_chain=true board must still have a match spot (seed %d)" % seed_value)
+	return 0
+
+
+## 连击概率闸门 + 上限：40 个随机种子下每次移动最多 1 + 连击（<= MAX_CHAIN 步），平均段数接近 1/(1-0.25)。
+func _t_chain_is_gated_and_capped() -> int:
+	var architecture := _make_architecture()
+	var rows: Array[String] = [
+		"######",
+		"#b#b##",
+		"#oopo#",
+		"#b#b##",
+		"######",
+	]
+	var total_combos: int = 0
+	var max_seen: int = 0
+	var seeds: int = 40
+	for seed_value: int in range(1, seeds + 1):
+		var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+		model.rng.seed = seed_value
+		var counter: Dictionary = {"n": 0}
+		var handler := func(_event: MatchResolvedEvent) -> void:
+			counter["n"] = int(counter["n"]) + 1
+		architecture.register_event(MatchResolvedEvent, handler)
+		architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+		architecture.unregister_event(MatchResolvedEvent, handler)
+		var count: int = int(counter["n"])
+		if count < 1:
+			return _fail("moving into the orange four-match should still resolve at least once (seed %d)" % seed_value)
+		if count > MovePlayerCommand.MAX_CHAIN:
+			return _fail("chain must be capped at MAX_CHAIN=%d, got %d (seed %d)" % [MovePlayerCommand.MAX_CHAIN, count, seed_value])
+		if not architecture.get_system(BattleSystem).find_player_matches(model, model.player_pos).is_empty():
+			return _fail("no four-match should remain at the player's cell after the cascade (seed %d)" % seed_value)
+		total_combos += count
+		max_seen = maxi(max_seen, count)
+	if max_seen < 2:
+		return _fail("with a 25%% gate over %d seeds at least one multi-step chain should happen, max seen %d" % [seeds, max_seen])
+	if max_seen > MovePlayerCommand.MAX_CHAIN:
+		return _fail("max chain length should respect MAX_CHAIN")
+	var avg: float = float(total_combos) / float(seeds)
+	if avg > 1.8:
+		return _fail("average combo count %.2f is too high; chain gate should keep it near 1.3" % avg)
+	return 0
+
+
+## 四消结算事件：每一步连击发一次，带全"清哪些格 / 旧色 / 新色 / 装备 / 能量"，供表现层回放动画。
+func _t_match_resolved_event_payload() -> int:
+	var architecture := _make_architecture()
+	var rows: Array[String] = [
+		"######",
+		"#b#b##",
+		"#oopo#",
+		"#b#b##",
+		"######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+	model.rng.seed = 20261228
+	var events: Array[MatchResolvedEvent] = []
+	var handler := func(event: MatchResolvedEvent) -> void:
+		events.append(event)
+	architecture.register_event(MatchResolvedEvent, handler)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	architecture.unregister_event(MatchResolvedEvent, handler)
+	if events.is_empty():
+		return _fail("moving into a four-match should emit MatchResolvedEvent")
+	var first: MatchResolvedEvent = events[0]
+	if first.combo != 1:
+		return _fail("first event should have combo=1, got %d" % first.combo)
+	if first.main_color != "orange" or first.equipped_color != "orange":
+		return _fail("first event should be orange (equip hammer), got main='%s' equipped='%s'" % [first.main_color, first.equipped_color])
+	if int(first.color_counts.get("orange", -1)) != 3:
+		return _fail("first event color_counts.orange should be 3, got %s" % str(first.color_counts))
+	if first.cleared_tiles != 3 or first.energy_gained != 3 or first.energy_after < 3:
+		return _fail("first event should clear 3 tiles and gain 3 energy, got tiles=%d gained=%d after=%d" % [first.cleared_tiles, first.energy_gained, first.energy_after])
+	if not first.cleared_cells.has(Vector2i(3, 2)):
+		return _fail("cleared_cells should include the player's hub cell (3,2), got %s" % str(first.cleared_cells))
+	if first.cleared_cells.size() != 4:
+		return _fail("3 orange tiles + hub should be 4 cleared cells, got %d" % first.cleared_cells.size())
+	if String(first.before_colors.get(Vector2i(2, 2), "")) != "orange" or String(first.before_colors.get(Vector2i(3, 2), "")) != "purple":
+		return _fail("before_colors should record old colors (2,2)=orange, (3,2)=purple, got %s" % str(first.before_colors))
+	for cell: Vector2i in first.cleared_cells:
+		if not first.before_colors.has(cell) or not first.after_colors.has(cell):
+			return _fail("before/after colors must cover every cleared cell; missing %s" % str(cell))
+		var after: String = String(first.after_colors[cell])
+		if after != "blue" and after != "orange" and after != "purple":
+			return _fail("after_colors cell %s should be rerolled into a valid color, got '%s'" % [str(cell), after])
+	for i: int in range(events.size()):
+		if events[i].combo != i + 1:
+			return _fail("combo should increase sequentially from 1, event %d has %d" % [i, events[i].combo])
+		if events[i].player_pos != Vector2i(3, 2):
+			return _fail("event player_pos should be the hub (3,2), got %s" % str(events[i].player_pos))
+	return 0
+
+
+## 棋盘消除动画队列：入队 → 清块阶段 → 落块阶段 → 播完自动清空，不依赖场景树也能验证生命周期。
+func _t_board_match_fx_lifecycle() -> int:
+	var view := BattleBoardView.new()
+	view.tile_size = 48
+	var model := BattleModel.new()
+	model.begin_level("fx_test", 4, 4)
+	model.set_charge(Vector2i(1, 1), "blue")
+	view.set_state(model)
+	if view.has_active_fx():
+		view.free()
+		return _fail("board should have no active fx before a match resolves")
+	var event := MatchResolvedEvent.new()
+	event.player_pos = Vector2i(1, 1)
+	event.combo = 1
+	event.main_color = "orange"
+	event.equipped_color = "orange"
+	event.color_counts = {"orange": 3}
+	event.cleared_tiles = 3
+	event.energy_gained = 3
+	event.energy_after = 3
+	event.cleared_cells = [Vector2i(1, 1), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 0)]
+	event.before_colors = {Vector2i(1, 1): "blue", Vector2i(0, 1): "orange", Vector2i(2, 1): "orange", Vector2i(1, 0): "orange"}
+	event.after_colors = {Vector2i(1, 1): "purple", Vector2i(0, 1): "blue", Vector2i(2, 1): "blue", Vector2i(1, 0): "purple"}
+	view.play_match_fx(event)
+	if not view.has_active_fx():
+		view.free()
+		return _fail("play_match_fx should queue an active match animation")
+	view.call("_process", 0.10)
+	view.call("_process", 0.10)
+	if not view.has_active_fx():
+		view.free()
+		return _fail("fx should still be playing during the clear phase (0.20s < 0.24s)")
+	for _i: int in range(20):
+		view.call("_process", 0.05)
+	if view.has_active_fx():
+		view.free()
+		return _fail("fx should finish after clear + refill time elapses")
+	# 连击两段排队：第一段播完后第二段自动接上，全部播完才结束
+	view.play_match_fx(event)
+	view.play_match_fx(event)
+	view.call("_process", 0.60)
+	if not view.has_active_fx():
+		view.free()
+		return _fail("a queued second chain fx should start automatically after the first finishes")
+	view.call("_process", 0.60)
+	if view.has_active_fx():
+		view.free()
+		return _fail("two queued fx should both finish within ~1.2s")
+	view.free()
 	return 0
 
 
@@ -149,6 +500,8 @@ func _t_attack_energy_damage_kill_and_win() -> int:
 		return _fail("hammer should cost 4 energy (5 -> 1), got %d" % model.energy)
 	if model.turn != 1 or model.phase != "enemy":
 		return _fail("an attack should spend 1 turn and enter the enemy phase")
+	if not model.borrow_available:
+		return _fail("an attack should enter the enemy phase with a fresh borrow budget")
 
 	# 2) 能量不足 / 没有武器：无效且不消耗回合
 	architecture = _fresh()
@@ -188,20 +541,282 @@ func _t_attack_energy_damage_kill_and_win() -> int:
 		return _fail("killing the last enemy should set phase to win, got '%s'" % model.phase)
 	if model.energy != 0:
 		return _fail("energy should drop to 0 after the kill")
+	if model.borrow_available:
+		return _fail("win phase must not leave a borrow budget open")
 	return 0
 
 
-func _t_dodge_parry_hit_and_whiff() -> int:
-	# 弩手（id 2）放在 (7,5)，玩家 (8,5)：line3 朝右打 (8,5)-(10,5)
-	var setup_move := func(model: BattleModel, system: BattleSystem) -> Dictionary:
+## 攻击结算事件（命中 / 挥空 / 范围道具）与棋盘攻击动效生命周期。
+func _t_attack_event_and_fx_lifecycle() -> int:
+	# 1) 命中：AttackCommand 发出 AttackResolvedEvent（目标格 / 伤害 / 击杀 / 命中格 / 武器）
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(5)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	var events: Array[AttackResolvedEvent] = []
+	var handler := func(event: AttackResolvedEvent) -> void:
+		events.append(event)
+	architecture.register_event(AttackResolvedEvent, handler)
+	architecture.send_command(AttackCommand.new())
+	architecture.unregister_event(AttackResolvedEvent, handler)
+	if events.size() != 1:
+		return _fail("a hit attack should emit exactly 1 AttackResolvedEvent, got %d" % events.size())
+	var ev: AttackResolvedEvent = events[0]
+	if ev.whiff or ev.weapon_color != "orange" or ev.attacker_pos != Vector2i(8, 2) or ev.facing != Vector2i(1, 0):
+		return _fail("attack event should carry attacker pos/facing/weapon and not be a whiff")
+	if ev.targets.size() != 1:
+		return _fail("hammer hit should report exactly 1 target, got %d" % ev.targets.size())
+	var t0: Dictionary = ev.targets[0]
+	if t0.get("cell", Vector2i.ZERO) != Vector2i(9, 2) or int(t0.get("damage", 0)) != 45 or bool(t0.get("killed", true)):
+		return _fail("target should be melee at (9,2) taking 45 non-lethal damage, got %s" % str(t0))
+	if not ev.hit_cells.has(Vector2i(9, 2)):
+		return _fail("event hit_cells should include the attacked cell (9,2), got %s" % str(ev.hit_cells))
+
+	# 2) 挥空也会发事件（whiff = true, targets 空），让玩家知道已经出手
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(5)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(1, 6))
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
+	events.clear()
+	architecture.register_event(AttackResolvedEvent, handler)
+	architecture.send_command(AttackCommand.new())
+	architecture.unregister_event(AttackResolvedEvent, handler)
+	if events.size() != 1 or not events[0].whiff or not events[0].targets.is_empty():
+		return _fail("a whiff attack should still emit an AttackResolvedEvent with whiff=true and no targets")
+
+	# 3) 范围道具（燃烧瓶）也发攻击结算事件：每个敌人一个目标
+	var aoe_arch := _make_architecture()
+	var aoe_bag := aoe_arch.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	aoe_bag.add_item({"uid": 401, "def_id": "molotov", "x": 0, "y": 0, "rotated": false})
+	GxWriteGuard.end()
+	aoe_arch.send_command(SetupBattleCommand.new("demo_room"))
+	var aoe_events: Array[AttackResolvedEvent] = []
+	var aoe_handler := func(event: AttackResolvedEvent) -> void:
+		aoe_events.append(event)
+	aoe_arch.register_event(AttackResolvedEvent, aoe_handler)
+	aoe_arch.send_command(UseConsumableCommand.new(0))
+	aoe_arch.unregister_event(AttackResolvedEvent, aoe_handler)
+	if aoe_events.size() != 1 or aoe_events[0].targets.size() != 2:
+		return _fail("molotov should emit 1 AttackResolvedEvent with 2 targets, got %d event(s)" % aoe_events.size())
+
+	# 4) 棋盘攻击动效生命周期：入队 → 播放中 → 播完自动清空
+	var view := BattleBoardView.new()
+	view.tile_size = 48
+	var board_model := BattleModel.new()
+	board_model.begin_level("atk_fx", 4, 4)
+	board_model.set_charge(Vector2i(1, 1), "blue")
+	view.set_state(board_model)
+	if view.has_active_fx():
+		view.free()
+		return _fail("board should have no active fx before an attack resolves")
+	var atk := AttackResolvedEvent.new()
+	atk.attacker_pos = Vector2i(0, 1)
+	atk.facing = Vector2i(1, 0)
+	atk.weapon_color = "orange"
+	var atk_cells: Array[Vector2i] = [Vector2i(1, 1)]
+	var atk_targets: Array[Dictionary] = [{"enemy_id": 1, "cell": Vector2i(1, 1), "damage": 45, "killed": true}]
+	atk.hit_cells = atk_cells
+	atk.targets = atk_targets
+	view.play_attack_fx(atk)
+	if not view.has_active_fx():
+		view.free()
+		return _fail("play_attack_fx should start an active attack animation")
+	view.call("_process", 0.20)
+	if not view.has_active_fx():
+		view.free()
+		return _fail("attack fx should still be playing at 0.20s (< ATTACK_FX_TIME)")
+	view.call("_process", 0.30)
+	if view.has_active_fx():
+		view.free()
+		return _fail("attack fx should finish after ATTACK_FX_TIME elapses")
+	view.free()
+	return 0
+
+
+## 死亡宝箱（容器）：击杀 → 原地注册容器 → 胜利阶段原地搜索（不耗回合）→ 搜满掉物品 → 拿取进背包。
+func _t_death_chest_on_kill_and_win_phase_search() -> int:
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	model.damage_enemy(2, 999)         # 弩手先直接死 → 掉自己的宝箱
+	model.damage_enemy(1, 60)          # melee 80 -> 20
+	model.set_energy(4)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if model.phase != "win" or model.enemy_count() != 0:
+		return _fail("setup should finish the battle in win phase")
+	var chests: Array[Dictionary] = model.get_chests()
+	if chests.size() != 2:
+		return _fail("every dead enemy should leave a death chest, got %d" % chests.size())
+	var melee_chest: Dictionary = model.chest_near(Vector2i(8, 2), 1)
+	if melee_chest.is_empty() or melee_chest.get("pos", Vector2i.ZERO) != Vector2i(9, 2) or String(melee_chest.get("type", "")) != "melee":
+		return _fail("killed melee should leave its chest at (9,2), got %s" % str(melee_chest))
+	var cid: int = int(melee_chest.get("container_id", -1))
+	if cid < BattleModel.CHEST_CONTAINER_BASE:
+		return _fail("death chest container id should start at CHEST_CONTAINER_BASE, got %d" % cid)
+	var container: Dictionary = loot_model.get_container(cid)
+	if container.is_empty():
+		return _fail("death chest should be registered as a LootModel container")
+	if String(container.get("tier", "")) != "corpse" or int(container.get("total", 0)) != 2 or bool(container.get("searched", false)):
+		return _fail("death chest container should be tier corpse / 2 turns / unsearched, got %s" % str(container))
+	# 胜利阶段原地搜索：不耗回合、不离开 win 阶段
+	var turn_before: int = model.turn
+	architecture.send_command(SearchDeathChestCommand.new(cid))
+	if int(loot_model.get_container(cid).get("done", 0)) != 1 or bool(loot_model.get_container(cid).get("searched", true)):
+		return _fail("first search should advance the chest to 1/2 without completing it")
+	if model.phase != "win" or model.turn != turn_before:
+		return _fail("searching in win phase must not spend a turn or leave the win phase")
+	architecture.send_command(SearchDeathChestCommand.new(cid))
+	if not bool(loot_model.get_container(cid).get("searched", false)):
+		return _fail("second search should complete the chest (2/2)")
+	var loot: Array[Dictionary] = loot_model.get_loot(cid)
+	if loot.is_empty():
+		return _fail("completed death chest should contain at least 1 rolled item")
+	# 已搜完再搜是空操作（不重复掉东西）
+	architecture.send_command(SearchDeathChestCommand.new(cid))
+	if loot_model.get_loot(cid).size() != loot.size():
+		return _fail("searching a completed death chest must be a no-op")
+	# 拿取进背包
+	var uid: int = int(loot[0].get("uid", 0))
+	var bag_before: int = backpack.item_count()
+	architecture.send_command(PickupLootCommand.new(cid, uid))
+	if backpack.item_by_uid(uid).is_empty():
+		return _fail("PickupLootCommand should move the chest item into the backpack")
+	if backpack.item_count() != bag_before + 1 or loot_model.get_loot(cid).size() != loot.size() - 1:
+		return _fail("pickup should move exactly one item from chest to backpack")
+	return 0
+
+
+## 玩家回合里搜索死亡宝箱要消耗 1 回合（存活敌人照常行动）；重开战斗会清掉上一局的宝箱容器但不碰常驻容器。
+func _t_death_chest_search_costs_turn_and_setup_clears() -> int:
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	GxWriteGuard.begin()
+	model.damage_enemy(1, 60)          # melee 80 -> 20
+	model.set_energy(4)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if model.phase != "enemy" or model.enemy_count() != 1:
+		return _fail("killing the melee while the crossbow lives should enter the enemy phase")
+	_resolve_enemy_phase(architecture)
+	if model.phase != "player":
+		return _fail("enemy phase should hand the turn back to the player")
+	var chest: Dictionary = model.chest_near(Vector2i(8, 2), 1)
+	var cid: int = int(chest.get("container_id", -1))
+	if cid < BattleModel.CHEST_CONTAINER_BASE or loot_model.get_container(cid).is_empty():
+		return _fail("killed melee should register a death chest container")
+	var turn_before: int = model.turn
+	architecture.send_command(SearchDeathChestCommand.new(cid))
+	if model.turn != turn_before + 1 or model.phase != "enemy":
+		return _fail("searching a death chest in the player phase should spend 1 turn and enter the enemy phase")
+	_resolve_enemy_phase(architecture)
+	if int(loot_model.get_container(cid).get("done", 0)) != 1:
+		return _fail("chest search should have advanced to 1/2")
+	# 非死亡宝箱容器不能走死亡宝箱搜索命令（主场景常驻容器 0 不受影响）
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	architecture.send_command(SearchDeathChestCommand.new(0))
+	if int(loot_model.get_container(0).get("done", 0)) != 0:
+		return _fail("SearchDeathChestCommand must ignore non-chest containers")
+	# 重新布阵：旧宝箱容器被清掉、宝箱列表清零，而常驻容器 0 保留
+	architecture.send_command(SetupBattleCommand.new("demo_room"))
+	if not loot_model.get_container(cid).is_empty():
+		return _fail("SetupBattleCommand should remove death chest containers from the previous run")
+	if not model.get_chests().is_empty():
+		return _fail("SetupBattleCommand should clear the death chest list")
+	if loot_model.get_container(0).is_empty():
+		return _fail("SetupBattleCommand must not remove regular containers")
+	return 0
+
+
+## 完美闪避奖励：下次攻击伤害 +50%（向上取整）；被拒绝的攻击（没能量/没武器）不消耗奖励。
+func _t_dodge_bonus_boosts_next_attack() -> int:
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.damage_enemy(2, 999)         # 只留近战兵，方便验证伤害
+	model.set_energy(0)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	model.set_dodge_bonus(true)
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if not model.dodge_bonus_ready:
+		return _fail("a refused attack (no energy) must not consume the dodge bonus")
+	GxWriteGuard.begin()
+	model.set_energy(4)
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	var melee: Dictionary = model.enemy_by_id(1)
+	if int(melee.get("hp", -1)) != 12:
+		return _fail("boosted hammer should deal ceil(45 * 1.5) = 68 (80 -> 12), got %s" % str(melee.get("hp", -1)))
+	if model.dodge_bonus_ready:
+		return _fail("the dodge bonus should be consumed by the next executed attack")
+	return 0
+
+
+## 借步窗口结果判定（纯函数）：严格按 卡片魔王 规则。
+func _t_window_evaluate_strict_rules() -> int:
+	var architecture := _fresh()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	var cells: Array = [Vector2i(2, 2), Vector2i(3, 2)]
+	# 红区内 → 走出红区 = 闪避
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 1), Vector2i(0, -1), Vector2i(4, 2)) != "dodge":
+		return _fail("leaving the red zone from inside should be a dodge")
+	# 红区内 → 在红区内横移 = 命中（不再算弹反）
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 0), Vector2i(4, 2)) != "hit":
+		return _fail("moving inside the red zone must be a hit, not a parry")
+	# 红区内 → 没动（没按/撞墙） = 命中
+	if system.evaluate_window(cells, Vector2i(2, 2), Vector2i(2, 2), Vector2i(-1, 0), Vector2i(4, 2)) != "hit":
+		return _fail("staying inside the red zone must be a hit")
+	# 红区外 → 朝敌人踏入红区 = 弹反（敌人 (4,2)，玩家从 (1,2) 向右踏进 (2,2)）
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(4, 2)) != "parry":
+		return _fail("stepping into the red zone toward the enemy should be a parry")
+	# 红区外 → 背离敌人踏入红区 = 命中（敌人 (0,2)，玩家从 (1,2) 向右踏进 (2,2)）
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(0, 2)) != "hit":
+		return _fail("stepping into the red zone away from the enemy must be a hit")
+	# 红区外 → 横向踏入红区（与敌人同轴差为 0 的轴）= 命中（敌人 (1,0)，玩家从 (1,2) 向右踏进 (2,2)）
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 0), Vector2i(1, 0)) != "hit":
+		return _fail("stepping laterally into the red zone must be a hit, not a parry")
+	# 红区外 → 一直在外 = 打空
+	if system.evaluate_window(cells, Vector2i(1, 2), Vector2i(1, 1), Vector2i(0, -1), Vector2i(4, 2)) != "miss":
+		return _fail("staying outside the red zone should be a whiff")
+	if system.step_moves_toward(Vector2i(1, 2), Vector2i(0, 0), Vector2i(4, 2)):
+		return _fail("a zero step must never count as moving toward the enemy")
+	return 0
+
+
+## 借步窗口与 Command 结算：受击 / 闪避 / 弹反 / 额度已用无法再借步 / 打空。
+## 弩手（id 2）放在 (7,5)。玩家在 (8,5) 时 line3 红区 = (8,5),(9,5),(10,5)。
+func _t_window_borrow_and_enemy_resolution() -> int:
+	var setup := func(architecture: GxArchitecture, player_pos: Vector2i) -> Dictionary:
+		var model := architecture.get_model(BattleModel) as BattleModel
+		var system := architecture.get_system(BattleSystem) as BattleSystem
 		GxWriteGuard.begin()
-		model.set_player_pos(Vector2i(8, 5))
+		model.set_player_pos(player_pos)
 		model.set_facing(Vector2i(-1, 0))
 		model.set_enemy_pos(2, Vector2i(7, 5))
 		model.set_enemy_counter(2, 0)
 		system.compute_intents(model)
-		model.set_phase("enemy")
-		model.clear_acted()
+		model.begin_enemy_phase()
 		var intent: Dictionary = model.enemy_by_id(2).get("intent", {})
 		GxWriteGuard.end()
 		return intent
@@ -209,8 +824,7 @@ func _t_dodge_parry_hit_and_whiff() -> int:
 	# 0) 意图应为攻击，红区含 (8,5)/(9,5)/(10,5)
 	var architecture := _fresh()
 	var model := architecture.get_model(BattleModel) as BattleModel
-	var system := architecture.get_system(BattleSystem) as BattleSystem
-	var intent: Dictionary = setup_move.call(model, system)
+	var intent: Dictionary = setup.call(architecture, Vector2i(8, 5))
 	if String(intent.get("kind", "")) != "attack":
 		return _fail("crossbow with counter 0 should intend to attack")
 	var cells: Array = intent.get("cells", [])
@@ -219,30 +833,39 @@ func _t_dodge_parry_hit_and_whiff() -> int:
 	if int(intent.get("damage", 0)) != 15:
 		return _fail("crossbow attack damage should be 15")
 
-	# 1) 受击：不按方向键 → 吃 15 伤害
+	# 1) 受击：不按方向键 → 吃 15 伤害，借步额度保留给同一阶段后续敌人
 	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO))
 	if model.player_hp != 85:
 		return _fail("a hit should deal 15 damage (100 -> 85), got %d" % model.player_hp)
+	if not model.borrow_available:
+		return _fail("not pressing in a window should keep the borrow budget for later attacks")
 
-	# 2) 完美闪避：按 ↑ 走到 (8,4)，在红区外 → 0 伤害
+	# 2) 完美闪避：红区内按 ↑ 走到 (8,4) → 0 伤害 + 下次攻击增伤 + 用掉借步
 	architecture = _fresh()
 	model = architecture.get_model(BattleModel) as BattleModel
-	system = architecture.get_system(BattleSystem) as BattleSystem
-	setup_move.call(model, system)
+	setup.call(architecture, Vector2i(8, 5))
 	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(0, -1)))
 	if model.player_pos != Vector2i(8, 4):
-		return _fail("window move should relocate the player to (8,4), got %s" % str(model.player_pos))
+		return _fail("window step should relocate the player to (8,4), got %s" % str(model.player_pos))
 	if model.player_hp != 100:
 		return _fail("a perfect dodge should take 0 damage, got hp %d" % model.player_hp)
+	if not model.dodge_bonus_ready:
+		return _fail("a perfect dodge should grant the next-attack bonus")
+	if model.borrow_available:
+		return _fail("using a window step should consume the borrow budget")
 	if int(model.enemy_by_id(2).get("hp", 0)) != 55:
-		return _fail("dodging should not hurt or help the enemy")
+		return _fail("dodging should not hurt the enemy")
+	# 借步也是玩家"往这个方向移动"：朝向要跟着走的方向转（否则箭头/预览还指着旧方向）
+	if model.facing != Vector2i(0, -1):
+		return _fail("a window step should turn facing to the step direction (0,-1), got %s" % str(model.facing))
 
-	# 3) 弹反：按 → 走进红区 (9,5) → 反弹 15 给弩手（55 → 40）+ 硬直（下次行动变 wait）
+	# 3) 弹反：玩家红区外 (8,4)，按 ↓ 朝弩手方向踏入 (8,5) → 反弹 15（55 -> 40）+ 硬直
 	architecture = _fresh()
 	model = architecture.get_model(BattleModel) as BattleModel
-	system = architecture.get_system(BattleSystem) as BattleSystem
-	setup_move.call(model, system)
-	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(1, 0)))
+	setup.call(architecture, Vector2i(8, 4))
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(0, 1)))
+	if model.player_pos != Vector2i(8, 5):
+		return _fail("parry step should enter the red zone at (8,5), got %s" % str(model.player_pos))
 	var crossbow: Dictionary = model.enemy_by_id(2)
 	if int(crossbow.get("hp", 0)) != 40:
 		return _fail("parry should reflect 15 damage (55 -> 40), got %s" % str(crossbow.get("hp", -1)))
@@ -250,23 +873,409 @@ func _t_dodge_parry_hit_and_whiff() -> int:
 		return _fail("a successful parry should stagger the attacker")
 	if model.player_hp != 100:
 		return _fail("a parry should take 0 damage")
+	if model.dodge_bonus_ready:
+		return _fail("a parry should not also grant the dodge bonus")
 	_resolve_enemy_phase(architecture)
 	if model.phase != "player":
 		return _fail("enemy phase should end after all enemies acted")
 	if String(model.enemy_by_id(2).get("intent", {}).get("kind", "")) != "wait":
 		return _fail("a staggered enemy should waste its next action (intent = wait)")
 
-	# 4) 打空：意图亮出后玩家先走出红区（模拟上一回合已离开）→ 伤害 0
+	# 4) 额度已用：同一敌方阶段再次借步无效（按了方向也不动，照吃伤害）
 	architecture = _fresh()
 	model = architecture.get_model(BattleModel) as BattleModel
-	system = architecture.get_system(BattleSystem) as BattleSystem
-	setup_move.call(model, system)
+	setup.call(architecture, Vector2i(8, 5))
+	GxWriteGuard.begin()
+	model.consume_borrow()
+	GxWriteGuard.end()
+	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i(0, -1)))
+	if model.player_pos != Vector2i(8, 5):
+		return _fail("without a borrow budget the window step must be ignored")
+	if model.player_hp != 85:
+		return _fail("without a borrow budget the player should take the 15 damage, got hp %d" % model.player_hp)
+
+	# 5) 打空：意图亮出后玩家已在红区外（模拟上一回合已离开）→ 0 伤害
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	setup.call(architecture, Vector2i(8, 5))
 	GxWriteGuard.begin()
 	model.set_player_pos(Vector2i(8, 4))
 	GxWriteGuard.end()
 	architecture.send_command(ResolveEnemyActionCommand.new(2, Vector2i.ZERO))
 	if model.player_hp != 100:
 		return _fail("an attack that misses its red zone should deal 0 damage")
+	return 0
+
+
+## 战斗与搜刮打通：胜利发奖励，且只发一次（守卫靠 reward_granted，不是"还有没有敌人"）。
+func _t_victory_grants_reward_once() -> int:
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	model.damage_enemy(1, 60)          # melee 80 -> 20
+	model.damage_enemy(2, 999)         # 只剩近战兵
+	model.set_energy(4)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if model.phase != "win":
+		return _fail("setup should finish the battle in win phase")
+	if not model.reward_granted:
+		return _fail("winning should mark reward_granted")
+	if backpack.item_count() != 1:
+		return _fail("winning should place exactly 1 reward item in the backpack, got %d" % backpack.item_count())
+	var reward_def: String = String(backpack.get_items()[0].get("def_id", ""))
+	if LootCatalog.item_def(reward_def).is_empty():
+		return _fail("reward item '%s' should be a real item def" % reward_def)
+	var before_count: int = backpack.item_count()
+	var second: String = system.grant_victory_reward(model, backpack, loot_model, inventory)
+	if second != "":
+		return _fail("grant_victory_reward should return '' once reward_granted is already true")
+	if backpack.item_count() != before_count:
+		return _fail("reward must only be granted once per battle")
+	return 0
+
+
+## 战斗与搜刮打通：进战斗时从背包挑"消耗品"标签的物品带入补给栏，非消耗品不带。
+func _t_setup_brings_consumables_into_loadout() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 101, "def_id": "ration", "x": 0, "y": 0, "rotated": false})
+	backpack.add_item({"uid": 102, "def_id": "gear", "x": 1, "y": 0, "rotated": false})
+	backpack.add_item({"uid": 103, "def_id": "tape", "x": 2, "y": 0, "rotated": false})
+	GxWriteGuard.end()
+	architecture.send_command(SetupBattleCommand.new("demo_room"))
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var loadout: Array[Dictionary] = model.get_loadout()
+	if loadout.size() != 2:
+		return _fail("loadout should only pick the 2 '消耗品'-tagged items, got %d" % loadout.size())
+	var def_ids: Array[String] = []
+	for item: Dictionary in loadout:
+		def_ids.append(String(item.get("def_id", "")))
+	if not def_ids.has("ration") or not def_ids.has("tape"):
+		return _fail("loadout should contain ration and tape, got %s" % str(def_ids))
+	if def_ids.has("gear"):
+		return _fail("loadout must not include non-consumable items like gear")
+	return 0
+
+
+## 战斗与搜刮打通：用补给栏的回复道具回血，并且真的从背包里扣掉了（不是只扣补给栏）。
+func _t_use_consumable_heals_and_consumes_from_backpack() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 201, "def_id": "ration", "x": 0, "y": 0, "rotated": false})
+	GxWriteGuard.end()
+	architecture.send_command(SetupBattleCommand.new("demo_room"))
+	var model := architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_player_hp(50)
+	GxWriteGuard.end()
+	architecture.send_command(UseConsumableCommand.new(0))
+	if model.player_hp != 80:
+		return _fail("ration should heal 30 (50 -> 80), got %d" % model.player_hp)
+	if not model.get_loadout().is_empty():
+		return _fail("used consumable should be removed from the loadout")
+	if not backpack.item_by_uid(201).is_empty():
+		return _fail("used consumable should be removed from the backpack too")
+	if model.turn != 1 or model.phase != "enemy":
+		return _fail("using a consumable should spend a turn like move/attack")
+	if not model.borrow_available:
+		return _fail("using a consumable should enter the enemy phase with a fresh borrow budget")
+	return 0
+
+
+## 战斗与搜刮打通：燃烧瓶是群攻，场上每个敌人都挨一下。
+func _t_use_consumable_aoe_damages_all_enemies() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 301, "def_id": "molotov", "x": 0, "y": 0, "rotated": false})
+	GxWriteGuard.end()
+	architecture.send_command(SetupBattleCommand.new("demo_room"))
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var melee_before: int = int(model.enemy_by_id(1).get("hp", 0))
+	var crossbow_before: int = int(model.enemy_by_id(2).get("hp", 0))
+	architecture.send_command(UseConsumableCommand.new(0))
+	if int(model.enemy_by_id(1).get("hp", 0)) != melee_before - 20:
+		return _fail("molotov should deal 20 aoe damage to the melee enemy")
+	if int(model.enemy_by_id(2).get("hp", 0)) != crossbow_before - 20:
+		return _fail("molotov should deal 20 aoe damage to the crossbow enemy too")
+	return 0
+
+
+## 空补给槽：无效且不消耗回合（和没装备武器打空拳一个道理）。
+func _t_use_consumable_invalid_slot_is_noop() -> int:
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	architecture.send_command(UseConsumableCommand.new(0))
+	if model.turn != 0 or model.phase != "player":
+		return _fail("using an empty loadout slot must not consume a turn")
+	return 0
+
+
+## 朝敌人方向移动 = 自动攻击：撞上敌人格的那一步不是移动，而是转向该方向后出手（AttackCommand(dir)）。
+## 没装备 / 能量不足仍无效且不消耗回合（只把朝向转过去），走进空位仍是普通移动。
+func _t_move_into_enemy_auto_attacks() -> int:
+	# 1) 装备战锤、能量够：朝右边相邻的近战兵 (9,2) 走 → 原地转向右、命中 45 伤、扣 4 能量、耗 1 回合进敌方阶段
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(5)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(8, 2):
+		return _fail("moving into an enemy should attack instead of moving, pos=%s" % str(model.player_pos))
+	if model.facing != Vector2i(1, 0):
+		return _fail("bumping an enemy should turn facing to that direction (1,0), got %s" % str(model.facing))
+	if int(model.enemy_by_id(1).get("hp", -1)) != 35:
+		return _fail("hammer bump should deal 45 damage (80 -> 35), got %s" % str(model.enemy_by_id(1).get("hp", -1)))
+	if model.energy != 1 or model.turn != 1 or model.phase != "enemy":
+		return _fail("auto attack should cost 4 energy, spend 1 turn and enter the enemy phase, got energy=%d turn=%d phase=%s" % [model.energy, model.turn, model.phase])
+
+	# 2) 没装备武器：撞敌人无效且不消耗回合（朝向仍转到撞的方向，给出"在朝那边出手"的反馈）
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(5)
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(8, 2) or model.turn != 0 or model.phase != "player":
+		return _fail("bumping an enemy without a weapon must not move or spend a turn")
+	if int(model.enemy_by_id(1).get("hp", -1)) != 80 or model.energy != 5:
+		return _fail("a refused auto attack must not damage or cost energy")
+	if model.facing != Vector2i(1, 0):
+		return _fail("a refused auto attack should still turn toward the bumped direction, got %s" % str(model.facing))
+
+	# 3) 能量不足：同样无效且不消耗回合
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(2)
+	model.set_equipped("blue")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.energy != 2 or model.turn != 0 or model.phase != "player" or model.player_pos != Vector2i(8, 2):
+		return _fail("bumping an enemy without enough energy must be a no-op")
+	if int(model.enemy_by_id(1).get("hp", -1)) != 80:
+		return _fail("a refused auto attack (no energy) must not damage anyone")
+
+	# 4) AttackCommand(dir) 也能先转向再出手（不等于当前朝向）
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.set_energy(4)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new(Vector2i(1, 0)))
+	if model.facing != Vector2i(1, 0) or int(model.enemy_by_id(1).get("hp", -1)) != 35:
+		return _fail("AttackCommand(dir) should turn to dir before swinging, facing=%s hp=%s" % [str(model.facing), str(model.enemy_by_id(1).get("hp", -1))])
+
+	# 5) 走进空位仍是普通移动（顺带把朝向转过去）
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(2, 6) or model.facing != Vector2i(1, 0) or model.turn != 1:
+		return _fail("stepping into an empty cell should still move normally, pos=%s facing=%s turn=%d" % [str(model.player_pos), str(model.facing), model.turn])
+	return 0
+
+
+## 棋盘朝向箭头：_facing_angle 平滑逼近 model.facing 的角度，画出来的箭头方向必须与 facing 一致（四方向）。
+func _t_board_facing_arrow_follows_model_facing() -> int:
+	var view := BattleBoardView.new()
+	view.tile_size = 48
+	var model := BattleModel.new()
+	model.begin_level("facing_test", 4, 4)
+	view.set_state(model)
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0)]
+	for dir: Vector2i in dirs:
+		model.set_facing(dir)
+		for _i: int in range(40):
+			view.call("_process", 0.05)
+		var drawn: Vector2 = Vector2.RIGHT.rotated(float(view.get("_facing_angle")))
+		if drawn.dot(Vector2(dir)) < 0.99:
+			view.free()
+			return _fail("facing arrow should point along %s, drew %s" % [str(dir), str(drawn)])
+	view.free()
+	return 0
+
+
+## 敌人触发范围：玩家走进 aggro_range（曼哈顿距离）才开始启动——之前是休眠（不动不打、无红区）；
+## 走进范围当回合就警觉并算好意图，紧接着的敌方阶段立刻行动；被打到也会警觉。
+func _t_enemy_aggro_range_wakes_on_approach() -> int:
+	# 1) 数据表 + 开局都休眠
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	if int(BattleCatalog.enemy("melee").get("aggro_range", 0)) != 4 or int(BattleCatalog.enemy("crossbow").get("aggro_range", 0)) != 6:
+		return _fail("catalog aggro ranges should be melee=4 / crossbow=6")
+	if bool(model.enemy_by_id(1).get("alerted", true)) or bool(model.enemy_by_id(2).get("alerted", true)):
+		return _fail("fresh enemies should start dormant (alerted = false)")
+	# 2) 休眠敌人轮到行动时什么都不做（不移动、不攻击、不耗血）
+	GxWriteGuard.begin()
+	model.begin_enemy_phase()
+	GxWriteGuard.end()
+	architecture.send_command(ResolveEnemyActionCommand.new(1, Vector2i.ZERO))
+	if model.enemy_by_id(1).get("pos", Vector2i.ZERO) != Vector2i(9, 2) or model.player_hp != 100:
+		return _fail("a dormant enemy should do nothing when its turn resolves")
+	_resolve_enemy_phase(architecture)
+	if model.phase != "player" or model.player_hp != 100:
+		return _fail("dormant enemies must not move or hurt the player during the enemy phase")
+	# 3) 玩家从 (4,6) 往右走到 (5,6)：弩手 (10,5) 距离 6 进触发范围 → 警觉；近战兵 (9,2) 距离 8 仍休眠
+	GxWriteGuard.begin()
+	model.set_player_pos(Vector2i(4, 6))
+	model.set_facing(Vector2i(1, 0))
+	model.set_phase("player")
+	system.compute_intents(model)
+	GxWriteGuard.end()
+	if bool(model.enemy_by_id(2).get("alerted", true)) or String(model.enemy_by_id(2).get("intent", {}).get("kind", "")) != "dormant":
+		return _fail("crossbow at distance 7 should still be dormant before the step")
+	var alert_logs: Array[String] = []
+	var handler := func(e: BattleLogEvent) -> void:
+		if e.kind == "alert":
+			alert_logs.append(e.text)
+	architecture.register_event(BattleLogEvent, handler)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	architecture.unregister_event(BattleLogEvent, handler)
+	if model.player_pos != Vector2i(5, 6):
+		return _fail("player should step right to (5,6), got %s" % str(model.player_pos))
+	var crossbow: Dictionary = model.enemy_by_id(2)
+	if not bool(crossbow.get("alerted", false)):
+		return _fail("crossbow should wake once the player is within aggro range 6")
+	var ci: Dictionary = crossbow.get("intent", {})
+	if String(ci.get("kind", "")) != "move" or ci.get("dir", Vector2i.ZERO) != Vector2i(-1, 0):
+		return _fail("woken crossbow should immediately intend to move toward the player (-1,0), got %s" % str(ci))
+	if bool(model.enemy_by_id(1).get("alerted", false)) or String(model.enemy_by_id(1).get("intent", {}).get("kind", "")) != "dormant":
+		return _fail("melee at distance 8 should stay dormant")
+	if alert_logs.size() != 1 or not alert_logs[0].contains("弩手"):
+		return _fail("waking an enemy should log exactly 1 alert for 弩手, got %s" % str(alert_logs))
+	# 4) 紧接着的敌方阶段它立刻行动（走到 (9,5)），休眠的近战兵原地不动
+	if model.phase != "enemy" or model.turn != 1:
+		return _fail("walking into aggro range should still spend 1 turn and enter the enemy phase")
+	_resolve_enemy_phase(architecture)
+	if model.enemy_by_id(2).get("pos", Vector2i.ZERO) != Vector2i(9, 5):
+		return _fail("woken crossbow should move left to (9,5) in the very next enemy phase, got %s" % str(model.enemy_by_id(2).get("pos", Vector2i.ZERO)))
+	if model.enemy_by_id(1).get("pos", Vector2i.ZERO) != Vector2i(9, 2):
+		return _fail("dormant melee must not move")
+	if model.phase != "player":
+		return _fail("enemy phase should hand the turn back to the player")
+	# 5) 挨打也会警觉：远处直接打伤近战兵 → alerted + 意图不再是 dormant
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	system = architecture.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	model.damage_enemy(1, 10)
+	GxWriteGuard.end()
+	if not bool(model.enemy_by_id(1).get("alerted", false)):
+		return _fail("damaging an enemy should mark it alerted")
+	GxWriteGuard.begin()
+	system.compute_intents(model)
+	GxWriteGuard.end()
+	if String(model.enemy_by_id(1).get("intent", {}).get("kind", "")) == "dormant":
+		return _fail("an alerted enemy should no longer get a dormant intent")
+	return 0
+
+
+## 死亡宝箱是障碍物：不能走进去、挡住敌人与直线攻击/红区、不参与四消连通；相邻仍可交互（chest_near）。
+## 全灭后（win 阶段）可以走位绕过宝箱去够掉在远处的宝箱（不耗回合、不进敌方阶段）。
+func _t_death_chest_is_obstacle() -> int:
+	# --- A. 战斗中击杀近战兵 (9,2) → 原地留宝箱，弩手还活着（玩家回合里验证阻挡） ---
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	model.damage_enemy(1, 60)          # melee 80 -> 20
+	model.set_energy(10)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if not model.has_chest_at(Vector2i(9, 2)):
+		return _fail("killing the melee should leave a chest at (9,2)")
+	if model.phase != "enemy":
+		return _fail("crossbow is still alive, killing the melee should enter the enemy phase")
+	_resolve_enemy_phase(architecture)
+	if model.phase != "player":
+		return _fail("enemy phase should hand the turn back to the player")
+	# 1) 宝箱格对玩家和敌人都不可进入
+	if system.is_free_cell(model, Vector2i(9, 2)):
+		return _fail("a death chest cell must not be walkable for the player")
+	if system.is_free_for_enemy(model, Vector2i(9, 2), 2):
+		return _fail("a death chest cell must not be walkable for enemies")
+	# 2) 玩家朝宝箱走：被挡住，原地不动、不耗回合
+	var turn_before: int = model.turn
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(8, 2) or model.turn != turn_before or model.phase != "player":
+		return _fail("walking into a death chest cell must be a no-op, got pos=%s turn=%d phase=%s" % [str(model.player_pos), model.turn, model.phase])
+	# 3) 站在宝箱旁边仍能交互到它
+	var near_chest: Dictionary = model.chest_near(model.player_pos, 1)
+	if near_chest.is_empty() or near_chest.get("pos", Vector2i.ZERO) != Vector2i(9, 2):
+		return _fail("standing next to the chest should still find it for E interaction, got %s" % str(near_chest))
+	# 4) 直线攻击被宝箱截断：玩家在 (6,2) 朝右的连弩只打到 (7,2),(8,2)，打不到宝箱后面的 (9,2)
+	var line_cells: Array[Vector2i] = system.weapon_cells(model, "purple", Vector2i(6, 2), Vector2i(1, 0))
+	if line_cells.has(Vector2i(9, 2)) or line_cells.size() != 2:
+		return _fail("a death chest should block line3 shots, got %s" % str(line_cells))
+	# 5) 敌人直线红区同样被宝箱截断（(10,2) 朝左打 (8,2)：第一格 (9,2) 是宝箱 → 红区为空）
+	var red_cells: Array[Vector2i] = system.enemy_attack_cells(model, Vector2i(10, 2), "line3", Vector2i(8, 2))
+	if not red_cells.is_empty():
+		return _fail("a death chest should block enemy line3 red-zone cells, got %s" % str(red_cells))
+	# 6) 敌人寻路绕不过被宝箱堵死的直线：朝玩家走一步返回零（贪心前方被挡）
+	if system._step_towards(model, Vector2i(10, 2), Vector2i(8, 2)) != Vector2i.ZERO:
+		return _fail("a death chest between enemy and player should block the greedy step")
+	# 7) 宝箱格不参与四消连通
+	if not system.find_player_matches(model, Vector2i(9, 2)).is_empty():
+		return _fail("a death chest cell should not act as a four-match hub")
+
+	# --- B. 全灭后的 win 阶段：可以走位绕过宝箱（不耗回合），但宝箱格仍走不上去 ---
+	architecture = _fresh()
+	model = architecture.get_model(BattleModel) as BattleModel
+	GxWriteGuard.begin()
+	model.damage_enemy(1, 60)          # melee 80 -> 20
+	model.damage_enemy(2, 999)         # crossbow dead → 宝箱 (10,5)
+	model.set_energy(10)
+	model.set_equipped("orange")
+	model.set_player_pos(Vector2i(8, 2))
+	model.set_facing(Vector2i(1, 0))
+	GxWriteGuard.end()
+	architecture.send_command(AttackCommand.new())
+	if model.phase != "win" or not model.has_chest_at(Vector2i(9, 2)):
+		return _fail("killing the last enemy should enter win phase and leave a chest at (9,2)")
+	var win_turn: int = model.turn
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(8, 2):
+		return _fail("a chest cell should still block movement in win phase")
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	if model.player_pos != Vector2i(8, 3):
+		return _fail("win phase should allow walking around to reach chests, got %s" % str(model.player_pos))
+	if model.phase != "win":
+		return _fail("walking in win phase must stay in win phase, got '%s'" % model.phase)
+	if model.turn != win_turn:
+		return _fail("walking in win phase should not spend a turn (turn %d -> %d)" % [win_turn, model.turn])
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(9, 3):
+		return _fail("win phase should walk right to (9,3), got %s" % str(model.player_pos))
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if model.player_pos != Vector2i(9, 3):
+		return _fail("the chest at (9,2) should still block stepping up onto it")
+	if model.chest_near(model.player_pos, 1).is_empty():
+		return _fail("standing at (9,3) should be adjacent to the chest at (9,2)")
 	return 0
 
 

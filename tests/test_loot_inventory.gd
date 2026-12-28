@@ -21,6 +21,16 @@ func _process(_delta: float) -> bool:
 	failures += _t_roll_tiers_are_bounded()
 	failures += _t_pickup_respects_capacity_and_removes_pending()
 	failures += _t_pickup_loot_at_cell_with_rotation()
+	failures += _t_pickup_repacks_fragmented_backpack()
+	failures += _t_put_backpack_item_into_container()
+	failures += _t_cross_grid_swap_backpack_and_container()
+	failures += _t_cross_grid_swap_refused_when_source_full()
+	failures += _t_cross_grid_swap_rotates_displaced_item()
+	failures += _t_cross_grid_swap_loot_and_stash()
+	failures += _t_move_loot_item_inside_container()
+	failures += _t_cross_grid_store_and_take_swap()
+	failures += _t_main_scene_grids_share_cell_size()
+	failures += _t_battle_scene_chest_ui_uses_shared_grids()
 	failures += _t_stash_is_a_grid_with_footprints()
 	failures += _t_move_stash_item_command()
 	failures += _t_swap_when_space_allows()
@@ -300,6 +310,229 @@ func _t_pickup_respects_capacity_and_removes_pending() -> int:
 	if loot_model.get_loot(0).size() != 1:
 		return _fail("an out-of-range loot index must be a no-op")
 	return 0
+
+func _t_pickup_repacks_fragmented_backpack() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	# 碎片化背包：王冠(3×4) + 两个链锯盘(2×2) + 竖放螺栓(1×2@5,1)；只剩 (5,0) 与 (5,3) 两个不相邻空格（总面积 2）
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 501, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 502, "def_id": "saw_disk", "x": 3, "y": 0})
+	backpack.add_item({"uid": 503, "def_id": "saw_disk", "x": 3, "y": 2})
+	backpack.add_item({"uid": 504, "def_id": "bolt", "x": 5, "y": 1})
+	GxWriteGuard.end()
+	if inventory.find_free_spot(backpack, "bolt").x >= 0 or inventory.find_free_spot(backpack, "bolt", -1, true).x >= 0:
+		return _fail("the fragmented backpack should have no contiguous 1x2 or 2x1 free spot")
+	_seed_loot(architecture, 0, {"uid": 402, "def_id": "bolt"})
+	if inventory.plan_repack(backpack, {"uid": 402, "def_id": "bolt"}).is_empty():
+		return _fail("plan_repack should find a layout for the fragmented backpack plus a bolt")
+	architecture.send_command(PickupLootCommand.new(0, 402))
+	if not loot_model.get_loot(0).is_empty():
+		return _fail("a repacked pickup should remove the item from the container")
+	if backpack.item_by_uid(402).is_empty():
+		return _fail("the picked item should be in the backpack after repacking")
+	var bad: int = _grid_layout_is_valid(backpack, inventory, 5)
+	if bad != 0:
+		return bad
+	if inventory.used_cells(backpack) != 24:
+		return _fail("4 existing items (22 cells) + bolt (2 cells) should fill all 24 cells, got %d" % inventory.used_cells(backpack))
+	# 总空格够但几何上无解（剩余 4 格是 1 宽的整列，放不下 2×2）：规划器拒绝，命令保持背包不变、物品留在容器
+	architecture.send_command(ResetRunCommand.new())
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 511, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 512, "def_id": "saw_disk", "x": 3, "y": 0})
+	backpack.add_item({"uid": 513, "def_id": "saw_disk", "x": 3, "y": 2})
+	GxWriteGuard.end()
+	_seed_loot(architecture, 0, {"uid": 403, "def_id": "saw_disk"})
+	if not inventory.plan_repack(backpack, {"uid": 403, "def_id": "saw_disk"}).is_empty():
+		return _fail("plan_repack must reject a 2x2 item when the only 4 free cells form a 1-wide column")
+	architecture.send_command(PickupLootCommand.new(0, 403))
+	if loot_model.get_loot(0).size() != 1 or backpack.item_count() != 3:
+		return _fail("an unsolvable repack must leave both the backpack and the container untouched")
+	return 0
+
+
+## 校验网格里所有物品都在界内、互不重叠，且 used_cells 与实际占格数一致。
+func _grid_layout_is_valid(grid: GridModel, inventory: InventorySystem, expected_count: int) -> int:
+	var items: Array[Dictionary] = grid.get_items()
+	if items.size() != expected_count:
+		return _fail("grid should hold %d items, got %d" % [expected_count, items.size()])
+	var cells: Dictionary = {}
+	for i: int in range(items.size()):
+		var item: Dictionary = items[i]
+		var def_id: String = String(item.get("def_id", ""))
+		var rotated: bool = bool(item.get("rotated", false))
+		var size_cells: Vector2i = LootCatalog.item_size(def_id, rotated)
+		var ax: int = int(item.get("x", -1))
+		var ay: int = int(item.get("y", -1))
+		if size_cells.x <= 0 or ax < 0 or ay < 0 or ax + size_cells.x > grid.width or ay + size_cells.y > grid.height:
+			return _fail("item %d (%s) is out of bounds: (%d,%d) size %s" % [i, def_id, ax, ay, str(size_cells)])
+		for yy: int in range(ay, ay + size_cells.y):
+			for xx: int in range(ax, ax + size_cells.x):
+				var key: String = "%d,%d" % [xx, yy]
+				if cells.has(key):
+					return _fail("cell %s is occupied by two items" % key)
+				cells[key] = true
+	if inventory.used_cells(grid) != cells.size():
+		return _fail("used_cells (%d) should match occupied cells (%d)" % [inventory.used_cells(grid), cells.size()])
+	return 0
+
+
+func _t_put_backpack_item_into_container() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	# 未搜完的容器不能放东西进去（uid 避开容器掉落物的自增 uid）
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 701, "def_id": "gear", "x": 0, "y": 0})
+	GxWriteGuard.end()
+	architecture.send_command(PutInContainerCommand.new(0, 701, 2, 1, false))
+	if backpack.item_by_uid(701).is_empty() or inventory.used_cells(loot_model.get_loot_grid(0)) != 0:
+		return _fail("an unsearched container must not accept deposited items")
+	# 搜完白箱（2 回合，1 件战利品）后再放
+	architecture.send_command(OpenContainerCommand.new(0))
+	architecture.send_command(SearchTurnCommand.new())
+	architecture.send_command(SearchTurnCommand.new())
+	var grid: GridModel = loot_model.get_loot_grid(0)
+	var before_count: int = grid.item_count()
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 2, "def_id": "bolt", "x": 5, "y": 0})
+	GxWriteGuard.end()
+	# 指定空格 + 旋转：螺栓 1x2 旋转成 2x1 放在 (4,3)
+	architecture.send_command(PutInContainerCommand.new(0, 2, 4, 3, true))
+	if not backpack.item_by_uid(2).is_empty():
+		return _fail("a deposited item should leave the backpack")
+	var deposited: Dictionary = grid.item_by_uid(2)
+	if deposited.is_empty() or int(deposited.get("x", -1)) != 4 or int(deposited.get("y", -1)) != 3 or not bool(deposited.get("rotated", false)):
+		return _fail("the deposited bolt should land at (4,3) with rotated=true, got %s" % str(deposited))
+	if grid.item_count() != before_count + 1:
+		return _fail("the container loot grid should gain one item, got %d -> %d" % [before_count, grid.item_count()])
+	var bad: int = _grid_layout_is_valid(grid, inventory, before_count + 1)
+	if bad != 0:
+		return bad
+	# 越界落点：拒绝，物品留在背包
+	architecture.send_command(PutInContainerCommand.new(0, 701, 6, 0, false))
+	if backpack.item_by_uid(701).is_empty():
+		return _fail("an out-of-bounds deposit must be rejected")
+	# 压到容器里已有物品：交换 —— 齿轮落进容器的 (ex, ey)，被压到的那件搬回背包
+	var existing: Dictionary = grid.get_items()[0]
+	var existing_uid: int = int(existing.get("uid", -1))
+	var existing_def: String = String(existing.get("def_id", ""))
+	var ex: int = int(existing.get("x", 0))
+	var ey: int = int(existing.get("y", 0))
+	architecture.send_command(PutInContainerCommand.new(0, 701, ex, ey, false))
+	if not backpack.item_by_uid(701).is_empty() or grid.item_by_uid(701).is_empty():
+		return _fail("a deposit overlapping an existing container item should swap instead of being rejected")
+	var landed: Dictionary = grid.item_by_uid(701)
+	if int(landed.get("x", -1)) != ex or int(landed.get("y", -1)) != ey:
+		return _fail("the swapped-in gear should land on the container item's cell (%d,%d), got %s" % [ex, ey, str(landed)])
+	var displaced: Dictionary = backpack.item_by_uid(existing_uid)
+	if displaced.is_empty() or String(displaced.get("def_id", "")) != existing_def:
+		return _fail("the container item displaced by the swap should move into the backpack")
+	if grid.item_count() != before_count + 1:
+		return _fail("a swap inside the container should keep its item count at %d, got %d" % [before_count + 1, grid.item_count()])
+	bad = _grid_layout_is_valid(grid, inventory, before_count + 1)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(backpack, inventory, 1)
+	if bad != 0:
+		return bad
+	# 背包里没有该件时命令应为空操作
+	architecture.send_command(PutInContainerCommand.new(0, 999, 0, 0, false))
+	return 0
+
+
+## 大厅仅保留两个网格（背包 / 仓库）必须使用同一格大小，否则拖拽时的视觉与手感不一致。
+func _t_main_scene_grids_share_cell_size() -> int:
+	var scene: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	if scene == null:
+		return _fail("could not load scenes/main.tscn")
+	var state: SceneState = scene.get_state()
+	var sources: Array[String] = []
+	var cell_sizes: Array[int] = []
+	var min_sizes: Array[Vector2] = []
+	for i: int in range(state.get_node_count()):
+		var is_grid: bool = false
+		var cell_size: int = 0
+		var min_size := Vector2.ZERO
+		for p: int in range(state.get_node_property_count(i)):
+			var prop_name: String = String(state.get_node_property_name(i, p))
+			var value: Variant = state.get_node_property_value(i, p)
+			if prop_name == "source" and value is String and String(value) in ["backpack", "stash", "loot"]:
+				is_grid = true
+				sources.append(String(value))
+			elif prop_name == "cell_size":
+				cell_size = int(value)
+			elif prop_name == "custom_minimum_size" and value is Vector2:
+				min_size = value
+		if not is_grid:
+			continue
+		cell_sizes.append(cell_size)
+		min_sizes.append(min_size)
+	if cell_sizes.size() != 2 or not sources.has("backpack") or not sources.has("stash") or sources.has("loot"):
+		return _fail("lobby should only have backpack and stash grids: %s" % str(sources))
+	for i: int in range(cell_sizes.size()):
+		if cell_sizes[i] != 48:
+			return _fail("grid %d should use cell_size 48 to match the backpack, got %d" % [i, cell_sizes[i]])
+		if min_sizes[i] != Vector2(300, 204):
+			return _fail("grid %d should have custom_minimum_size (300,204) = 6x4 cells at 48 + 12 padding, got %s" % [i, str(min_sizes[i])])
+	return 0
+
+
+## 战斗场景的死亡宝箱「搜索弹窗 + 背包窗口」：两个网格与主界面同规格（6×4、格子 48、source=loot/backpack）。
+func _t_battle_scene_chest_ui_uses_shared_grids() -> int:
+	var scene: PackedScene = load("res://scenes/battle.tscn") as PackedScene
+	if scene == null:
+		return _fail("could not load scenes/battle.tscn")
+	var state: SceneState = scene.get_state()
+	var node_names: Array[String] = []
+	var sources: Array[String] = []
+	var mismatches: int = 0
+	for i: int in range(state.get_node_count()):
+		node_names.append(String(state.get_node_name(i)))
+		var is_grid: bool = false
+		var cell_size: int = 0
+		var min_size := Vector2.ZERO
+		var source: String = ""
+		for p: int in range(state.get_node_property_count(i)):
+			var prop_name: String = String(state.get_node_property_name(i, p))
+			var value: Variant = state.get_node_property_value(i, p)
+			if prop_name == "source" and value is String and String(value) in ["backpack", "stash", "loot"]:
+				is_grid = true
+				source = String(value)
+			elif prop_name == "cell_size":
+				cell_size = int(value)
+			elif prop_name == "custom_minimum_size" and value is Vector2:
+				min_size = value
+		if not is_grid:
+			continue
+		sources.append(source)
+		if cell_size != 48 or min_size != Vector2(300, 204):
+			mismatches += 1
+	if sources.size() != 2 or not sources.has("loot") or not sources.has("backpack"):
+		return _fail("battle.tscn should contain the chest loot grid and backpack grid, found %s" % str(sources))
+	if mismatches > 0:
+		return _fail("battle chest grids should use cell_size 48 and min size (300,204) like the main scene")
+	for required: String in ["ChestPanel", "ChestGrid", "ChestRingCenter", "ChestSearchTimer", "ChestBackpackWindow", "BackpackGrid"]:
+		if not node_names.has(required):
+			return _fail("battle.tscn is missing chest UI node '%s'" % required)
+	# 宝箱搜索改成自动推进：不再有手动的「搜索」按钮
+	if node_names.has("ChestSearchButton"):
+		return _fail("battle.tscn should auto-advance chest search via ChestSearchTimer without a manual search button")
+	# 状态只允许在按需地图内查看。
+	for required_hud: String in ["HpLabel", "EnergyLabel", "WeaponLabel", "LoadoutLabel", "TurnLabel"]:
+		if not node_names.has(required_hud):
+			return _fail("battle.tscn is missing compact HUD node '%s'" % required_hud)
+	for removed_hud: String in ["EnemyLabel", "HintLabel", "LogLabel", "Status", "Objective", "Keys", "Header", "ExtractButton", "SearchButton"]:
+		if node_names.has(removed_hud):
+			return _fail("battle.tscn HUD should stay compact; '%s' should be removed" % removed_hud)
+	return 0
+
 
 func _t_pickup_loot_at_cell_with_rotation() -> int:
 	var architecture := _make_architecture()
@@ -797,6 +1030,253 @@ func _t_container_loot_grid_uses_footprints() -> int:
 				return _fail("container loot grid items %d and %d overlap" % [i, j])
 	if inventory.used_cells(grid) < items.size():
 		return _fail("footprints in the loot grid should count at least 1 cell per item")
+	return 0
+
+
+## 造一个"已搜完但格子清空"的容器，方便测试用固定物品/坐标布置战利品格。
+func _prepare_searched_container(architecture: GxArchitecture, container_id: int, tier: String) -> GridModel:
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	architecture.send_command(RegisterContainerCommand.new(container_id, tier))
+	architecture.send_command(OpenContainerCommand.new(container_id))
+	var turns: int = int(LootCatalog.container_def(tier).get("turns", 0))
+	for _i: int in range(turns):
+		architecture.send_command(SearchTurnCommand.new())
+	var grid: GridModel = loot_model.get_loot_grid(container_id)
+	GxWriteGuard.begin()
+	grid.clear()
+	GxWriteGuard.end()
+	return grid
+
+
+## 直接往网格里摆一件物品（测试夹具，包写守卫）。
+func _place_on(grid: GridModel, uid: int, def_id: String, x: int, y: int, rotated: bool = false) -> void:
+	GxWriteGuard.begin()
+	grid.add_item({"uid": uid, "def_id": def_id, "x": x, "y": y, "rotated": rotated})
+	GxWriteGuard.end()
+
+
+## 跨网格交换（背包 ↔ 容器）：压到容器里已有物品时互相换位（被压到的搬回背包）。
+func _t_cross_grid_swap_backpack_and_container() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	var grid: GridModel = _prepare_searched_container(architecture, 0, "white")
+	_place_on(grid, 3001, "saw_disk", 1, 1)
+	_place_on(backpack, 1, "gear", 0, 0)
+	_place_on(backpack, 2, "bolt", 4, 0)
+	# 背包 1x1 齿轮拖到容器 2x2 链锯盘上：齿轮落到 (1,1)，链锯盘搬回背包（背包有 2x2 空位）
+	architecture.send_command(PutInContainerCommand.new(0, 1, 1, 1, false))
+	if not backpack.item_by_uid(1).is_empty():
+		return _fail("cross swap: the gear should leave the backpack")
+	var gear_in_grid: Dictionary = grid.item_by_uid(1)
+	if gear_in_grid.is_empty() or int(gear_in_grid.get("x", -1)) != 1 or int(gear_in_grid.get("y", -1)) != 1:
+		return _fail("cross swap: the gear should land on the container item's cell (1,1), got %s" % str(gear_in_grid))
+	var saw_in_bag: Dictionary = backpack.item_by_uid(3001)
+	if saw_in_bag.is_empty() or int(saw_in_bag.get("x", -1)) != 0 or int(saw_in_bag.get("y", -1)) != 0:
+		return _fail("cross swap: the displaced saw disk should move into the backpack (0,0), got %s" % str(saw_in_bag))
+	if not grid.item_by_uid(3001).is_empty():
+		return _fail("cross swap: the saw disk should leave the container grid")
+	var bad: int = _grid_layout_is_valid(grid, inventory, 1)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(backpack, inventory, 2)
+	if bad != 0:
+		return bad
+	# 反向：容器里的齿轮拖到背包螺栓 (4,0) 上 → 齿轮落 (4,0)，1x2 螺栓搬回容器（容器空格足够）
+	architecture.send_command(PickupLootCommand.new(0, 1, 4, 0, false))
+	var gear_in_bag: Dictionary = backpack.item_by_uid(1)
+	if gear_in_bag.is_empty() or int(gear_in_bag.get("x", -1)) != 4 or int(gear_in_bag.get("y", -1)) != 0:
+		return _fail("cross swap: the picked gear should land on the backpack cell (4,0), got %s" % str(gear_in_bag))
+	if not backpack.item_by_uid(2).is_empty() or grid.item_by_uid(2).is_empty():
+		return _fail("cross swap: the displaced bolt should move from the backpack into the container")
+	bad = _grid_layout_is_valid(grid, inventory, 1)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(backpack, inventory, 2)
+	if bad != 0:
+		return bad
+	return 0
+
+
+## 跨网格交换被拒：源网格放不下被压到的物品时，两边都不动。
+func _t_cross_grid_swap_refused_when_source_full() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	var grid: GridModel = _prepare_searched_container(architecture, 0, "white")
+	_place_on(grid, 4001, "saw_disk", 0, 0)
+	# 背包塞满 24 格：王冠(3x4) + 两个链锯盘(2x2) + 螺栓(1x2) + 两个齿轮(1x1)
+	_place_on(backpack, 1, "kings_crown", 0, 0)
+	_place_on(backpack, 2, "saw_disk", 3, 0)
+	_place_on(backpack, 3, "saw_disk", 3, 2)
+	_place_on(backpack, 4, "bolt", 5, 1)
+	_place_on(backpack, 5, "gear", 5, 0)
+	_place_on(backpack, 6, "gear", 5, 3)
+	if inventory.used_cells(backpack) != 24:
+		return _fail("fixture: the backpack should be completely full, used=%d" % inventory.used_cells(backpack))
+	if not inventory.plan_drop_between(backpack, grid, 4, "bolt", 0, 0, false).is_empty():
+		return _fail("cross swap into a 2x2 item must be refused when the 1x2 pocket cannot hold it and the backpack is full")
+	architecture.send_command(PutInContainerCommand.new(0, 4, 0, 0, false))
+	var bolt: Dictionary = backpack.item_by_uid(4)
+	if bolt.is_empty() or int(bolt.get("x", -1)) != 5 or int(bolt.get("y", -1)) != 1:
+		return _fail("a refused cross swap must leave the bolt at (5,1), got %s" % str(bolt))
+	var saw: Dictionary = grid.item_by_uid(4001)
+	if saw.is_empty() or int(saw.get("x", -1)) != 0 or int(saw.get("y", -1)) != 0:
+		return _fail("a refused cross swap must leave the container item untouched")
+	if backpack.item_count() != 6 or grid.item_count() != 1:
+		return _fail("a refused cross swap must not change either grid's item count")
+	return 0
+
+
+## 跨网格交换时被压到的物品在腾出的空间里原朝向放不下 → 自动旋转 90° 放进去。
+func _t_cross_grid_swap_rotates_displaced_item() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	var grid: GridModel = _prepare_searched_container(architecture, 0, "white")
+	_place_on(grid, 3, "bolt", 2, 2)
+	# 背包：2x1 电钻钻头在 (0,0)（腾出的口袋 2x1），右边王冠占满右侧
+	_place_on(backpack, 1, "drill_bit", 0, 0)
+	_place_on(backpack, 2, "kings_crown", 3, 0)
+	# 钻头拖到容器里的 1x2 螺栓上：螺栓原朝向塞不进 2x1 口袋，旋转成 2x1 就能塞回去
+	architecture.send_command(PutInContainerCommand.new(0, 1, 2, 2, false))
+	var bit: Dictionary = grid.item_by_uid(1)
+	if bit.is_empty() or int(bit.get("x", -1)) != 2 or int(bit.get("y", -1)) != 2:
+		return _fail("cross swap: the drill bit should land on the bolt's cell (2,2), got %s" % str(bit))
+	var bolt: Dictionary = backpack.item_by_uid(3)
+	if bolt.is_empty() or int(bolt.get("x", -1)) != 0 or int(bolt.get("y", -1)) != 0 or not bool(bolt.get("rotated", false)):
+		return _fail("cross swap: the displaced bolt should be rotated 2x1 into the vacated pocket (0,0), got %s" % str(bolt))
+	if not backpack.item_by_uid(1).is_empty() or not grid.item_by_uid(3).is_empty():
+		return _fail("cross swap: both items should have left their original grid")
+	var bad: int = _grid_layout_is_valid(backpack, inventory, 2)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(grid, inventory, 1)
+	if bad != 0:
+		return bad
+	return 0
+
+
+## 跨网格交换（容器 ↔ 仓库）：两边都按占格走，压到已有物品就互相换位。
+func _t_cross_grid_swap_loot_and_stash() -> int:
+	var architecture := _make_architecture()
+	var stash := architecture.get_model(StashModel) as StashModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	var grid: GridModel = _prepare_searched_container(architecture, 0, "white")
+	_place_on(grid, 5001, "gear", 0, 0)
+	_place_on(grid, 5002, "bolt", 2, 0)
+	_place_on(stash, 6001, "saw_disk", 0, 0)
+	_place_on(stash, 6002, "gear", 5, 3)
+	# 容器齿轮拖到仓库 2x2 链锯盘上：齿轮落 (0,0)，链锯盘在容器腾出的 1x1 口袋放不下 → 找容器其余空位
+	architecture.send_command(StoreLootInStashCommand.new(0, 5001, 0, 0, false))
+	var gear_in_stash: Dictionary = stash.item_by_uid(5001)
+	if gear_in_stash.is_empty() or int(gear_in_stash.get("x", -1)) != 0 or int(gear_in_stash.get("y", -1)) != 0:
+		return _fail("loot->stash swap: the gear should land on the stash cell (0,0), got %s" % str(gear_in_stash))
+	var saw_in_grid: Dictionary = grid.item_by_uid(6001)
+	if saw_in_grid.is_empty() or int(saw_in_grid.get("x", -1)) != 0 or int(saw_in_grid.get("y", -1)) != 0:
+		return _fail("loot->stash swap: the displaced saw disk should move into the container grid (0,0), got %s" % str(saw_in_grid))
+	if not grid.item_by_uid(5001).is_empty() or not stash.item_by_uid(6001).is_empty():
+		return _fail("loot->stash swap: both items should have left their original grid")
+	var bad: int = _grid_layout_is_valid(grid, inventory, 2)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(stash, inventory, 2)
+	if bad != 0:
+		return bad
+	# 反向：仓库剩下的 1x1 齿轮拖到容器里的 1x2 螺栓上 → 齿轮落 (2,0)，螺栓搬回仓库空位
+	architecture.send_command(TakeFromStashToLootCommand.new(0, 6002, 2, 0, false))
+	var gear2_in_grid: Dictionary = grid.item_by_uid(6002)
+	if gear2_in_grid.is_empty() or int(gear2_in_grid.get("x", -1)) != 2 or int(gear2_in_grid.get("y", -1)) != 0:
+		return _fail("stash->loot swap: the gear should land on the container cell (2,0), got %s" % str(gear2_in_grid))
+	if not stash.item_by_uid(6002).is_empty():
+		return _fail("stash->loot swap: the gear should leave the stash")
+	if stash.item_by_uid(5002).is_empty() or not grid.item_by_uid(5002).is_empty():
+		return _fail("stash->loot swap: the displaced bolt should move into the stash")
+	bad = _grid_layout_is_valid(grid, inventory, 2)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(stash, inventory, 2)
+	if bad != 0:
+		return bad
+	# 未搜完的容器不接受仓库物品
+	architecture.send_command(RegisterContainerCommand.new(1, "white"))
+	_place_on(stash, 6003, "gear", 5, 3)
+	architecture.send_command(TakeFromStashToLootCommand.new(1, 6003, 0, 0, false))
+	var grid1: GridModel = (architecture.get_model(LootModel) as LootModel).get_loot_grid(1)
+	if stash.item_by_uid(6003).is_empty() or not grid1.get_items().is_empty():
+		return _fail("an unsearched container must not accept stash items")
+	return 0
+
+
+## 容器格子内部也能拖拽移动 / 交换（与背包、仓库同一套规则）。
+func _t_move_loot_item_inside_container() -> int:
+	var architecture := _make_architecture()
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	var grid: GridModel = loot_model.get_loot_grid(0)
+	_place_on(grid, 7001, "gear", 0, 0)
+	_place_on(grid, 7002, "saw_disk", 2, 0)
+	# 压到 2x2 链锯盘 → 交换：齿轮去 (2,0)，链锯盘回 (0,0)
+	architecture.send_command(MoveLootItemCommand.new(0, 7001, 2, 0, false))
+	var gear: Dictionary = grid.item_by_uid(7001)
+	var saw: Dictionary = grid.item_by_uid(7002)
+	if int(gear.get("x", -1)) != 2 or int(gear.get("y", -1)) != 0:
+		return _fail("loot swap: the gear should take the saw disk's cell (2,0), got %s" % str(gear))
+	if int(saw.get("x", -1)) != 0 or int(saw.get("y", -1)) != 0:
+		return _fail("loot swap: the saw disk should move into the gear's old cell (0,0), got %s" % str(saw))
+	# 空位移动 + 旋转
+	architecture.send_command(MoveLootItemCommand.new(0, 7001, 4, 2, true))
+	gear = grid.item_by_uid(7001)
+	if int(gear.get("x", -1)) != 4 or int(gear.get("y", -1)) != 2 or not bool(gear.get("rotated", false)):
+		return _fail("loot move: the gear should move to (4,2) rotated, got %s" % str(gear))
+	# 越界拒绝
+	architecture.send_command(MoveLootItemCommand.new(0, 7001, 6, 2, false))
+	gear = grid.item_by_uid(7001)
+	if int(gear.get("x", -1)) != 4:
+		return _fail("an out-of-bounds loot move must be rejected")
+	var bad: int = _grid_layout_is_valid(grid, inventory, 2)
+	if bad != 0:
+		return bad
+	return 0
+
+
+## 背包 ↔ 仓库 指定落点：压到已有物品时交换（不再只能放空格 / 自动找空位）。
+func _t_cross_grid_store_and_take_swap() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var stash := architecture.get_model(StashModel) as StashModel
+	var inventory := architecture.get_system(InventorySystem) as InventorySystem
+	_place_on(backpack, 8001, "gear", 0, 0)
+	_place_on(stash, 8101, "saw_disk", 2, 1)
+	# 背包齿轮拖到仓库链锯盘上 → 齿轮落 (2,1)，链锯盘搬回背包
+	architecture.send_command(StoreItemCommand.new(8001, 2, 1, false))
+	var gear_in_stash: Dictionary = stash.item_by_uid(8001)
+	if gear_in_stash.is_empty() or int(gear_in_stash.get("x", -1)) != 2 or int(gear_in_stash.get("y", -1)) != 1:
+		return _fail("store swap: the gear should land on the stash cell (2,1), got %s" % str(gear_in_stash))
+	var saw_in_bag: Dictionary = backpack.item_by_uid(8101)
+	if saw_in_bag.is_empty() or int(saw_in_bag.get("x", -1)) != 0 or int(saw_in_bag.get("y", -1)) != 0:
+		return _fail("store swap: the displaced saw disk should move into the backpack (0,0), got %s" % str(saw_in_bag))
+	var bad: int = _grid_layout_is_valid(backpack, inventory, 1)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(stash, inventory, 1)
+	if bad != 0:
+		return bad
+	# 取回：仓库齿轮拖到背包链锯盘上 → 齿轮落 (0,0)，链锯盘搬回仓库 (0,0)
+	architecture.send_command(TakeFromStashCommand.new(8001, 0, 0, false))
+	var gear_in_bag: Dictionary = backpack.item_by_uid(8001)
+	if gear_in_bag.is_empty() or int(gear_in_bag.get("x", -1)) != 0 or int(gear_in_bag.get("y", -1)) != 0:
+		return _fail("take swap: the gear should land on the backpack cell (0,0), got %s" % str(gear_in_bag))
+	var saw_in_stash: Dictionary = stash.item_by_uid(8101)
+	if saw_in_stash.is_empty() or int(saw_in_stash.get("x", -1)) != 0 or int(saw_in_stash.get("y", -1)) != 0:
+		return _fail("take swap: the displaced saw disk should move into the stash (0,0), got %s" % str(saw_in_stash))
+	bad = _grid_layout_is_valid(backpack, inventory, 1)
+	if bad != 0:
+		return bad
+	bad = _grid_layout_is_valid(stash, inventory, 1)
+	if bad != 0:
+		return bad
 	return 0
 
 

@@ -1,17 +1,20 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://scenes/ui/search_ring.gd" id="2_ring"]
 [ext_resource type="Script" path="res://scenes/ui/grid_view.gd" id="3_grid"]
-[ext_resource type="PackedScene" path="res://scenes/ui/container_slot.tscn" id="4_slot"]
-[ext_resource type="Texture2D" path="res://assets/icons/containers/white.png" id="6_containers_white"]
-[ext_resource type="Texture2D" path="res://assets/icons/containers/green.png" id="7_containers_green"]
-[ext_resource type="Texture2D" path="res://assets/icons/containers/blue.png" id="8_containers_blue"]
-[ext_resource type="Texture2D" path="res://assets/icons/containers/purple.png" id="9_containers_purple"]
-[ext_resource type="Texture2D" path="res://assets/icons/containers/gold.png" id="10_containers_gold"]
+[ext_resource type="Script" path="res://scenes/ui/field_chart.gd" id="chart"]
+[ext_resource type="Script" path="res://core/data/raid_room.gd" id="data"]
+[ext_resource type="Texture2D" path="res://assets/art/sector32/operator.png" id="portrait"]
+[ext_resource type="Resource" path="res://core/data/basin.tres" id="basin"]
+[ext_resource type="Resource" path="res://core/data/tidal.tres" id="tidal"]
+[ext_resource type="Resource" path="res://core/data/relay.tres" id="relay"]
+[ext_resource type="Texture2D" path="res://assets/art/sector32/station.png" id="artbg"]
+[ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
+[ext_resource type="Resource" path="res://assets/art/field.tres" id="skin"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
+maps = Array[ExtResource("data")]([ExtResource("basin"), ExtResource("tidal"), ExtResource("relay")])
 
 [node name="Root" type="Control" parent="."]
 unique_name_in_owner = true
@@ -21,230 +24,456 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("theme")
+texture_filter = 1
 
-[node name="Background" type="ColorRect" parent="Root"]
+[node name="Background" type="TextureRect" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.07, 0.075, 0.1, 1)
-
-[node name="Header" type="HBoxContainer" parent="Root"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 14.0
-offset_top = 10.0
-offset_right = -14.0
-offset_bottom = 44.0
-grow_horizontal = 2
-
-[node name="TurnLabel" type="Label" parent="Root/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "回合：0"
-
-[node name="TopSpacer" type="Control" parent="Root/Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="BattleButton" type="Button" parent="Root/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "去战斗演示"
-
-[node name="ResetButton" type="Button" parent="Root/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "重置演示"
-
-[node name="ContainersPanel" type="VBoxContainer" parent="Root"]
-layout_mode = 1
-anchors_preset = 0
-offset_left = 14.0
-offset_top = 52.0
-offset_right = 314.0
-offset_bottom = 320.0
-theme_override_constants/separation = 8
-
-[node name="SearchTitle" type="Label" parent="Root/ContainersPanel"]
-layout_mode = 2
-text = "① 搜刮：点容器打开它的弹窗（自动推进回合）"
-
-[node name="ContainersFlow" type="HFlowContainer" parent="Root/ContainersPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
-
-[node name="SlotWhite" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
-layout_mode = 2
-container_id = 0
-tier = "white"
-icon = ExtResource("6_containers_white")
-
-[node name="SlotGreen" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
-layout_mode = 2
-container_id = 1
-tier = "green"
-icon = ExtResource("7_containers_green")
-
-[node name="SlotBlue" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
-layout_mode = 2
-container_id = 2
-tier = "blue"
-icon = ExtResource("8_containers_blue")
-
-[node name="SlotPurple" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
-layout_mode = 2
-container_id = 3
-tier = "purple"
-icon = ExtResource("9_containers_purple")
-
-[node name="SlotGold" parent="Root/ContainersPanel/ContainersFlow" instance=ExtResource("4_slot")]
-layout_mode = 2
-container_id = 4
-tier = "gold"
-icon = ExtResource("10_containers_gold")
-
-[node name="TierStatus" type="Label" parent="Root/ContainersPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-autowrap_mode = 3
-text = "点上方容器：先转圈，转完显示物品格子"
-
-[node name="ContainerPopup" type="PanelContainer" parent="Root"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 0
-offset_left = 14.0
-offset_top = 332.0
-offset_right = 314.0
-offset_bottom = 610.0
-
-[node name="PopupBox" type="VBoxContainer" parent="Root/ContainerPopup"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="LootTitle" type="Label" parent="Root/ContainerPopup/PopupBox"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-autowrap_mode = 3
-text = ""
-
-[node name="RingCenter" type="CenterContainer" parent="Root/ContainerPopup/PopupBox"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="SearchRing" type="Control" parent="Root/ContainerPopup/PopupBox/RingCenter"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(172, 172)
-layout_mode = 2
 mouse_filter = 2
-script = ExtResource("2_ring")
+texture = ExtResource("artbg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="LootGrid" type="Control" parent="Root/ContainerPopup/PopupBox"]
+[node name="Shade" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.04,0.035,0.023,0.68)
+
+[node name="Heading" type="Label" parent="Root"]
 unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(264, 180)
-layout_mode = 2
-mouse_filter = 0
+layout_mode = 1
+offset_left = 38.0
+offset_top = 18.0
+offset_right = 258.0
+offset_bottom = 66.0
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.886,0.933,0.937,1)
+text = "整备大厅"
+
+[node name="Subheading" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 190.0
+offset_top = 24.0
+offset_right = 530.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.514,0.718,0.702,1)
+text = "F I E L D    /    0 6      ·      行动准备"
+
+[node name="MenuButton" type="Button" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 1117.0
+offset_top = 22.0
+offset_right = 1242.0
+offset_bottom = 62.0
+text = "菜单    Esc"
+
+[node name="EditorButton" type="Button" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 940.0
+offset_top = 22.0
+offset_right = 1101.0
+offset_bottom = 62.0
+text = "关卡编辑器"
+
+[node name="Operator" type="Panel" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 38.0
+offset_top = 84.0
+offset_right = 494.0
+offset_bottom = 672.0
+
+
+[node name="Portrait" type="TextureRect" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 454.0
+offset_bottom = 461.0
+mouse_filter = 2
+texture = ExtResource("portrait")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="WeaponSlot" type="Panel" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 14.0
+offset_top = 178.0
+offset_right = 124.0
+offset_bottom = 311.0
+
+
+[node name="WeaponLabel" type="Label" parent="Root/Operator/WeaponSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 4.0
+offset_right = 110.0
+offset_bottom = 28.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.98,0.71,0.34,1)
+text = "主武器"
+
+[node name="WeaponSocket" type="Control" parent="Root/Operator/WeaponSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 17.0
+offset_top = 28.0
+offset_right = 93.0
+offset_bottom = 104.0
 script = ExtResource("3_grid")
-source = "loot"
-cell_size = 42
-accept_drop = false
+source = "weapon"
+grid_width = 1
+grid_height = 1
+cell_size = 72
+padding = 2.0
+art = ExtResource("skin")
+preview_items = false
+
+[node name="WeaponSpec" type="Label" parent="Root/Operator/WeaponSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 103.0
+offset_right = 110.0
+offset_bottom = 126.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+text = "空槽"
+
+[node name="ArmorSlot" type="Panel" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 332.0
+offset_top = 65.0
+offset_right = 442.0
+offset_bottom = 198.0
+
+
+[node name="ArmorLabel" type="Label" parent="Root/Operator/ArmorSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 4.0
+offset_right = 110.0
+offset_bottom = 28.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.98,0.71,0.34,1)
+text = "护甲"
+
+[node name="ArmorSocket" type="Control" parent="Root/Operator/ArmorSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 17.0
+offset_top = 28.0
+offset_right = 93.0
+offset_bottom = 104.0
+script = ExtResource("3_grid")
+source = "armor"
+grid_width = 1
+grid_height = 1
+cell_size = 72
+padding = 2.0
+art = ExtResource("skin")
+preview_items = false
+
+[node name="ArmorSpec" type="Label" parent="Root/Operator/ArmorSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 103.0
+offset_right = 110.0
+offset_bottom = 126.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+text = "空槽"
+
+[node name="CoreSlot" type="Panel" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 332.0
+offset_top = 291.0
+offset_right = 442.0
+offset_bottom = 424.0
+
+
+[node name="CoreLabel" type="Label" parent="Root/Operator/CoreSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 4.0
+offset_right = 110.0
+offset_bottom = 28.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.98,0.71,0.34,1)
+text = "核心"
+
+[node name="CoreSocket" type="Control" parent="Root/Operator/CoreSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 17.0
+offset_top = 28.0
+offset_right = 93.0
+offset_bottom = 104.0
+script = ExtResource("3_grid")
+source = "core"
+grid_width = 1
+grid_height = 1
+cell_size = 72
+padding = 2.0
+art = ExtResource("skin")
+preview_items = false
+
+[node name="CoreSpec" type="Label" parent="Root/Operator/CoreSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 103.0
+offset_right = 110.0
+offset_bottom = 126.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+text = "空槽"
+
+[node name="Callsign" type="Label" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 8.0
+offset_top = 471.0
+offset_right = 448.0
+offset_bottom = 505.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.98,0.71,0.34,1)
+text = "渡鸦   /   第 06 勘探队"
+
+[node name="GearName" type="Label" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 6.0
+offset_top = 512.0
+offset_right = 450.0
+offset_bottom = 540.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+text = "从仓库拖入装备"
+
+[node name="Kit" type="Label" parent="Root/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 6.0
+offset_top = 547.0
+offset_right = 450.0
+offset_bottom = 572.0
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+text = "快捷补给   未携带"
 
 [node name="BackpackWindow" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 0
-offset_left = 330.0
-offset_top = 52.0
-offset_right = 650.0
-offset_bottom = 430.0
+offset_left = 516.0
+offset_top = 84.0
+offset_right = 866.0
+offset_bottom = 386.0
+
 
 [node name="BackpackBox" type="VBoxContainer" parent="Root/BackpackWindow"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
-[node name="BackpackTitle" type="Label" parent="Root/BackpackWindow/BackpackBox"]
+[node name="BackpackLine" type="HBoxContainer" parent="Root/BackpackWindow/BackpackBox"]
+unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
-text = "② 背包 6×4（拖拽移动/交换，拖拽中按 R 旋转）"
+
+
+[node name="BackpackTitle" type="Label" parent="Root/BackpackWindow/BackpackBox/BackpackLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.97,0.72,0.37,1)
+size_flags_horizontal = 3
+text = "随身背包"
+
+[node name="SummaryLabel" type="Label" parent="Root/BackpackWindow/BackpackBox/BackpackLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.8,0.76,0.65,1)
+text = "占用 0 / 24"
 
 [node name="BackpackGrid" type="Control" parent="Root/BackpackWindow/BackpackBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 204)
 layout_mode = 2
-mouse_filter = 0
+custom_minimum_size = Vector2(300, 204)
+size_flags_horizontal = 4
 script = ExtResource("3_grid")
 source = "backpack"
 cell_size = 48
-
-[node name="SummaryLabel" type="Label" parent="Root/BackpackWindow/BackpackBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "已用 0 / 24 格"
-
-[node name="Actions" type="HBoxContainer" parent="Root/BackpackWindow/BackpackBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="StoreAllButton" type="Button" parent="Root/BackpackWindow/BackpackBox/Actions"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "全部存入仓库"
+accept_sources = PackedStringArray("backpack", "stash")
+art = ExtResource("skin")
+preview_items = false
 
 [node name="StashWindow" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 0
-offset_left = 668.0
-offset_top = 52.0
-offset_right = 988.0
-offset_bottom = 360.0
+offset_left = 886.0
+offset_top = 84.0
+offset_right = 1242.0
+offset_bottom = 386.0
+
 
 [node name="StashBox" type="VBoxContainer" parent="Root/StashWindow"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
-[node name="StashTitle" type="Label" parent="Root/StashWindow/StashBox"]
+[node name="StashLine" type="HBoxContainer" parent="Root/StashWindow/StashBox"]
+unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
-text = "③ 仓库 6×4（拖进/拖出/内部自由摆放/覆盖交换）"
+
+
+[node name="StashTitle" type="Label" parent="Root/StashWindow/StashBox/StashLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.97,0.72,0.37,1)
+size_flags_horizontal = 3
+text = "安全仓库"
+
+[node name="StashSummary" type="Label" parent="Root/StashWindow/StashBox/StashLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.8,0.76,0.65,1)
+text = "占用 0 / 24"
 
 [node name="StashGrid" type="Control" parent="Root/StashWindow/StashBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(264, 180)
 layout_mode = 2
-mouse_filter = 0
+custom_minimum_size = Vector2(300, 204)
+size_flags_horizontal = 4
 script = ExtResource("3_grid")
 source = "stash"
-cell_size = 42
+cell_size = 48
 accept_sources = PackedStringArray("backpack", "stash")
+art = ExtResource("skin")
+preview_items = false
+
+[node name="StoreAllButton" type="Button" parent="Root/StashWindow/StashBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "背包全部入库"
+
+[node name="Mission" type="Panel" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 516.0
+offset_top = 405.0
+offset_right = 1242.0
+offset_bottom = 672.0
+
+
+[node name="RouteTitle" type="Label" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 146.0
+offset_bottom = 58.0
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.97,0.72,0.37,1)
+text = "行动地点"
+
+[node name="MapPick" type="OptionButton" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 156.0
+offset_top = 14.0
+offset_right = 428.0
+offset_bottom = 60.0
+text = "沉雾矿谷"
+
+[node name="Chart" type="Control" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 449.0
+offset_top = 15.0
+offset_right = 709.0
+offset_bottom = 251.0
+script = ExtResource("chart")
+preview = ExtResource("basin")
+
+[node name="MapInfo" type="Label" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 25.0
+offset_top = 75.0
+offset_right = 424.0
+offset_bottom = 107.0
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.42,0.867,0.816,1)
+autowrap_mode = 3
+text = "44 × 28    /    6 区域"
+
+[node name="MapBrief" type="Label" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 25.0
+offset_top = 114.0
+offset_right = 423.0
+offset_bottom = 174.0
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.702,0.776,0.792,1)
+autowrap_mode = 3
+text = "选择你的探索路线"
+
+[node name="BattleButton" type="Button" parent="Root/Mission"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 22.0
+offset_top = 193.0
+offset_right = 427.0
+offset_bottom = 248.0
+theme_type_variation = &"Action"
+text = "确认整备      /      出击"
 
 [node name="LogLabel" type="Label" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 14.0
-offset_top = -52.0
-offset_right = -14.0
-offset_bottom = -14.0
-grow_horizontal = 2
-grow_vertical = 0
-autowrap_mode = 3
-text = ""
-
-[node name="SearchTimer" type="Timer" parent="."]
-unique_name_in_owner = true
-wait_time = 0.45
+offset_left = 38.0
+offset_top = 680.0
+offset_right = 1238.0
+offset_bottom = 708.0
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.659,0.749,0.757,1)
+text = "拖入人物槽换装   /   双击槽位卸入仓库   /   双击物资转移   /   R 旋转   /   Esc 取消拖动"

@@ -1,3 +1,4 @@
+@tool
 class_name ItemDraw
 extends RefCounted
 ## 物品块的统一画法（三个网格 + 拖拽残影共用）：品质底 + 品质描边 + 图标 + 名字。
@@ -7,7 +8,7 @@ const CELL := 48
 
 
 ## rect 为物品外框；highlighted 时会加粗描边（拖拽残影）。
-static func draw_item(canvas: CanvasItem, font: Font, rect: Rect2, def_id: String, rotated: bool, highlighted: bool) -> void:
+static func draw_item(canvas: CanvasItem, font: Font, rect: Rect2, def_id: String, rotated: bool, highlighted: bool, art: FieldArt = null) -> void:
 	var def: Dictionary = LootCatalog.item_def(def_id)
 	if def.is_empty():
 		return
@@ -15,7 +16,13 @@ static func draw_item(canvas: CanvasItem, font: Font, rect: Rect2, def_id: Strin
 	var col: Color = LootCatalog.tier_color(tier)
 	canvas.draw_rect(rect, Color(col.r, col.g, col.b, 0.26), true)
 	canvas.draw_rect(rect, col, false, 3.0 if highlighted else 1.5)
-	var icon: Texture2D = ItemIcons.texture(def_id)
+	var icon: Texture2D = art.get(def_id) as Texture2D if art != null and def_id in art else null
+	if icon == null:
+		icon = ItemIcons.texture(def_id)
+	if def_id.begins_with("kit_") and icon != null:
+		var side := 64.0 if rect.size.x >= 64 else 32.0
+		canvas.draw_texture_rect(icon, Rect2((rect.get_center() - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side), false)
+		return
 	var compact: bool = rect.size.y < 44.0
 	var icon_size: float = 18.0 if compact else 24.0
 	var icon_y: float = 2.0 if compact else 4.0

@@ -1,0 +1,51 @@
+{
+  "project_page_id": "4447db3a-ad29-81e3-abef-d2fd6e12d5b4",
+  "project_page_url": "https://app.notion.com/p/4447db3aad2981e3abefd2fd6e12d5b4",
+  "databases": {
+    "global": {
+      "title": "全局数值",
+      "data_source_id": "4447db3a-ad29-81f1-b905-000bd3690b21",
+      "url": "https://app.notion.com/p/4447db3aad2981fe9d8fe76a0d88e3ee"
+    },
+    "weapons": {
+      "title": "武器表",
+      "data_source_id": "4447db3a-ad29-819b-a7b6-000bb9dc4d2c",
+      "url": "https://app.notion.com/p/4447db3aad2981319cf6d7de76c4d3c8"
+    },
+    "enemies": {
+      "title": "敌人表",
+      "data_source_id": "4447db3a-ad29-81c0-a830-000baf269332",
+      "url": "https://app.notion.com/p/4447db3aad29813ba70dfcd05a5748de"
+    },
+    "gear": {
+      "title": "整备装备表",
+      "data_source_id": "4447db3a-ad29-81ed-bbf2-000b72805731",
+      "url": "https://app.notion.com/p/4447db3aad29818e934fcd46c52ea4e9"
+    },
+    "items": {
+      "title": "物品表",
+      "data_source_id": "4447db3a-ad29-81b4-a9f2-000b5ef5182c",
+      "url": "https://app.notion.com/p/4447db3aad298119b06fd95419cf4dcc"
+    },
+    "containers": {
+      "title": "容器表",
+      "data_source_id": "4447db3a-ad29-8160-a7b8-000b1e172234",
+      "url": "https://app.notion.com/p/4447db3aad2981e6b05aec66ebea7b63"
+    },
+    "consumables": {
+      "title": "消耗品效果表",
+      "data_source_id": "4447db3a-ad29-811b-93a3-000bb8557c77",
+      "url": "https://app.notion.com/p/4447db3aad2981b18772f7c4e2b98ad0"
+    },
+    "devices": {
+      "title": "机关装置表",
+      "data_source_id": "4447db3a-ad29-819d-bcfa-000bc0e40544",
+      "url": "https://app.notion.com/p/4447db3aad2981d7b9c4faf4d6d21cdb"
+    },
+    "levels": {
+      "title": "关卡表",
+      "data_source_id": "4447db3a-ad29-81e0-b507-000bdaaf0f77",
+      "url": "https://app.notion.com/p/4447db3aad298171b402f1fc37775150"
+    }
+  }
+}

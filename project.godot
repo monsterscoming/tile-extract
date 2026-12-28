@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="TileExtract"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/start.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.svg"
 
@@ -27,6 +27,13 @@ AudioManager="*res://addons/gd-common/audio/audio_manager.gd"
 UIManager="*res://addons/gd-common/core/ui_manager.gd"
 GameFlow="*res://core/game_flow.gd"
 
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/mode=3
+window/stretch/mode="canvas_items"
+
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/gd-common/plugin.cfg")
+enabled=PackedStringArray("res://addons/gd-common/plugin.cfg", "res://addons/raid_painter/plugin.cfg")

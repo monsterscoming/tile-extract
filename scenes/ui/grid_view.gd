@@ -1,3 +1,4 @@
+@tool
 class_name GridGridView
 extends Control
 ## 通用网格库存视图：背包 / 仓库 / 容器战利品格 共用同一个脚本。
@@ -9,20 +10,72 @@ signal item_pressed(payload: DragPayload, mouse_global: Vector2)
 signal item_double_clicked(payload: DragPayload, mouse_global: Vector2)
 
 @export var source: String = "backpack"
-@export var grid_width: int = 6
-@export var grid_height: int = 4
-@export var cell_size: int = 48
-@export var padding: float = 6.0
+@export var grid_width: int = GridModel.DEFAULT_WIDTH
+@export var grid_height: int = GridModel.DEFAULT_HEIGHT
+@export_range(32, 96) var cell_size: int = 48:
+	set(value):
+		cell_size = value
+		update_minimum_size()
+		queue_redraw()
+@export_range(0, 24) var padding: float = 6.0:
+	set(value):
+		padding = value
+		update_minimum_size()
+		queue_redraw()
+@export var art: FieldArt:
+	set(value):
+		if art != null and art.changed.is_connected(queue_redraw):
+			art.changed.disconnect(queue_redraw)
+		art = value
+		if art != null:
+			art.changed.connect(queue_redraw)
+		queue_redraw()
+## 只在编辑器绘制示例物品。运行时始终使用真实库存。
+@export var preview_items := true:
+	set(value):
+		preview_items = value
+		queue_redraw()
+var _drop_rect := Rect2()
+var _drop_valid := false
 @export var accept_drop: bool = true
 @export var accept_sources: PackedStringArray = PackedStringArray(["backpack", "stash", "loot"])
 
-## main.gd 注入：can_place(def_id, x, y, ignore_uid, rotated) -> bool（别处拖进来的校验）
-var can_place: Callable = Callable()
+## main.gd 注入：can_drop_cross(source, uid, def_id, x, y, rotated) -> bool（从别的网格拖进来的校验：空格可放或交换可行）
+var can_drop_cross: Callable = Callable()
 ## main.gd 注入：can_drop_same(uid, def_id, x, y, rotated) -> bool（同网格内移动/交换的校验）
 var can_drop_same: Callable = Callable()
 
 var _items: Array[Dictionary] = []
 var _dragging_uid := -1
+
+
+func _get_minimum_size() -> Vector2:
+	return Vector2(grid_width, grid_height) * cell_size + Vector2.ONE * padding * 2
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	var item := item_at_cell(cell_at(at_position))
+	if item.is_empty():
+		return ""
+	var def := LootCatalog.item_def(String(item["def_id"]))
+	if def.has("desc"):
+		return "%s   /   %s\n%s" % [def["tag"], def["name"], def["desc"]]
+	return "%s · %s  |  %d×%d  |  价值 %d" % [def["name"], def["tag"], def["w"], def["h"], def["value"]]
+
+
+func show_drop(payload: DragPayload, at: Vector2 = Vector2.ZERO) -> void:
+	var next := Rect2()
+	var valid := false
+	if payload != null and cell_at(at).x >= 0:
+		var origin := drop_origin_at(payload, at)
+		var cells := LootCatalog.item_size(payload.def_id, payload.rotated)
+		next = Rect2(Vector2(origin) * cell_size + Vector2.ONE * padding, Vector2(cells) * cell_size)
+		next = next.intersection(Rect2(Vector2.ONE * padding, Vector2(grid_width, grid_height) * cell_size))
+		valid = can_drop_at(payload, at)
+	if next != _drop_rect or valid != _drop_valid:
+		_drop_rect = next
+		_drop_valid = valid
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -51,9 +104,9 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			if mb.double_click:
 				# 双击：不开始拖拽，抛双击信号（容器格子用它"双击放进背包"）
-				item_double_clicked.emit(payload, get_global_mouse_position())
+				item_double_clicked.emit(payload, get_global_transform() * mb.position)
 			else:
-				item_pressed.emit(payload, get_global_mouse_position())
+				item_pressed.emit(payload, get_global_transform() * mb.position)
 
 
 ## 鼠标点到的物品 → 拖拽载荷（含"光标在物品里的相对位置"与当前朝向）；空处返回 null。
@@ -111,16 +164,17 @@ func can_drop_at(payload: DragPayload, local_pos: Vector2) -> bool:
 	if not accept_sources.has(payload.source):
 		return false
 	var target: Vector2i = drop_origin_at(payload, local_pos)
-	if target.x < 0:
+	if target.x < 0 or target.y < 0:
 		return false
 	if payload.source == source:
 		# 同一网格内拖：普通移动 或 与压到的那一件交换位置（由 can_drop_same 判定）
 		if not can_drop_same.is_valid():
 			return false
 		return bool(can_drop_same.call(payload.uid, payload.def_id, target.x, target.y, payload.rotated))
-	if not can_place.is_valid():
+	# 跨网格拖：落点空可放入，压到物品可交换（由 can_drop_cross 判定）
+	if not can_drop_cross.is_valid():
 		return false
-	return bool(can_place.call(payload.def_id, target.x, target.y, -1, payload.rotated))
+	return bool(can_drop_cross.call(payload.source, payload.uid, payload.def_id, target.x, target.y, payload.rotated))
 
 
 ## 落点换算成被拖物品的左上角格子（按像素精确算：鼠标 - 抓取点在物品里的相对位置 → 最近的格）。
@@ -131,11 +185,13 @@ func drop_origin_at(payload: DragPayload, local_pos: Vector2) -> Vector2i:
 	if local_pos.x < padding or local_pos.y < padding:
 		return Vector2i(-1, -1)
 	var grid_px: Vector2 = Vector2(grid_width, grid_height) * float(cell_size)
-	if local_pos.x > padding + grid_px.x or local_pos.y > padding + grid_px.y:
+	if local_pos.x >= padding + grid_px.x or local_pos.y >= padding + grid_px.y:
 		return Vector2i(-1, -1)
 	var size_cells: Vector2i = LootCatalog.item_size(payload.def_id, payload.rotated)
 	if size_cells.x <= 0 or size_cells.y <= 0:
 		return Vector2i(-1, -1)
+	if payload.source in RigModel.PORTS or source in RigModel.PORTS:
+		return cell_at(local_pos)
 	var size_px: Vector2 = Vector2(size_cells) * float(cell_size)
 	var top_left: Vector2 = local_pos - payload.grab_frac * size_px
 	var gx: int = int(roundf((top_left.x - padding) / float(cell_size)))
@@ -150,9 +206,15 @@ func _draw() -> void:
 	for y: int in range(grid_height):
 		for x: int in range(grid_width):
 			var rect := Rect2(Vector2(padding + x * cell_size, padding + y * cell_size), Vector2(cell_size, cell_size)).grow(-1.5)
-			draw_rect(rect, cell_bg, true)
-			draw_rect(rect, cell_line, false, 1.5)
-	for item: Dictionary in _items:
+			if art != null and art.cell != null:
+				draw_texture_rect(art.cell, rect, false)
+			else:
+				draw_rect(rect, cell_bg, true)
+				draw_rect(rect, cell_line, false, 1.5)
+	var shown: Array[Dictionary] = _items
+	if Engine.is_editor_hint() and preview_items:
+		shown = [{"x":0, "y":0, "def_id":"gear"}, {"x":1, "y":0, "def_id":"ration"}, {"x":2, "y":0, "def_id":"saw_disk"}]
+	for item: Dictionary in shown:
 		var uid: int = int(item.get("uid", 0))
 		if uid == _dragging_uid:
 			continue
@@ -163,4 +225,8 @@ func _draw() -> void:
 			continue
 		var origin := Vector2(padding + int(item.get("x", 0)) * cell_size, padding + int(item.get("y", 0)) * cell_size)
 		var rect := Rect2(origin, Vector2(size_cells) * float(cell_size)).grow(-2.0)
-		ItemDraw.draw_item(self, font, rect, def_id, rotated, false)
+		ItemDraw.draw_item(self, font, rect, def_id, rotated, false, art)
+	if _drop_rect.has_area():
+		var col := Color("65f8c7") if _drop_valid else Color("ff6159")
+		draw_rect(_drop_rect, Color(col, 0.22))
+		draw_rect(_drop_rect, col, false, 3)

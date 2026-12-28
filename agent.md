@@ -286,7 +286,7 @@ Windows PowerShell 下的执行方式见 `README.md` 验证章节。CI（`.githu
 | 4.4.stable | 改动后待复测（改动前：启动 0 错误，8/8 套件通过） |
 | 4.5.stable | 改动后待复测（改动前：启动 0 错误，8/8 套件通过） |
 | 4.6.stable | 改动后待复测（改动前：启动 0 错误，8/8 套件通过） |
-| 4.7.stable | ✅ 本次改动实测：启动 0 错误 0 泄漏，12/12 + 2/2 套件通过 |
+| 4.7.stable | ✅ 本次改动实测：启动 0 错误 0 泄漏，12/12 + 4/4 套件通过 |
 | 4.3 及以下 | ❌ 不支持：`features` 声明 4.4，且 `.gd.uid` 是 4.4 才引入 |
 | 4.8+ | 未验证；`features=4.4` 本身不会阻止打开 |
 
@@ -335,7 +335,7 @@ docs: 文档        test: 测试        chore: 依赖 / submodule 指针
 | System 怎么订阅事件 | `core/systems/score_system.gd` |
 | Command 怎么写 | `core/commands/add_score_command.gd` |
 | Query 怎么跨 Model + System | `core/queries/score_summary_query.gd` |
-| Utility 怎么包 autoload | `core/utilities/save_utility.gd` |
+| Utility 怎么包引擎 API | `core/utilities/audio_bus_utility.gd`（包 `AudioServer` 总线音量，本项目第一个 Utility） |
 | 事件怎么定义 | `core/events/score_changed_event.gd` |
 | 表现层怎么接 | `scenes/main.gd` |
 | 流程状态机怎么用 | `core/game_flow.gd` |

@@ -1,11 +1,14 @@
 class_name ResolveEnemyActionCommand
 extends GxCommand
 ## 意图：结算某个敌人的一次行动（按它的 intent）。
-## window_move：敌方攻击时「交锋窗口」里玩家按的方向（ZERO = 没按）。
-##   · 走到红区外 → 完美闪避（0 伤）
-##   · 走完仍在/进入红区 → 弹反：反弹 100% 该次伤害给攻击者 + 攻击者硬直（跳过下次行动）
-##   · 没按（或位移无效）→ 仍在红区就按原伤害吃下
-##   · 玩家在敌方出手前已走出红区 → 打空
+## window_move：敌攻击时「借步窗口」里玩家按的方向（ZERO = 没按）。
+## 借步 = 一次真实走位（墙/敌人/边界挡得住），每敌方阶段只有 1 次额度：
+##   · 红区内 → 走出红区：完美闪避（0 伤）+ 下次攻击 +50%
+##   · 红区内 → 仍在红区（横移/没走动）：吃原伤害
+##   · 红区外 → 朝攻击者方向踏入红区：弹反（反 100% 伤害 + 攻击者硬直）
+##   · 红区外 → 踏入红区但方向不对：吃原伤害
+##   · 红区外 → 没踏进红区：打空（0 伤）
+## 窗口里按了方向键就算用掉本阶段额度（走没走成都算），防止无脑连按。
 
 var _enemy_id: int
 var _window_move: Vector2i
@@ -39,9 +42,19 @@ func _on_execute() -> void:
 		model.set_enemy_counter(_enemy_id, maxi(0, int(enemy.get("counter", 0)) - 1))
 	elif kind == "attack":
 		_resolve_attack(model, system, enemy, enemy_name, intent)
-	elif kind == "wait":
+	elif kind == "wait" or kind == "dormant":
+		# 硬直待机 / 还没发现玩家的休眠敌人：什么都不做
 		pass
 	model.mark_acted(_enemy_id)
+	if model.in_raid():
+		if model.player_hp <= 0:
+			send_command(FinishRaidCommand.new())
+		elif model.all_acted():
+			model.clear_acted()
+			system.compute_intents(model)
+			model.set_phase("player")
+			send_command(FinishRaidCommand.new())
+		return
 	if model.player_hp <= 0:
 		model.set_phase("lose")
 		send_event(BattleLogEvent.create("你倒下了……", "lose"))
@@ -49,6 +62,7 @@ func _on_execute() -> void:
 	if model.enemy_count() == 0:
 		model.set_phase("win")
 		send_event(BattleLogEvent.create("胜利！所有敌人清空。", "win"))
+		_grant_reward(model, system)
 		return
 	if model.all_acted():
 		model.clear_acted()
@@ -56,33 +70,80 @@ func _on_execute() -> void:
 		model.set_phase("player")
 
 
+func _grant_reward(model: BattleModel, system: BattleSystem) -> void:
+	var backpack := get_model(BackpackModel) as BackpackModel
+	var loot_model := get_model(LootModel) as LootModel
+	var inventory := get_system(InventorySystem) as InventorySystem
+	var reward_id: String = system.grant_victory_reward(model, backpack, loot_model, inventory)
+	if reward_id != "":
+		send_event(BattleLogEvent.create("战斗奖励：获得【%s】。" % String(LootCatalog.item_def(reward_id).get("name", reward_id)), "reward"))
+
+
 func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary, enemy_name: String, intent: Dictionary) -> void:
-	var cells: Array = intent.get("cells", [])
+	var cells_raw: Variant = intent.get("cells", null)
+	var cells: Array = cells_raw if cells_raw is Array else []
 	var damage: int = int(intent.get("damage", 0))
-	var move: Vector2i = _window_move
-	if move != Vector2i.ZERO:
-		if not system.is_dir4(move):
-			move = Vector2i.ZERO
-		else:
-			var new_pos: Vector2i = model.player_pos + move
+	var enemy_pos: Vector2i = enemy.get("pos", Vector2i.ZERO)
+	var start_pos: Vector2i = model.player_pos
+	var step: Vector2i = Vector2i.ZERO
+	if _window_move != Vector2i.ZERO and model.borrow_available:
+		model.consume_borrow()
+		if system.is_dir4(_window_move):
+			step = _window_move
+			var new_pos: Vector2i = start_pos + step
 			if system.is_free_cell(model, new_pos):
 				model.set_player_pos(new_pos)
+				# 借步也是玩家"往这个方向移动"：朝向跟着转过去（箭头/下次攻击方向都看 facing）
+				model.set_facing(step)
+	if model.player_hp <= 0:
+		return
+	var end_pos: Vector2i = model.player_pos
+	var outcome: String = system.evaluate_window(cells, start_pos, end_pos, step, enemy_pos)
+	if model.has_gear and model.kit.z == 2 and outcome in ["dodge", "parry"]:
+		model.set_player_hp(model.player_hp + 8)
+	match outcome:
+		"parry":
+			var killed: bool = model.damage_enemy(_enemy_id, damage)
+			if killed:
+				send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害，直接击杀！" % [enemy_name, damage], "parry"))
 			else:
-				move = Vector2i.ZERO
-	var landed: bool = cells.has(model.player_pos)
-	if move != Vector2i.ZERO and landed:
-		# 弹反：反 100% 伤害 + 硬直（跳过下次行动）
-		var killed: bool = model.damage_enemy(_enemy_id, damage)
-		if killed:
-			send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害，直接击杀！" % [enemy_name, damage], "parry"))
-		else:
-			model.set_enemy_staggered(_enemy_id, true)
-			send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害并使其硬直（跳过下次行动）。" % [enemy_name, damage], "parry"))
-	elif move != Vector2i.ZERO:
-		send_event(BattleLogEvent.create("完美闪避 %s 的攻击！" % enemy_name, "dodge"))
-	elif landed:
-		model.damage_player(damage)
-		send_event(BattleLogEvent.create("被 %s 击中：-%d（HP %d/%d）" % [enemy_name, damage, model.player_hp, model.player_max_hp], "hit"))
-	else:
-		send_event(BattleLogEvent.create("%s 的攻击打空了。" % enemy_name, "miss"))
+				model.set_enemy_staggered(_enemy_id, true)
+				send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害并使其硬直（跳过下次行动）。" % [enemy_name, damage], "parry"))
+			# 弹反也算一次攻击：表现层播主角反击的突进/爆点与伤害弹窗；被弹死的敌人原地变死亡宝箱
+			var event := AttackResolvedEvent.new()
+			event.attacker_pos = model.player_pos
+			event.facing = _facing_toward(model.player_pos, enemy_pos)
+			event.weapon_color = model.equipped_color
+			event.label = "弹反"
+			var hit_cells: Array[Vector2i] = [enemy_pos]
+			var targets: Array[Dictionary] = [{"enemy_id": _enemy_id, "cell": enemy_pos, "damage": damage, "killed": killed}]
+			event.hit_cells = hit_cells
+			event.targets = targets
+			event.whiff = false
+			send_event(event)
+			var loot_model := get_model(LootModel) as LootModel
+			system.sync_death_chests(model, loot_model)
+		"dodge":
+			model.set_dodge_bonus(true)
+			send_event(BattleLogEvent.create("完美闪避 %s 的攻击！（下次攻击 +50%% 伤害）" % enemy_name, "dodge"))
+		"hit":
+			model.damage_player(damage)
+			send_event(BattleLogEvent.create("被 %s 击中：-%d（HP %d/%d）" % [enemy_name, damage, model.player_hp, model.player_max_hp], "hit"))
+		_:
+			send_event(BattleLogEvent.create("%s 的攻击打空了。" % enemy_name, "miss"))
 	model.set_enemy_counter(_enemy_id, int(enemy.get("period", 2)) - 1)
+
+
+func _facing_toward(from: Vector2i, to: Vector2i) -> Vector2i:
+	var delta: Vector2i = to - from
+	if absi(delta.x) >= absi(delta.y):
+		if delta.x != 0:
+			return Vector2i(signi(delta.x), 0)
+		if delta.y != 0:
+			return Vector2i(0, signi(delta.y))
+	else:
+		if delta.y != 0:
+			return Vector2i(0, signi(delta.y))
+		if delta.x != 0:
+			return Vector2i(signi(delta.x), 0)
+	return Vector2i(1, 0)

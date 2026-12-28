@@ -130,6 +130,34 @@ func reset_run() -> void:
 	_bump()
 
 
+## 移除一个容器（战斗重置时清理上一局的死亡宝箱用；主场景常驻容器不受影响）。
+func remove_container(id: int) -> void:
+	for i: int in range(_containers.size()):
+		if int(_containers[i].get("id", -1)) == id:
+			_containers.remove_at(i)
+			if int(active_container_id.get_value()) == id:
+				active_container_id.set_value(-1)
+			_bump()
+			return
+
+
+## 移除所有 id >= min_id 的容器（死亡宝箱容器 id 从 BattleModel.CHEST_CONTAINER_BASE 起，
+## 一局结束时一次性清掉，不动主场景注册的 0..N 常驻容器）。
+func remove_containers_from(min_id: int) -> void:
+	var changed: bool = false
+	var i: int = _containers.size() - 1
+	while i >= 0:
+		var cid: int = int(_containers[i].get("id", -1))
+		if cid >= min_id:
+			if int(active_container_id.get_value()) == cid:
+				active_container_id.set_value(-1)
+			_containers.remove_at(i)
+			changed = true
+		i -= 1
+	if changed:
+		_bump()
+
+
 func _find(id: int) -> Dictionary:
 	for container: Dictionary in _containers:
 		if int(container.get("id", -1)) == id:

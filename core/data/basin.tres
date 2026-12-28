@@ -1,0 +1,82 @@
+[gd_resource type="Resource" script_class="RaidRoom" format=3]
+
+[ext_resource type="Script" path="res://core/data/raid_room.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "沉雾矿谷"
+brief = "双层矿道 · 北线补给密集，南线绕行熔炉。"
+accent = Color(0.40, 0.86, 0.91, 1)
+terrain = "############################################
+#bopbopbopboo##pbopbobboooop##boopbbpbbpbop#
+#pbopbppbobbo##bpboppopbbpbo##oobopbopbbpbo#
+#opooppoobopb##bo#bopooobopp##bo####ooobopb#
+#bb###pbopbop##pb#pbbpbopbpp##bbppbopbopbob#
+#pb###opbopbopbpp#bpbbpoopbo##opbpboppbopoo#
+#obbopboobopbopbopbopppppopb##bopoppbobbobb#
+#bopooppppbopboppopoopbbpbopboobobbobbobbop#
+#pbppboo##ppo##bbpopboppoobopoopbppboppopoo#
+#opbopbo##ppb##bopbop#####pbbpbppb##bopbopb#
+#bopbopb##obp##pbopoobbppbop##poop##pbopbob#
+#bbopbopboppo##opbopbbpbopbo##obpobbopboobo#
+#opoooopppopb##bobbopoobboob##boppopbppbopp#
+#####opb############obb#############pboo####
+#####bop############bop#############opbo####
+#oppppbopbopb##booboppoppopb##bopbopbopbopb#
+#bopooppopbop##obppbopoopoop##pbopbopbopbop#
+#pb###oopopbo##obbopbopbopbb##op###bobbobbo#
+#poboobbobopboppo##opbopbbob##bobbbpbbpbppb#
+#bopbppbopbbpbopb##bopbppbopbopbopbopb#oobp#
+#pbopbbbbobboboop##pbopbopbopbopboppop#ppbo#
+#opoopbbpbopp##oo##oppopbobpopbopbpobb#oopb#
+#boopopooopbo##pb##bopboppob##pbopbooo#pbop#
+#pbopbopb##bp##opbopbo####bo##bpbopbopboppo#
+#opbopbop##pb##boobopbppbopb##bopoopbopbobb#
+#bopbopbopbob##pbobbopbopbbp##bbopbbpboboop#
+#pbbooopoopbo##bpbopbopbopbo##obbopbopbopbb#
+############################################"
+spawn = Vector2i(5, 21)
+exit_cell = Vector2i(39, 5)
+cache_cell = Vector2i(-1, -1)
+melee = Vector2i(-1, -1)
+crossbow = Vector2i(-1, -1)
+turn_limit = 136
+exit_turns = 3
+cache_tier = "white"
+regions = {
+Vector2i(5, 21): "旧井口",
+Vector2i(7, 6): "通风站",
+Vector2i(21, 6): "高架轨道",
+Vector2i(21, 20): "地下熔炉",
+Vector2i(36, 21): "冷却池",
+Vector2i(39, 5): "升降塔"
+}
+points = {
+Vector2i(7, 21): "teeth",
+Vector2i(10, 17): "vent",
+Vector2i(4, 16): "arc",
+Vector2i(12, 6): "teeth",
+Vector2i(21, 12): "vent",
+Vector2i(26, 18): "arc",
+Vector2i(31, 21): "teeth",
+Vector2i(37, 11): "vent",
+Vector2i(8, 19): "white",
+Vector2i(7, 7): "green",
+Vector2i(20, 5): "blue",
+Vector2i(24, 20): "gold",
+Vector2i(36, 19): "purple",
+Vector2i(32, 6): "green",
+Vector2i(12, 19): "melee",
+Vector2i(5, 10): "crossbow",
+Vector2i(17, 8): "melee",
+Vector2i(23, 8): "crossbow",
+Vector2i(23, 18): "warden",
+Vector2i(33, 20): "melee",
+Vector2i(37, 7): "crossbow",
+Vector2i(10, 15): "power",
+Vector2i(14, 5): "med",
+Vector2i(30, 21): "med",
+Vector2i(20, 17): "spike",
+Vector2i(29, 8): "spike",
+Vector2i(39, 13): "power"
+}
