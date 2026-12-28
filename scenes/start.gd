@@ -12,9 +12,12 @@ const SETTINGS_PANEL_SCENE := preload("res://scenes/ui/settings_panel.tscn")
 
 
 func _on_controller_ready() -> void:
+	UICursor.apply_hand_cursor(self)
 	_start_button.pressed.connect(_on_start_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
+	# 初始焦点落在主行动按钮上，键盘可直接回车开始；设置弹窗关闭后焦点回到原按钮。
+	_start_button.grab_focus()
 
 
 func _on_start_pressed() -> void:
@@ -22,7 +25,9 @@ func _on_start_pressed() -> void:
 
 
 func _on_settings_pressed() -> void:
-	UIManager.push_panel(SETTINGS_PANEL_SCENE)
+	var prev: Control = get_viewport().gui_get_focus_owner()
+	var panel: Control = UIManager.push_panel(SETTINGS_PANEL_SCENE)
+	UICursor.restore_focus_on_exit(panel, prev)
 
 
 func _on_quit_pressed() -> void:

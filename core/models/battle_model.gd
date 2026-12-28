@@ -1,6 +1,9 @@
 class_name BattleModel
 extends GxModel
-## 战斗状态：12×8 满铺色块盘（墙 / 三色色块）、玩家（位置/朝向/HP/共享能量/当前武器）、敌人（位置/HP/意图/硬直）、回合与阶段。
+## 战斗状态：棋盘色块盘（墙 / 引力墙 / 三色色块 + 空白格）、玩家（位置/朝向/HP/共享能量/当前武器）、
+## 敌人（位置/HP/意图/硬直）、回合与阶段。
+## 色块是有限的：`_charge` 里只存当前还带颜色的格子，没有颜色的空格就是「空白格」
+## （可走、无颜色、不参与四消，`tile_color` 返回空字符串）。
 ## 阶段 phase：player（等玩家行动）/ enemy（敌方行动中，由表现层逐个结算）/ win / lose。
 ## 只存状态与读写方法；移动、消除、伤害、意图等规则在 BattleSystem / Command。
 
@@ -53,6 +56,8 @@ var reward_granted := false
 var rng := RandomNumberGenerator.new()
 
 var _walls: Dictionary = {}
+## 引力墙：{Vector2i 格: 方向字符 "v"/"^"/"<"/">"}；引力墙同时登记在 `_walls` 里（挡路、不参与四消）。
+var _gravity: Dictionary = {}
 var _charge: Dictionary = {}
 var _enemies: Array[Dictionary] = []
 var _acted: Array[int] = []
@@ -63,6 +68,14 @@ var _next_chest_id := 1
 var _box_at: Dictionary = {}
 
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+## 引力墙字符 → 吸力方向（色块被吸着移动的方向）。`v` 墙在下方把同列色块向下吸，`<` 墙在左侧把同行色块向左吸，
+## 以此类推；`^` 向上、`>` 向右。
+const GRAVITY_PULL := {
+	"v": Vector2i(0, 1),
+	"^": Vector2i(0, -1),
+	"<": Vector2i(-1, 0),
+	">": Vector2i(1, 0),
+}
 
 
 func new_id() -> int:
@@ -96,6 +109,7 @@ func begin_level(p_level_id: String, p_width: int, p_height: int) -> void:
 	loadout.clear()
 	reward_granted = false
 	_walls.clear()
+	_gravity.clear()
 	_charge.clear()
 	_enemies.clear()
 	_acted.clear()
@@ -194,6 +208,37 @@ func add_wall(pos: Vector2i) -> void:
 	_bump()
 
 
+## 登记一面引力墙：既是墙（挡住移动/射线/色块，不参与四消），又按方向字符持续吸附范围内的同线色块。
+func add_gravity_wall(pos: Vector2i, kind: String) -> void:
+	if not GRAVITY_PULL.has(kind):
+		return
+	_walls[pos] = true
+	_gravity[pos] = kind
+	_bump()
+
+
+## 这一格是不是引力墙。
+func is_gravity_wall(pos: Vector2i) -> bool:
+	return _gravity.has(pos)
+
+
+## 引力墙的方向字符（不是引力墙返回空字符串）。
+func gravity_kind(pos: Vector2i) -> String:
+	var kind: Variant = _gravity.get(pos, null)
+	return kind if kind is String else ""
+
+
+## 引力墙的吸力方向（不是引力墙返回 Vector2i.ZERO）。
+func gravity_pull(pos: Vector2i) -> Vector2i:
+	return GRAVITY_PULL.get(gravity_kind(pos), Vector2i.ZERO)
+
+
+## 场上所有引力墙的副本 {Vector2i: 方向字符}。
+func get_gravity_cells() -> Dictionary:
+	return _gravity.duplicate()
+
+
+## 色块颜色；空白格返回空字符串 ""（可走、无颜色、不参与四消）。
 func tile_color(pos: Vector2i) -> String:
 	var col: Variant = _charge.get(pos, null)
 	if col is String:

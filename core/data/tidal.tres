@@ -7,7 +7,7 @@ script = ExtResource("1")
 title = "潮汐船坞"
 brief = "环形船坞 · 深处有两名守望者，留意带电地板。"
 accent = Color(1, 0.63, 0.28, 1)
-terrain = "############################################################
+terrain = "############^^^^############################################
 #bopbppbopbopbo##obbopbopbopbo##bppopbobbopbop##pbopbopbobb#
 #pboppopbopbppb##bopbopoopbopb##oopbopboppopbo##ppbopbopbpb#
 #obboppopp##bop##pbopoopboppop##pbopbobbbpbopb##popbopbopbo#
@@ -25,15 +25,15 @@ terrain = "############################################################
 #obbbpbpoboppob##pb##bopbopbob##ppopo##bppbopb##bopbo##opbo#
 #bppbboboobopbo##op##pbppboobopbopbob##popppop##pbopb##boob#
 #pboppopbppboob##bb##opboppopbopbopbo##opbopbbpbopbopbopbop#
-#opoooboobobpop##pb##popbopboppbpbopb##bopbppbppboppopbopbo#
-#bop######boobobbop##pbopboppo##oppop##pbobbobbppbopboooobb#
-#bbopbobbopbopbopbopoopobpoopb##bbpppbbopbbboo##oobopobpoop#
+<opoooboobobpop##pb##popbopboppbpbopb##bopbppbppboppopbopbo#
+<bop######boobobbop##pbopboppo##oppop##pbobbobbppbopboooobb#
+<bbopbobbopbopbopbopoopobpoopb##bbpppbbopbbboo##oobopobpoop#
 #opboppopbopbopoopbopbopbopbpp##bboooopbobbobp##bbobobbopoo#
 #bobooopoooopop##bpbopbopbopoo##bpbopbopbopbob##obopbopbopb#
 ########oob##########opb#############pbo############ooo#####
-#opbopoppbopboo##pbopoopbopbop##bpopbopbopbobp##oopbppbopbo#
-#popoopbopbopbo##ppboppbpbopbo##opbopppppopbop##ppopbopbppb#
-#obopbopbopbopp##bopbopooppopb##boopoobopbopbobboopopbopbob#
+#opbopoppbopboo##pbopoopbopbop##bpopbopbopbobp##oopbppbopbo>
+#popoopbopbopbo##ppboppbpbopbo##opbopppppopbop##ppopbopbppb>
+#obopbopbopbopp##bopbopooppopb##boopoobopbopbobboopopbopbob>
 #opbopbbbbbpoopooppopbbpbobobpboppobooobopbopbopbopboobopbo#
 #bbpbopboppppoopoopbopboppobbopbopbopbopbo#bopbopb#####bopb#
 #ppoobopbopbopbobbopbobbopbopbbpbopbbobobb#pbo##pp#####pbop#
@@ -42,7 +42,7 @@ terrain = "############################################################
 #pbopbopbbppopp##bopboooopoopb##oopoopbopb#pbo##oopopbboboo#
 #opbopbopbopbop##bbopbopbopbop##pbopooobopbopb##bopbopbopbo#
 #bopobpboobopbo##opbopboppobpo##opbooboppopbop##obobpopbopb#
-############################################################"
+############################vvvv############################"
 spawn = Vector2i(6, 28)
 exit_cell = Vector2i(54, 6)
 cache_cell = Vector2i(-1, -1)

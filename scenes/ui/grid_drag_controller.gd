@@ -116,7 +116,7 @@ func _finish_drag() -> void:
 	for view: GridGridView in _views:
 		if not is_instance_valid(view) or not view.is_visible_in_tree():
 			continue
-		if not view.get_global_rect().has_point(mouse_global):
+		if not _contains_visible_point(view, mouse_global):
 			continue
 		var local: Vector2 = _global_to_local(view, mouse_global)
 		if not view.can_drop_at(payload, local):
@@ -126,6 +126,20 @@ func _finish_drag() -> void:
 			break
 	# 单击不拖动 = 什么都不做；容器里的物品要"双击"才进背包（由各场景的 item_double_clicked 处理）
 	_end_drag()
+
+
+## 扩容仓库放在 ScrollContainer 中，裁切区域外的隐藏行不能成为落点。
+func _contains_visible_point(view: Control, point: Vector2) -> bool:
+	if not view.is_visible_in_tree() or not view.get_global_rect().has_point(point):
+		return false
+	var ancestor := view.get_parent()
+	while ancestor != null:
+		if ancestor is Control:
+			var control := ancestor as Control
+			if control.clip_contents and not control.get_global_rect().has_point(point):
+				return false
+		ancestor = ancestor.get_parent()
+	return true
 
 
 func _end_drag() -> void:

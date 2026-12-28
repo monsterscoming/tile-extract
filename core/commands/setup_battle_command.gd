@@ -5,7 +5,7 @@ extends GxCommand
 ## （UseConsumableCommand 用的那个），不消耗、不移出背包——真正扣除发生在用掉的那一刻。
 ## 每次（重新）布阵都会按背包当前状态重新挑一次：上一局用掉的东西自然不会再出现。
 
-const MAX_LOADOUT := 3
+const MAX_LOADOUT := 4
 
 var _level_id: String
 var _room: RaidRoom
@@ -42,7 +42,11 @@ func _on_execute() -> void:
 			var row: String = String(cells[y])
 			for x: int in range(mini(w, row.length())):
 				var pos := Vector2i(x, y)
-				match row.substr(x, 1):
+				var glyph: String = row.substr(x, 1)
+				if BattleModel.GRAVITY_PULL.has(glyph):
+					model.add_gravity_wall(pos, glyph)
+					continue
+				match glyph:
 					"#":
 						model.add_wall(pos)
 					"b":
@@ -81,10 +85,11 @@ func _on_execute() -> void:
 		if pack != null:
 			items = pack.get_items()
 		model.configure_raid(_room, items)
+		send_event(RaidPreparedEvent.new())
 		system.sync_death_chests(model, loot_model)
 	system.compute_intents(model)
 	_bring_loadout(model)
-	send_event(BattleLogEvent.create("进入战斗：%d×%d 房间，%d 个敌人。方向键/WASD 移动（朝敌人方向走即攻击），1-3 用补给，E 搜索附近死亡宝箱。" % [w, h, model.enemy_count()], "info"))
+	send_event(BattleLogEvent.create("进入战斗：%d×%d 房间，%d 个敌人。方向键/WASD 移动（朝敌人方向走即攻击），1-4 用补给，E 搜索附近死亡宝箱。" % [w, h, model.enemy_count()], "info"))
 
 
 func _bring_loadout(model: BattleModel) -> void:

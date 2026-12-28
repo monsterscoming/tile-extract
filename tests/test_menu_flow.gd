@@ -14,6 +14,8 @@ func _process(_delta: float) -> bool:
 	_done = true
 	var failures := 0
 	failures += _t_settings_model_clamps_and_bumps()
+	failures += _t_settings_has_four_supply_keys()
+	failures += _t_display_defaults_fill_screen()
 	failures += _t_set_master_volume_command_updates_model()
 	failures += _t_flow_has_start_scene()
 	failures += _t_start_game_requested_event_fires()
@@ -150,3 +152,36 @@ func _t_pause_and_settings_panels_are_control_and_push_safely() -> int:
 			failures += _fail("UIManager.push_panel_node should accept SettingsPanel")
 	GxArchitecture.clear_default()
 	return failures
+
+
+## 快捷补给 4 格与设置面板键位同步：默认绑定 1-4 且互不重复，旧配置文件缺「补给四」时回落到默认 4。
+func _t_settings_has_four_supply_keys() -> int:
+	var architecture := _make_architecture()
+	var model := architecture.get_model(SettingsModel) as SettingsModel
+	if SettingsModel.SUPPLY_ACTIONS.size() != SetupBattleCommand.MAX_LOADOUT:
+		return _fail("supply key actions %d should match MAX_LOADOUT %d" % [SettingsModel.SUPPLY_ACTIONS.size(), SetupBattleCommand.MAX_LOADOUT])
+	for i: int in range(SettingsModel.SUPPLY_ACTIONS.size()):
+		var action: String = String(SettingsModel.SUPPLY_ACTIONS[i])
+		if not SettingsModel.KEYS.has(action):
+			return _fail("SettingsModel.KEYS should contain '%s'" % action)
+		if int(SettingsModel.KEYS[action]) != KEY_1 + i:
+			return _fail("default key for '%s' should be %s" % [action, OS.get_keycode_string(KEY_1 + i)])
+	var old_controls := {}
+	for action: String in ["上", "下", "左", "右", "搜索", "撤离", "地图", "补给一", "补给二", "补给三", "弹反"]:
+		old_controls[action] = SettingsModel.KEYS[action]
+	GxWriteGuard.begin()
+	model.set_options(SettingsModel.DEFAULTS.duplicate(), old_controls)
+	GxWriteGuard.end()
+	for action: String in SettingsModel.SUPPLY_ACTIONS:
+		if model.bindings.get(action, KEY_NONE) != SettingsModel.KEYS[action]:
+			return _fail("missing '%s' in old config should fall back to default, got %s" % [action, str(model.bindings.get(action, KEY_NONE))])
+	return 0
+
+
+## 默认全屏 + expand 拉伸：任意窗口比例都铺满整屏，不出现左右黑边。
+func _t_display_defaults_fill_screen() -> int:
+	if String(ProjectSettings.get_setting("display/window/stretch/aspect", "")) != "expand":
+		return _fail("project stretch aspect should be 'expand' so non-16:9 windows fill without black bars")
+	if not bool(SettingsModel.DEFAULTS.get("fullscreen", false)):
+		return _fail("SettingsModel.DEFAULTS.fullscreen should default to true")
+	return 0

@@ -32,10 +32,11 @@ class RoomInspector extends EditorInspectorPlugin:
 
 
 class Brush extends VBoxContainer:
-	const KEYS := ["b", "o", "p", "#", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
-	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
-	const MARKS := ["", "", "", "", "我", "撤", "箱", "近", "弩"]
-	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039")}
+	const KEYS := ["b", "o", "p", "#", "v", "^", "<", ">", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
+	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "引力 · 向下", "引力 · 向上", "引力 · 向左", "引力 · 向右", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
+	const MARKS := ["", "", "", "", "", "", "", "", "我", "撤", "箱", "近", "弩"]
+	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039"), "v": Color("1d4650"), "^": Color("1d4650"), "<": Color("1d4650"), ">": Color("1d4650")}
+	const TERRAIN_TOOLS := 8
 	var room: RaidRoom
 	var history: EditorUndoRedoManager
 	var select := OptionButton.new()
@@ -96,7 +97,11 @@ class Brush extends VBoxContainer:
 			for x: int in range(mini(lines[y].length(), 128)):
 				var cell := Vector2i(x, y)
 				var rect := Rect2(Vector2(cell) * pitch, Vector2.ONE * pitch).grow(-0.8)
-				board.draw_rect(rect, COLORS.get(lines[y][x], Color.DARK_RED))
+				var tile: String = lines[y][x]
+				board.draw_rect(rect, COLORS.get(tile, Color.DARK_RED))
+				if RaidRoom.GRAVITY.has(tile):
+					var arrow: String = {"v": "↓", "^": "↑", "<": "←", ">": "→"}.get(tile, "")
+					board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.75), arrow, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.65), 8, 19), Color(0.80, 0.98, 1.0))
 				if room.regions.has(cell):
 					board.draw_rect(rect, Color.YELLOW, false, 2)
 				if room.points.has(cell):
@@ -104,7 +109,7 @@ class Brush extends VBoxContainer:
 					if ix >= 0:
 						board.draw_rect(rect, Color("1e282c"))
 						board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.75), SYMBOLS[ix], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.65), 8, 19), Color.GOLD)
-				for i: int in range(4, KEYS.size()):
+				for i: int in range(TERRAIN_TOOLS, KEYS.size()):
 					if room.get(KEYS[i]) == cell:
 						board.draw_rect(rect, Color.WHITE, false, 1.0)
 						board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.73), MARKS[i], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.64), 8, 18))
@@ -121,7 +126,7 @@ class Brush extends VBoxContainer:
 			return
 		var field: String = KEYS[select.selected] if select.selected < KEYS.size() else "points"
 		var value: Variant = cell
-		if select.selected < 4:
+		if select.selected < TERRAIN_TOOLS:
 			var row := lines[cell.y]
 			lines[cell.y] = row.left(cell.x) + field + row.substr(cell.x + 1)
 			field = "terrain"

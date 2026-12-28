@@ -1,0 +1,7 @@
+# 据点大厅背景
+
+`safehouse.png` 由内置 image_gen 工具生成，已复制进项目；标题画面和大厅直接引用它。参考图只用于大厅、仓库、部门与特勤处的信息结构，场景和角色是根据本项目既有美术方向新生成的插画。
+
+生成提示：
+
+> Use case: stylized-concept. Asset type: production background illustration for a Godot extraction puzzle game lobby, wide 16:9 1920x1080. Create an ORIGINAL cinematic painterly pixel-art industrial safehouse with one full-body hooded scavenger wearing an olive charcoal long coat, dark round-lens gas mask, utility belt, gloves and weathered boots, carrying a compact salvaged tool, standing at horizontal 49% from left, feet at 90% image height, head at 18%. Existing game is grim dieselpunk scavenging, 32px tile world, muted amber/olive/teal. Preserve this visual vocabulary with sophisticated richly textured chunky pixels (not flat vector, not photoreal, no anime, no modern branded tactical characters). Environment: abandoned underground relay station converted to a command post, analog radio consoles, dim cyan monitors, pipes, cables, rain-streaked glass, far right maintenance lift. Top 12% dark and quiet for navigation overlay; far left 26% and right 30% low contrast dark negative space for real UI overlays. Hero unobscured center, subtle warm top spotlight, cool teal rear light, volumetric haze, worn concrete floor. Strong depth and exquisite atmospheric game key art. No letters, no numbers, no logos, no UI panels, no text, no borders. Single coherent illustration, not a screenshot or collage.

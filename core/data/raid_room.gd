@@ -6,6 +6,20 @@ const EXTRAS := ["melee", "crossbow", "warden", "white", "green", "blue", "purpl
 const UNITS := ["melee", "crossbow", "warden"]
 const PADS := ["med", "power", "spike", "teeth", "vent", "arc"]
 const OFF := Vector2i(-1, -1)
+## 地形里的墙字符：`#` 普通墙；`v` / `^` / `<` / `>` 是带吸力的引力墙（同样是墙、不可站立，按箭头方向吸同线色块）。
+const WALL_SYMBOLS := "#v^<>"
+## 引力墙字符 → 吸力方向（与 BattleModel.GRAVITY_PULL 一致）。
+const GRAVITY := {
+	"v": Vector2i(0, 1),
+	"^": Vector2i(0, -1),
+	"<": Vector2i(-1, 0),
+	">": Vector2i(1, 0),
+}
+
+
+## 地形字符是否算墙（普通墙或引力墙）。
+static func is_wall_symbol(symbol: String) -> bool:
+	return symbol.length() == 1 and WALL_SYMBOLS.contains(symbol)
 
 @export var title := "北岭中继站"
 @export_multiline var brief := "短程练习 · 熟悉四消、搜索与撤离"
@@ -95,8 +109,8 @@ func problem() -> String:
 		if line.length() != bounds.size.x:
 			return "各行长度必须相同。"
 		for symbol: String in line:
-			if not "#bop".contains(symbol):
-				return "地图只支持 # b o p。"
+			if not "#bopv^<>".contains(symbol):
+				return "地图只支持 # b o p v ^ < >。"
 	if exit_turns < 1 or turn_limit < 1:
 		return "撤离和行动回合必须为正数。"
 	var occupied := {}
@@ -109,7 +123,7 @@ func problem() -> String:
 			return "附加点位或类型错误。"
 		markers.append(cell)
 	for cell: Vector2i in markers:
-		if not bounds.has_point(cell) or lines[cell.y][cell.x] == "#" or occupied.has(cell):
+		if not bounds.has_point(cell) or is_wall_symbol(lines[cell.y][cell.x]) or occupied.has(cell):
 			return "点位越界、重叠或占墙：%s" % cell
 		occupied[cell] = true
 	for key: Variant in regions:
@@ -132,7 +146,7 @@ func problem() -> String:
 			if boxes.has(to):
 				boxes[to] = true
 				continue
-			if distance.has(to) or not bounds.has_point(to) or lines[to.y][to.x] == "#":
+			if distance.has(to) or not bounds.has_point(to) or is_wall_symbol(lines[to.y][to.x]):
 				continue
 			distance[to] = int(distance[here]) + 1
 			queue.append(to)

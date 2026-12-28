@@ -20,6 +20,15 @@ const PAUSE_PANEL_SCENE := preload("res://scenes/ui/pause_panel.tscn")
 @onready var _weapon_label: Label = %WeaponLabel
 @onready var _loadout_label: Label = %LoadoutLabel
 @onready var _turn_label: Label = %TurnLabel
+@onready var _hud_area: Label = %HudArea
+@onready var _hud_weapon: Label = %HudWeapon
+@onready var _hud_turn: Label = %HudTurn
+@onready var _hud_phase: Label = %HudPhase
+@onready var _hud_extract: Label = %HudExtract
+@onready var _hud_hp: Label = %HudHp
+@onready var _hud_energy: Label = %HudEnergy
+@onready var _hud_quick_bar: QuickBar = %HudQuickBar
+@onready var _hud_quick_title: Label = %HudQuickTitle
 @onready var _atlas: Control = %Atlas
 @onready var _chest_panel: PanelContainer = %ChestPanel
 @onready var _chest_title: Label = %ChestTitle
@@ -70,20 +79,28 @@ var _last_player_hp: int = -1
 
 
 var _settings: SettingsModel
+## 快捷补给栏 4 个槽位的当前按键名（随设置改键刷新）。
+var _supply_keys: PackedStringArray = PackedStringArray()
 
 
 func _apply_prefs(_revision: int) -> void:
 	var prefs := _settings.prefs.duplicate()
 	prefs.search_key = _settings.key_name("搜索")
 	prefs.extract_key = _settings.key_name("撤离")
+	prefs.parry_key = _settings.key_name("弹反")
 	_board.apply_options(prefs)
 	%CloseMap.text = "收起    " + _settings.key_name("地图")
-	%MapKeys.text = "%s%s%s%s 移动  /  Shift 定向攻击  /  %s 搜箱  /  %s %s %s 补给  /  %s 撤离  /  数字 1 的机关下步触发  /  Esc 暂停" % [_settings.key_name("上"),_settings.key_name("左"),_settings.key_name("下"),_settings.key_name("右"),prefs.search_key,_settings.key_name("补给一"),_settings.key_name("补给二"),_settings.key_name("补给三"),prefs.extract_key]
+	_supply_keys = PackedStringArray()
+	for action: String in SettingsModel.SUPPLY_ACTIONS:
+		_supply_keys.append(_settings.key_name(action))
+	%MapKeys.text = "%s%s%s%s 移动  /  Shift 定向攻击  /  %s 搜箱  /  %s 补给  /  %s 撤离  /  数字 1 的机关下步触发  /  Esc 暂停" % [_settings.key_name("上"),_settings.key_name("左"),_settings.key_name("下"),_settings.key_name("右"),prefs.search_key," ".join(_supply_keys),prefs.extract_key]
 	if _model != null and _model.width > 0:
 		_on_model_changed(0)
+	_refresh_hud_quickbar()
 
 
 func _on_controller_ready() -> void:
+	UICursor.apply_hand_cursor(self)
 	_settings = get_model(SettingsModel) as SettingsModel
 	bind(_settings.revision, _apply_prefs)
 	_apply_prefs(0)
@@ -139,7 +156,7 @@ func _start_raid() -> void:
 	send_command(SetupBattleCommand.new("demo_room", _board.room))
 	_resync_feedback_baseline()
 	_refresh()
-	_board.spawn_banner([_board.room.area_at(_model.player_pos), _settings.key_name("地图") + "  地图与状态     /     Esc  暂停"], _board.room.accent, 2.3)
+	_board.spawn_banner([_board.room.area_at(_model.player_pos)], _board.room.accent, 1.8)
 
 
 # ---------------------------------------------------------------- 刷新
@@ -189,8 +206,82 @@ func _refresh() -> void:
 	var left := _model.turn_limit - _model.turn
 	_turn_label.text = "剩余 %d 回合  /  %s" % [left, _phase_text()]
 	_turn_label.modulate = Color.SALMON if left <= _model.exit_required + 5 else Color.WHITE
+	_refresh_hud(left)
 	_board.set_state(_model, _move_hints(), _attack_hints(), _match_previews())
 	_refresh_chest_ui()
+
+
+## 局内常驻 HUD（类似《逃离鸭科夫》的关键信息面板）：左上区域/武器、顶部回合倒计时、左下生命/能量、底部快捷补给栏 + 撤离提示。
+## 只读 Model 刷新文字/图标，不改任何状态；打开 M 地图时被全屏 Atlas 盖住。
+func _refresh_hud(left: int) -> void:
+	if _hud_turn == null or _model == null:
+		return
+	if _board != null and _board.room != null:
+		var area_name: String = _board.room.area_at(_model.player_pos)
+		# 区域名与地图标题同名时只显示一次，避免“北岭中继站 / 北岭中继站”。
+		_hud_area.text = _board.room.title if area_name == _board.room.title else "%s   /   %s" % [_board.room.title, area_name]
+	elif _model.level_id != "":
+		_hud_area.text = _model.level_id
+	_hud_weapon.text = _weapon_label.text
+	_hud_turn.text = "剩余 %d 回合" % left if _model.turn_limit > 0 else "回合 %d" % _model.turn
+	_hud_turn.modulate = _turn_label.modulate
+	if _model.turn_limit > 0:
+		_hud_phase.text = _phase_text()
+	else:
+		_hud_phase.text = _phase_text()
+	_hud_hp.text = _hp_label.text
+	_hud_energy.text = _energy_label.text
+	%HealthBar.max_value = _model.player_max_hp
+	%HealthBar.value = _model.player_hp
+	%EnergyBar.max_value = BattleModel.ENERGY_MAX
+	%EnergyBar.value = _model.energy
+	%EnergyBar.energy_color = _model.equipped_color
+	%FieldKeys.text = "%s  地图    /    Esc  菜单" % _settings.key_name("地图")
+	var operations := get_model(OperationsModel) as OperationsModel
+	var task := OperationsCatalog.task(operations.tracked)
+	%TaskTracker.visible = not task.is_empty()
+	if not task.is_empty():
+		%FieldTaskTitle.text = String(task.title)
+		%FieldTaskObjective.text = String(task.objective)
+	_refresh_hud_extract(left)
+	_refresh_hud_quickbar()
+
+
+## 顶部回合面板里的撤离/倒计时提示（替代原先画在棋盘底部中央的文字，避免和快捷栏重叠）。
+func _refresh_hud_extract(left: int = -9999) -> void:
+	if _hud_extract == null or _model == null:
+		return
+	var remain: int = (_model.turn_limit - _model.turn) if left == -9999 else left
+	var msg := ""
+	if _model.in_raid() and not _window_active:
+		if _model.player_pos == _model.exit_cell:
+			msg = "踩住信标   撤离 %d / %d（按 %s）" % [_model.exit_progress, _model.exit_required, _settings.key_name("撤离")]
+		if remain <= maxi(10, _model.exit_required):
+			if msg != "":
+				msg += "    ·    "
+			msg += "仅剩 %d 回合" % remain
+	_hud_extract.text = msg
+	_hud_extract.visible = not msg.is_empty()
+	_hud_extract.modulate = Color.SALMON if remain <= _model.exit_required + 5 else Color.WHITE
+
+
+## 底部常驻快捷补给栏（复用整备大厅的 QuickBar）：按当前 loadout 与改键显示 4 格消耗品。
+## 用掉/背包里已不存在的补给自动不显示；没有携带时标题提示「未携带」。
+func _refresh_hud_quickbar() -> void:
+	if _hud_quick_bar == null or _model == null:
+		return
+	var items: Array[Dictionary] = []
+	for entry: Dictionary in _model.get_loadout():
+		if _backpack != null and _backpack.item_by_uid(int(entry.get("uid", -1))).is_empty():
+			continue
+		items.append(entry)
+	var keys: PackedStringArray = _supply_keys
+	if keys.is_empty():
+		for action: String in SettingsModel.SUPPLY_ACTIONS:
+			keys.append(_settings.key_name(action) if _settings != null else "?")
+	_hud_quick_bar.set_loadout(items, keys)
+	if _hud_quick_title != null:
+		_hud_quick_title.text = "快捷补给" if not items.is_empty() else "快捷补给 · 未携带"
 
 
 ## 当前可走的相邻格（只在玩家回合 / 全灭后的胜利阶段给预览，供 _board 画绿色描边；死亡宝箱会挡掉）。
@@ -267,7 +358,7 @@ func _loadout_text() -> String:
 		if _backpack.item_by_uid(int(loadout[i].get("uid", -1))).is_empty():
 			continue
 		var def: Dictionary = LootCatalog.item_def(String(loadout[i].get("def_id", "")))
-		parts.append("%s.%s" % [_settings.key_name(["补给一", "补给二", "补给三"][i]), String(def.get("name", "?"))])
+		parts.append("%s.%s" % [_settings.key_name(String(SettingsModel.SUPPLY_ACTIONS[i])), String(def.get("name", "?"))])
 	return "" if parts.is_empty() else "补给 " + "  ".join(parts)
 
 
@@ -421,13 +512,9 @@ func _key_to_dir(keycode: int) -> Vector2i:
 
 
 func _key_to_loadout_slot(keycode: int) -> int:
-	match keycode:
-		KEY_1:
-			return 0
-		KEY_2:
-			return 1
-		KEY_3:
-			return 2
+	for i: int in range(SettingsModel.SUPPLY_ACTIONS.size()):
+		if keycode == int(SettingsModel.KEYS[SettingsModel.SUPPLY_ACTIONS[i]]):
+			return i
 	return -1
 
 
@@ -501,6 +588,7 @@ func _open_window(enemy: Dictionary) -> Vector2i:
 	_window_move = Vector2i.ZERO
 	_window_cells = cells
 	_window_parry = false
+	_refresh_hud_extract()
 	if sfx_warn != null:
 		AudioManager.play_sfx(sfx_warn, -7)
 	_board.set_window(cells, _window_remaining)
@@ -508,6 +596,7 @@ func _open_window(enemy: Dictionary) -> Vector2i:
 		await get_tree().process_frame
 	_window_active = false
 	_board.clear_window()
+	_refresh_hud_extract()
 	return _window_move
 
 
@@ -565,6 +654,12 @@ func _show_report() -> void:
 	detail += "\n\n%s %d 件    /    价值 %d\n%s" % ["新带出" if r["success"] else "损失", names.size(), r["value"], "无新增物资" if names.is_empty() else "、".join(names)]
 	if r["success"] and _model.enemy_count() == 0:
 		detail += "\n清场奖励：" + ("背包空间不足" if r["bonus"] == "" else String(LootCatalog.item_def(r["bonus"])["name"]))
+	if r["success"]:
+		detail += "\n\n行动报酬  +%d 据点信用" % OperationsCatalog.EXTRACTION_PAY
+		var operations := get_model(OperationsModel) as OperationsModel
+		for task: Dictionary in OperationsCatalog.TASKS:
+			if operations.status(task.id) == "可领取":
+				detail += "\n任务可交付  /  " + String(task.title)
 	var panel := DECISION.instantiate() as DecisionPanel
 	panel.decided.connect(_report_closed)
 	panel.present(r["cause"], detail, {"main":"返回大厅", "retry":"重新出击", "start":"返回标题"}[_next_action], "")
@@ -636,9 +731,9 @@ func _show_log_feedback(event: BattleLogEvent) -> void:
 		"parry":
 			_board.spawn_popup(_model.player_pos, "弹反！", Color(1.0, 0.86, 0.42), 0.9, 20)
 		"win":
-			_board.spawn_banner(["胜利！", "按「重置战斗」再来"], Color(1.0, 0.86, 0.42), 1.6)
+			_board.spawn_banner(["区域威胁已清除", "前往信标撤离"], Color(0.6, 0.87, 0.72), 1.6)
 		"lose":
-			_board.spawn_banner(["你倒下了…", "按「重置战斗」再来"], Color(1.0, 0.42, 0.36), 1.6)
+			_board.spawn_banner(["行动信号中断"], Color(1.0, 0.42, 0.36), 1.2)
 		"info":
 			var brief: String = ""
 			if text.contains("能量不足"):
@@ -1001,13 +1096,13 @@ func _refresh_chest_ui() -> void:
 		_chest_status.text = _chest_notice
 	elif searching:
 		if _model.phase == "win":
-			_chest_status.text = "自动搜索中…（已全灭，不耗回合）"
+			_chest_status.text = "搜索中 · 区域安全"
 		else:
-			_chest_status.text = "自动搜索中…（每拍消耗 1 回合，敌人照常行动；按 E 可先关闭）"
+			_chest_status.text = "搜索中 · 每次推进消耗 1 回合，注意周围敌人"
 	elif loot.is_empty():
-		_chest_status.text = "箱子已经空了（物品都拿完了；背包物品也可以拖进来放）。"
+		_chest_status.text = "容器已空"
 	else:
-		_chest_status.text = "箱内物品 %d 件：拖到背包（双击也行），盖住已有物品=交换；背包物品也能拖进来。" % loot.size()
+		_chest_status.text = "%d 件物资  /  双击收取 · 拖动交换 · R 旋转" % loot.size()
 	_sync_chest_timer()
 
 

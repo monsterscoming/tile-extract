@@ -15,7 +15,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.01, 0.04, 0.06, 0.8)
+color = Color(0.039, 0.035, 0.027, 0.86)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -28,10 +28,6 @@ layout_mode = 2
 
 [node name="Padding" type="MarginContainer" parent="Center/Card"]
 layout_mode = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_bottom = 18
 
 [node name="Body" type="VBoxContainer" parent="Center/Card/Padding"]
 custom_minimum_size = Vector2(440, 0)
@@ -42,7 +38,6 @@ theme_override_constants/separation = 22
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Section"
-theme_override_font_sizes/font_size = 26
 text = "出击确认"
 
 [node name="Details" type="Label" parent="Center/Card/Padding/Body"]

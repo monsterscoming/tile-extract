@@ -1,12 +1,11 @@
 class_name BattleSystem
 extends GxSystem
-## 战斗规则：四消（主角万能格）匹配与重刷（连击概率闸门 / 不连击时避开主角脚下的四消）、
+## 战斗规则：四消（主角万能格）匹配与结算（清掉即留空白格、不再生成新色块）、引力墙结算（向墙压紧）、
 ## 可行走判定、武器与敌人攻击范围、敌人意图、借步窗口结果判定（闪避/命中/打空）、
 ## 空格弹反条件（can_parry）、死亡宝箱容器同步。
 
-## 连击概率闸门：一次四消结算后，只有这个概率允许「开连击」（重刷时保底在主角脚下再凑一次四消）。
-## 没通过（默认 75%）时重刷会尽量避开主角脚下的四消，连击到此为止，避免动不动就一路连消。
-const CHAIN_CONTINUE_CHANCE := 0.25
+## 引力墙的作用范围（格）：一面引力墙只吸它正对的那条线（同列/同行）上、朝它吸的方向距离 ≤ 此值的色块。
+const GRAVITY_RANGE := 10
 
 
 func _sign(value: int) -> int:
@@ -48,35 +47,29 @@ func is_free_for_enemy(model: BattleModel, pos: Vector2i, enemy_id: int) -> bool
 	return model.enemy_at(pos, enemy_id).is_empty()
 
 
-## 四消（主角是万能格）：以 pos 为枢纽，对每种颜色收集所有与主角相连的同色连通块。
-## 同色块之间不必直接相邻 —— 只要分别挨着主角（左 2 橙 + 主角 + 右 1 橙 = 3 橙 + 1 主角），
-## 就会经主角汇合成同一组。返回 {颜色: Array[Vector2i]}，只包含「同色块数 + 主角 >= 4」
-## 即同色块 >= 3 的颜色。主角脚下格本身不参与颜色收集（它是万能枢纽）。
+## 四消（主角是万能格）：只认横或竖一条直线上的连续同色块，主角脚下格充当这条直线中的 1 格。
+## 沿横轴与竖轴分别向两侧延伸统计同色连续格（墙、死亡宝箱、异色或边界都会截断），
+## 某一轴上的同色块数 + 主角 >= 4 即同色块 >= 3 才达成；横竖都达成时取并集，不同颜色可同时达成。
+## 返回 {颜色: Array[Vector2i]}，只包含达成颜色的同色块（不含主角脚下格）。
+## 主角脚下格本身不参与颜色收集（它是万能格）。
 func find_player_matches(model: BattleModel, pos: Vector2i) -> Dictionary:
 	var out: Dictionary = {}
 	if model == null or not model.in_bounds(pos) or is_blocked_cell(model, pos):
 		return out
 	for color: String in BattleCatalog.COLOR_ORDER:
 		var cells: Array[Vector2i] = []
-		var visited: Dictionary = {pos: true}
-		var stack: Array[Vector2i] = []
-		for d: Vector2i in BattleModel.DIRS4:
-			var start: Vector2i = pos + d
-			if visited.has(start) or not model.in_bounds(start) or is_blocked_cell(model, start):
+		for axis: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var run: Array[Vector2i] = []
+			for sign_dir: int in [-1, 1]:
+				var cur: Vector2i = pos + axis * sign_dir
+				while model.in_bounds(cur) and not is_blocked_cell(model, cur) and model.tile_color(cur) == color:
+					run.append(cur)
+					cur += axis * sign_dir
+			if run.size() < 3:
 				continue
-			if model.tile_color(start) == color:
-				visited[start] = true
-				stack.append(start)
-		while not stack.is_empty():
-			var cur: Vector2i = stack.pop_back()
-			cells.append(cur)
-			for d: Vector2i in BattleModel.DIRS4:
-				var nxt: Vector2i = cur + d
-				if visited.has(nxt) or not model.in_bounds(nxt) or is_blocked_cell(model, nxt):
-					continue
-				if model.tile_color(nxt) == color:
-					visited[nxt] = true
-					stack.append(nxt)
+			for cell: Vector2i in run:
+				if not cells.has(cell):
+					cells.append(cell)
 		if cells.size() >= 3:
 			out[color] = cells
 	return out
@@ -96,13 +89,16 @@ func has_any_match_potential(model: BattleModel) -> bool:
 	return false
 
 
-## 一步四消结算：matches 里所有颜色的色块 + 主角脚下格一起清掉、随机重刷成三色。
-## keep_chain = true：这一步之后允许连击 → 重刷保底在主角脚下再凑出一次四消；
-## keep_chain = false（默认）：不连击 → 重刷尽量避开主角脚下的四消，同时保底盘面仍有可四消点。
-## 主角格也参与重刷：主角仍是万能格，底牌颜色只是换新。
+## 一步四消结算：matches 里所有颜色的色块 + 主角脚下格一起清掉（清掉后原地留下空白格，不再生成新色块），
+## 然后做引力墙结算（settle_gravity）：带颜色的色块按就近的引力墙方向滑落压紧。
 ## 返回 {cleared: 被清掉的色块数（不含主角格，用于加能量）, main_color: 消除最多的颜色
-## （并列按 COLOR_ORDER：蓝 > 橙 > 紫）, color_counts: {颜色: 格数}, cleared_cells: 所有被清格子}。
-func clear_and_refill_matches(model: BattleModel, matches: Dictionary, player_pos: Vector2i, keep_chain: bool = false) -> Dictionary:
+## （并列按 COLOR_ORDER：蓝 > 橙 > 紫）, color_counts: {颜色: 格数}, cleared_cells: 所有被清格子,
+## before_colors / after_colors: 所有「被清格 + 因引力移动的格」的前后颜色（供表现层回放动画）,
+## moves: [{from, to, color}] 引力滑落的色块去向（from = 滑落前原格，to = 最终落点）}。
+func clear_and_settle_matches(model: BattleModel, matches: Dictionary, player_pos: Vector2i) -> Dictionary:
+	if model == null:
+		return {}
+	var before_all: Dictionary = model.get_charge_cells()
 	var cleared: Dictionary = {player_pos: true}
 	var color_counts: Dictionary = {}
 	var main_color: String = ""
@@ -121,7 +117,37 @@ func clear_and_refill_matches(model: BattleModel, matches: Dictionary, player_po
 		for c: Variant in cells:
 			cleared[c] = true
 	var cleared_tiles: int = maxi(0, cleared.size() - 1)
-	_reroll_cells(model, cleared, player_pos, keep_chain)
+	for key: Variant in cleared.keys():
+		if key is Vector2i:
+			model.clear_charge(key as Vector2i)
+	var settled: Dictionary = settle_gravity(model)
+	var moves: Array[Dictionary] = []
+	var raw_moves: Variant = settled.get("moves", [])
+	if raw_moves is Array:
+		for m: Variant in raw_moves:
+			if m is Dictionary:
+				moves.append((m as Dictionary).duplicate())
+	var after_all: Dictionary = model.get_charge_cells()
+	var touched: Dictionary = {}
+	for key: Variant in cleared.keys():
+		if key is Vector2i:
+			touched[key] = true
+	for key: Variant in before_all.keys():
+		if key is Vector2i:
+			touched[key] = true
+	for key: Variant in after_all.keys():
+		if key is Vector2i:
+			touched[key] = true
+	var before_colors: Dictionary = {}
+	var after_colors: Dictionary = {}
+	for key: Variant in touched.keys():
+		var pos: Vector2i = key as Vector2i
+		var was: String = String(before_all.get(pos, ""))
+		var now: String = String(after_all.get(pos, ""))
+		if was == now and not cleared.has(pos):
+			continue
+		before_colors[pos] = was
+		after_colors[pos] = now
 	var cleared_cells: Array[Vector2i] = []
 	for key: Variant in cleared.keys():
 		if key is Vector2i:
@@ -131,163 +157,111 @@ func clear_and_refill_matches(model: BattleModel, matches: Dictionary, player_po
 		"main_color": main_color,
 		"color_counts": color_counts,
 		"cleared_cells": cleared_cells,
+		"before_colors": before_colors,
+		"after_colors": after_colors,
+		"moves": moves,
 	}
 
 
-## 把给定格子随机重刷为三色（最多试 40 次）：
-##   keep_chain = true  → 保底在 player_pos 脚下凑出下一次四消（连击继续），凑不出就强制涂 3 个同色邻格；
-##   keep_chain = false → 尽量不让 player_pos 脚下立刻再四消（不再无脑连消），同时保底盘面仍有可四消点。
-func _reroll_cells(model: BattleModel, cells: Dictionary, player_pos: Vector2i = Vector2i(-1, -1), keep_chain: bool = false) -> void:
+## 引力结算：把棋盘上所有带颜色的色块朝就近的引力墙滑落压紧（像俄罗斯方块滑到底，
+## 空隙留在远离墙的一侧；空白格由消除产生，这里绝不生成新色块）。
+## 规则：
+##   - 一面引力墙只吸它正对的那条线（同列/同行）、位于其吸力反方向且距离 ≤ GRAVITY_RANGE 的色块；
+##   - 同一行/列两侧都有引力墙时，每个色块比较到两面墙的格距：离哪边近往哪边滑，距离相等不动；
+##   - 墙、引力墙、死亡宝箱是滑落障碍（色块停在它们旁边）；空白格、玩家、敌人都不挡色块。
+## 返回 {moves: [{from, to, color}]（每个移动过的色块一条，from 是滑落前原格）, moved: 移动过的色块数}。
+func settle_gravity(model: BattleModel) -> Dictionary:
 	if model == null:
-		return
-	var positions: Array[Vector2i] = []
-	for key: Variant in cells.keys():
+		return {"moves": [], "moved": 0}
+	var walls: Array[Dictionary] = []
+	var raw: Dictionary = model.get_gravity_cells()
+	for key: Variant in raw.keys():
+		if not (key is Vector2i):
+			continue
+		var pos: Vector2i = key as Vector2i
+		var pull: Vector2i = model.gravity_pull(pos)
+		if pull != Vector2i.ZERO:
+			walls.append({"pos": pos, "pull": pull})
+	if walls.is_empty():
+		return {"moves": [], "moved": 0}
+	# origin：当前格 → 这个色块最初的格子（用于把多步滑动合并成一条 from→to 记录）
+	var origin: Dictionary = {}
+	for key: Variant in model.get_charge_cells().keys():
 		if key is Vector2i:
-			positions.append(key as Vector2i)
-	if positions.is_empty():
-		return
-	var has_pos: bool = model.in_bounds(player_pos)
-	for _attempt: int in range(12 if model.reveal_radius > 0 else 40):
-		for pos: Vector2i in positions:
-			model.set_charge(pos, BattleCatalog.COLOR_ORDER[model.rng.randi_range(0, 2)])
-		if has_pos:
-			var matched_here: bool = not find_player_matches(model, player_pos).is_empty()
-			if keep_chain != matched_here:
+			origin[key] = key
+	var max_rounds: int = model.width + model.height + 4
+	var rounds: int = 0
+	var changed: bool = true
+	while changed and rounds < max_rounds:
+		changed = false
+		rounds += 1
+		var cells: Array[Vector2i] = []
+		for key: Variant in model.get_charge_cells().keys():
+			if key is Vector2i:
+				cells.append(key as Vector2i)
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			if a.y != b.y:
+				return a.y < b.y
+			return a.x < b.x
+		)
+		for pos: Vector2i in cells:
+			var color: String = model.tile_color(pos)
+			if color == "":
 				continue
-		if keep_chain or (model.reveal_radius > 0 and _nearby_charge(model, player_pos)) or has_any_match_potential(model):
-			return
-	if keep_chain and has_pos:
-		_force_match_at(model, player_pos)
-		return
-	# 大图只修补附近，不让远处未探索的色块因保底而被反复改写。
-	if model.reveal_radius > 0 and has_pos:
-		_repair_avoid_match(model, player_pos, [])
-		if not _nearby_charge(model, player_pos):
-			for d: Vector2i in BattleModel.DIRS4:
-				var center := player_pos + d * 2
-				if model.in_bounds(center) and not is_blocked_cell(model, center) and _pick_paint_neighbors(model, center).size() == 3:
-					_force_match_at(model, center)
-					break
-		return
-	# 避开连击失败（极小概率）：保底盘面有解，并尽量不让主角脚下立刻再四消
-	_force_match_potential(model, player_pos if has_pos else Vector2i(-1, -1))
-
-
-func _nearby_charge(model: BattleModel, here: Vector2i) -> bool:
-	for d: Vector2i in BattleModel.DIRS4:
-		if not find_player_matches(model, here + d).is_empty():
-			return true
-	return false
-
-
-## 保底在 center 脚下凑出一次四消：把 center 的 3 个非墙/非宝箱邻格涂成同色（center 是万能格）。
-func _force_match_at(model: BattleModel, center: Vector2i) -> void:
-	if model == null or not model.in_bounds(center):
-		return
-	var color: String = BattleCatalog.COLOR_ORDER[model.rng.randi_range(0, 2)]
-	var painted: int = 0
-	for d: Vector2i in BattleModel.DIRS4:
-		if painted >= 3:
-			break
-		var n: Vector2i = center + d
-		if model.in_bounds(n) and not is_blocked_cell(model, n):
-			model.set_charge(n, color)
-			painted += 1
-
-
-## 兜底：随机重刷没造出可四消点（几乎不可能）时，手动给某个格子的 3 个邻格涂成同色。
-## avoid_pos 有效时（不连击分支）：优先选涂完不会让 avoid_pos 立刻再四消的格子/颜色，
-## 避不开才退化成普通保底（优先保证盘面有解）。
-func _force_match_potential(model: BattleModel, avoid_pos: Vector2i = Vector2i(-1, -1)) -> void:
-	if model == null:
-		return
-	var candidates: Array[Vector2i] = []
-	for y: int in range(model.height):
-		for x: int in range(model.width):
-			var pos := Vector2i(x, y)
-			if is_blocked_cell(model, pos):
+			var pull: Vector2i = _gravity_pull_for(model, pos, walls)
+			if pull == Vector2i.ZERO:
 				continue
-			var free_n: int = 0
-			for d: Vector2i in BattleModel.DIRS4:
-				var n: Vector2i = pos + d
-				if model.in_bounds(n) and not is_blocked_cell(model, n):
-					free_n += 1
-			if free_n >= 3:
-				candidates.append(pos)
-	if candidates.is_empty():
-		return
-	var avoid_valid: bool = model.in_bounds(avoid_pos)
-	_shuffle_positions(candidates, model.rng)
-	# 1) 先找"涂完不会让 avoid_pos 再四消"的候选格 + 颜色（必要时修补 avoid_pos 的邻格）
-	for center: Vector2i in candidates:
-		if avoid_valid and center == avoid_pos:
-			continue
-		var neigh: Array[Vector2i] = _pick_paint_neighbors(model, center)
-		if neigh.size() < 3:
-			continue
-		for _color_i: int in range(3):
-			var color: String = BattleCatalog.COLOR_ORDER[model.rng.randi_range(0, 2)]
-			for n: Vector2i in neigh:
-				model.set_charge(n, color)
-			if not avoid_valid:
-				return
-			if find_player_matches(model, avoid_pos).is_empty():
-				return
-			if _repair_avoid_match(model, avoid_pos, neigh):
-				return
-	# 2) 全避不开：普通保底（随便挑一个，优先不选 avoid_pos），之后仍尽量修一次
-	for center: Vector2i in candidates:
-		if avoid_valid and center == avoid_pos and candidates.size() > 1:
-			continue
-		var neigh2: Array[Vector2i] = _pick_paint_neighbors(model, center)
-		if neigh2.size() < 3:
-			continue
-		var color2: String = BattleCatalog.COLOR_ORDER[model.rng.randi_range(0, 2)]
-		for n: Vector2i in neigh2:
-			model.set_charge(n, color2)
-		if not avoid_valid or find_player_matches(model, avoid_pos).is_empty():
-			return
-		if _repair_avoid_match(model, avoid_pos, neigh2):
-			return
-
-
-func _pick_paint_neighbors(model: BattleModel, center: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for d: Vector2i in BattleModel.DIRS4:
-		if out.size() >= 3:
-			break
-		var n: Vector2i = center + d
-		if model.in_bounds(n) and not is_blocked_cell(model, n):
-			out.append(n)
-	return out
-
-
-## 修补：改 avoid_pos 某个邻格（不在已涂三格 protected_cells 里的普通格）的颜色来打破它脚下的四消；
-## 成功返回 true（不破坏已涂好的三格保底）。
-func _repair_avoid_match(model: BattleModel, avoid_pos: Vector2i, protected_cells: Array[Vector2i]) -> bool:
-	if find_player_matches(model, avoid_pos).is_empty():
-		return true
-	for d: Vector2i in BattleModel.DIRS4:
-		var n: Vector2i = avoid_pos + d
-		if not model.in_bounds(n) or is_blocked_cell(model, n) or n == avoid_pos or protected_cells.has(n):
-			continue
-		var old: String = model.tile_color(n)
-		for color: String in BattleCatalog.COLOR_ORDER:
-			if color == old:
+			var to: Vector2i = pos + pull
+			if not model.in_bounds(to) or is_blocked_cell(model, to):
 				continue
-			model.set_charge(n, color)
-			if find_player_matches(model, avoid_pos).is_empty():
-				return true
-		model.set_charge(n, old)
-	return find_player_matches(model, avoid_pos).is_empty()
+			if model.tile_color(to) != "":
+				continue
+			var src: Vector2i = origin.get(pos, pos)
+			model.clear_charge(pos)
+			model.set_charge(to, color)
+			origin.erase(pos)
+			origin[to] = src
+			changed = true
+	var moves: Array[Dictionary] = []
+	var after_all: Dictionary = model.get_charge_cells()
+	for key: Variant in after_all.keys():
+		if not (key is Vector2i):
+			continue
+		var to_pos: Vector2i = key as Vector2i
+		var src_pos: Vector2i = origin.get(to_pos, to_pos)
+		if src_pos == to_pos:
+			continue
+		moves.append({"from": src_pos, "to": to_pos, "color": String(after_all[key])})
+	return {"moves": moves, "moved": moves.size()}
 
 
-func _shuffle_positions(arr: Array[Vector2i], rng: RandomNumberGenerator) -> void:
-	for i: int in range(arr.size() - 1, 0, -1):
-		var j: int = rng.randi_range(0, i)
-		var tmp: Vector2i = arr[i]
-		arr[i] = arr[j]
-		arr[j] = tmp
+## 某个色块格受哪面引力墙吸：返回吸力方向，不受任何墙影响或两侧等距抵消时返回 Vector2i.ZERO。
+## 每面墙只吸「它的吸力反方向、同线、距离 1..GRAVITY_RANGE」的色块；多面墙都能吸到时取最近的那面，
+## 最近的并列（典型是同一行左右各一面墙且距离相等）则互相抵消 → 不动。
+func _gravity_pull_for(model: BattleModel, pos: Vector2i, walls: Array[Dictionary]) -> Vector2i:
+	var best: int = 0
+	var best_pull: Vector2i = Vector2i.ZERO
+	for wall: Dictionary in walls:
+		var anchor: Vector2i = wall.get("pos", Vector2i.ZERO)
+		var pull: Vector2i = wall.get("pull", Vector2i.ZERO)
+		var delta: Vector2i = pos - anchor
+		var dist: int = 0
+		if pull.x != 0:
+			if delta.y != 0 or delta.x * pull.x >= 0:
+				continue
+			dist = absi(delta.x)
+		else:
+			if delta.x != 0 or delta.y * pull.y >= 0:
+				continue
+			dist = absi(delta.y)
+		if dist < 1 or dist > GRAVITY_RANGE:
+			continue
+		if best == 0 or dist < best:
+			best = dist
+			best_pull = pull
+		elif dist == best:
+			best_pull = Vector2i.ZERO
+	return best_pull
 
 
 ## 把战斗中掉落的「死亡宝箱」注册成 LootModel 容器（容器 id 从 BattleModel.CHEST_CONTAINER_BASE 起，

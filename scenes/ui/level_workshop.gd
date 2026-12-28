@@ -1,9 +1,9 @@
 extends Control
 ## 大厅内独立关卡工作台。始终编辑副本，存盘后才通知大厅重新选图。
 signal saved(title: String)
-const TOOLS := ["#","b","o","p","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","zone","erase"]
-const LABELS := ["墙体","蓝剑","橙锤","紫弩","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","区域名","擦除"]
-const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147"}
+const TOOLS := ["#","b","o","p","v","^","<",">","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","zone","erase"]
+const LABELS := ["墙体","蓝剑","橙锤","紫弩","引力下","引力上","引力左","引力右","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","区域名","擦除"]
+const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147","v":"1d4650","^":"1d4650","<":"1d4650",">":"1d4650"}
 const ART := preload("res://assets/art/field.tres")
 var library: Array[RaidRoom] = []
 var built_count := 0
@@ -73,7 +73,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color("12120f")
+	bg.color = PixelUI.PANEL_BG
 	_place(bg,0,0,1280,720)
 	_label("关卡编辑器   /   06",24,16,224,40).theme_type_variation = &"Section"
 	_place(pick,241,17,216,40)
@@ -111,7 +111,7 @@ func _ready() -> void:
 	_number(width_edit,1048,74,8,128,28)
 	_number(height_edit,1156,74,6,96,18)
 	var mat := ColorRect.new()
-	mat.color = Color("080907")
+	mat.color = PixelUI.OUTLINE
 	_place(mat,20,132,913,502)
 	_place(scroll,24,136,905,494)
 	scroll.add_child(board)
@@ -121,12 +121,12 @@ func _ready() -> void:
 	_label("布局画笔",958,137,112)
 	_button("新建空图",1100,132,157,_new_requested)
 	for i: int in range(TOOLS.size()):
-		var btn := _button(LABELS[i],956 + (i % 3)*103,182 + floori(i / 3.0)*46,96,_choose.bind(i))
+		var btn := _button(LABELS[i],956 + (i % 4)*77,182 + floori(i / 4.0)*46,72,_choose.bind(i))
 		buttons.append(btn)
 	zone.placeholder_text = "分区名称"
 	zone.max_length = 12
 	_place(zone,1060,504,197,38)
-	var help := _label("左键连续绘制，右键清除点位或墙。\n地刺每 3 拍，蒸汽每 4 拍，线圈每 2 拍。\n标记区中心可自定义探索区域。",958,555,304,86)
+	var help := _label("左键连续绘制，右键清除点位或墙。\n引力墙 v↓ ^↑ <← >→ 吸彩块（范围 10 格）。\n地刺每 3 拍，蒸汽每 4 拍，线圈每 2 拍。\n标记区中心可自定义探索区域。",958,555,304,90)
 	help.theme_type_variation = &"Caption"
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(status,24,649,900,53)
@@ -283,7 +283,7 @@ func _canvas_input(event: InputEvent) -> void:
 		return
 	var tool := "erase" if erasing else pen
 	var steps := 1
-	if previous != RaidRoom.OFF and tool in ["#","b","o","p","erase"]:
+	if previous != RaidRoom.OFF and (tool in COLORS or tool == "erase"):
 		steps = maxi(absi(c.x - previous.x), absi(c.y - previous.y))
 	for i: int in range(1,steps+1):
 		var cell := Vector2i(Vector2(previous).lerp(Vector2(c), float(i) / steps).round())
@@ -299,18 +299,18 @@ func _paint(c: Vector2i, tool: String, lines: PackedStringArray) -> void:
 	if tool == "erase":
 		draft.points.erase(c)
 		draft.regions.erase(c)
-		if tile == "#":
+		if RaidRoom.is_wall_symbol(tile):
 			tile = "b"
 	elif tool == "zone":
 		if not zone.text.strip_edges().is_empty():
 			draft.regions[c] = zone.text.strip_edges()
 	elif tool in COLORS:
-		if tool == "#":
+		if tool == "#" or RaidRoom.GRAVITY.has(tool):
 			if c in [draft.spawn, draft.exit_cell]:
 				return
 			draft.points.erase(c)
 		tile = tool
-	elif tile != "#" and c not in [draft.spawn,draft.exit_cell]:
+	elif not RaidRoom.is_wall_symbol(tile) and c not in [draft.spawn,draft.exit_cell]:
 		if tool in ["spawn", "exit"]:
 			draft.points.erase(c)
 			draft.set("spawn" if tool == "spawn" else "exit_cell", c)
@@ -332,7 +332,7 @@ func _draw_grid() -> void:
 			var rect := Rect2(Vector2(c)*pitch, Vector2.ONE*(pitch-1))
 			var tile := rows[y][x]
 			board.draw_rect(rect, Color(COLORS[tile]))
-			var kind: String = all.get(c, "wall" if tile == "#" else "")
+			var kind: String = all.get(c, "wall" if RaidRoom.is_wall_symbol(tile) else "")
 			if not kind.is_empty():
 				var icon := ART.get(kind) as Texture2D if kind in ART else ART.chest
 				if icon != null:
@@ -341,7 +341,13 @@ func _draw_grid() -> void:
 					if ART.chest != null:
 						board.draw_texture_rect(ART.chest, rect, false)
 					board.draw_rect(rect, LootCatalog.tier_color(kind), false, 2)
-			elif pitch >= 24:
+				if RaidRoom.GRAVITY.has(tile) and pitch >= 14:
+					# 引力墙方向符改用与局内棋盘同源的 7×7 像素箭头（PixelUI.draw_gravity_arrow），不再用 Unicode 字形。
+					var unit: float = float(maxi(1, int(pitch / 10.0)))
+					var arrow_size: float = 7.0 * unit
+					var arrow_origin: Vector2 = rect.position + Vector2(floor((rect.size.x - arrow_size) * 0.5), floor((rect.size.y - arrow_size) * 0.5))
+					PixelUI.draw_gravity_arrow(board, arrow_origin, unit, 0, 0, tile)
+			elif pitch >= 24 and tile in ["b","o","p"]:
 				var symbol := ART.get({"b":"blue","o":"orange","p":"purple"}[tile]) as Texture2D
 				if symbol != null:
 					board.draw_texture_rect(symbol, rect, false)
@@ -357,7 +363,7 @@ func _validate() -> bool:
 	if draft.title.is_empty():
 		problem = "请填写地图名称。"
 	var rows := draft.rows()
-	status.modulate = Color("eeb763") if problem.is_empty() else Color.SALMON
+	status.modulate = PixelUI.GOLD_HI if problem.is_empty() else PixelUI.HP_CRIT_BASE
 	status.text = "%d × %d    /    %d 个点位    /    %s" % [rows[0].length(), rows.size(), draft.points.size(), "路径与点位校验通过" if problem.is_empty() else problem]
 	return problem.is_empty()
 

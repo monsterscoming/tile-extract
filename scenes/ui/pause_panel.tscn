@@ -21,7 +21,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.55)
+color = Color(0.039, 0.035, 0.027, 0.72)
 
 [node name="Center" type="CenterContainer" parent="."]
 unique_name_in_owner = true
@@ -37,10 +37,6 @@ layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Center/Box"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
 
 [node name="Column" type="VBoxContainer" parent="Center/Box/Margin"]
 layout_mode = 2
@@ -49,6 +45,7 @@ theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Center/Box/Margin/Column"]
 layout_mode = 2
+theme_type_variation = &"Section"
 horizontal_alignment = 1
 text = "已暂停"
 
@@ -82,7 +79,6 @@ text = "放弃行动并返回大厅"
 unique_name_in_owner = true
 layout_mode = 2
 visible = false
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(0.612,0.784,0.745,1)
+theme_type_variation = &"Muted"
 text = "M 查看地图与状态    /    E 搜索    /    F 撤离"
 

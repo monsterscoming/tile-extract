@@ -26,6 +26,7 @@ func _ready() -> void:
 	_resume_button.pressed.connect(func() -> void: resume_requested.emit())
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_return_button.pressed.connect(func() -> void: return_to_start_requested.emit())
+	_resume_button.grab_focus()
 
 
 func _on_settings_pressed() -> void:

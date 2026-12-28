@@ -45,11 +45,13 @@ func _ready() -> void:
 	_button(actions, "取消    Esc", _cancel)
 	_button(actions, "应用并保存", _apply).theme_type_variation = &"Action"
 	_build()
+	buttons[active].grab_focus()
 
 
 func _button(parent: Control, text: String, callback: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.pressed.connect(callback)
 	parent.add_child(b)
@@ -137,7 +139,7 @@ func _build() -> void:
 	_option(3,"flash","四消闪光")
 	_option(3,"hints","移动与四消预览")
 	_option(3,"danger","机关范围高亮")
-	_option(3,"arcs","贴身生命与能量弧")
+	_option(3,"arcs","贴身能量条")
 	_option(3,"banners","四消武器横幅")
 	_show(active)
 
@@ -178,6 +180,14 @@ func _input(event: InputEvent) -> void:
 	elif code == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_cancel()
+	elif code in [KEY_LEFT, KEY_RIGHT]:
+		# 焦点停在页签按钮上时，左右方向键切换页签（焦点在滑条上时不抢方向键）。
+		var owner: Control = get_viewport().gui_get_focus_owner()
+		if owner is Button and buttons.has(owner):
+			get_viewport().set_input_as_handled()
+			var next: int = (active + (1 if code == KEY_RIGHT else -1) + PAGES.size()) % PAGES.size()
+			_show(next)
+			buttons[next].grab_focus()
 
 
 func _reset() -> void:

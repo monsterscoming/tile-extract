@@ -201,8 +201,8 @@ func drop_origin_at(payload: DragPayload, local_pos: Vector2) -> Vector2i:
 
 func _draw() -> void:
 	var font: Font = get_theme_default_font()
-	var cell_bg := Color(0.12, 0.13, 0.17)
-	var cell_line := Color(0.25, 0.27, 0.33)
+	var cell_bg: Color = PixelUI.PANEL_TOP
+	var cell_line: Color = PixelUI.GOLD_SH
 	for y: int in range(grid_height):
 		for x: int in range(grid_width):
 			var rect := Rect2(Vector2(padding + x * cell_size, padding + y * cell_size), Vector2(cell_size, cell_size)).grow(-1.5)
@@ -227,6 +227,6 @@ func _draw() -> void:
 		var rect := Rect2(origin, Vector2(size_cells) * float(cell_size)).grow(-2.0)
 		ItemDraw.draw_item(self, font, rect, def_id, rotated, false, art)
 	if _drop_rect.has_area():
-		var col := Color("65f8c7") if _drop_valid else Color("ff6159")
+		var col: Color = PixelUI.HP_NORMAL_BASE if _drop_valid else PixelUI.HP_CRIT_BASE
 		draw_rect(_drop_rect, Color(col, 0.22))
 		draw_rect(_drop_rect, col, false, 3)

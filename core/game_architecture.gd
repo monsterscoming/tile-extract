@@ -66,6 +66,8 @@ func _on_register() -> void:
 	register_model(LootModel.new())
 	register_model(BattleModel.new())
 	register_model(SettingsModel.new())
+	register_model(OperationsModel.new())
 	register_system(InventorySystem.new())
 	register_system(LootSystem.new())
 	register_system(BattleSystem.new())
+	register_system(OperationsSystem.new())

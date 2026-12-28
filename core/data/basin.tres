@@ -7,7 +7,7 @@ script = ExtResource("1")
 title = "沉雾矿谷"
 brief = "双层矿道 · 北线补给密集，南线绕行熔炉。"
 accent = Color(0.40, 0.86, 0.91, 1)
-terrain = "############################################
+terrain = "########^^^^################################
 #bopbopbopboo##pbopbobboooop##boopbbpbbpbop#
 #pbopbppbobbo##bpboppopbbpbo##oobopbopbbpbo#
 #opooppoobopb##bo#bopooobopp##bo####ooobopb#
@@ -21,20 +21,20 @@ terrain = "############################################
 #bbopbopboppo##opbopbbpbopbo##obpobbopboobo#
 #opoooopppopb##bobbopoobboob##boppopbppbopp#
 #####opb############obb#############pboo####
-#####bop############bop#############opbo####
-#oppppbopbopb##booboppoppopb##bopbopbopbopb#
-#bopooppopbop##obppbopoopoop##pbopbopbopbop#
+<####bop############bop#############opbo####
+<oppppbopbopb##booboppoppopb##bopbopbopbopb#
+<bopooppopbop##obppbopoopoop##pbopbopbopbop#
 #pb###oopopbo##obbopbopbopbb##op###bobbobbo#
-#poboobbobopboppo##opbopbbob##bobbbpbbpbppb#
-#bopbppbopbbpbopb##bopbppbopbopbopbopb#oobp#
-#pbopbbbbobboboop##pbopbopbopbopboppop#ppbo#
+#poboobbobopboppo##opbopbbob##bobbbpbbpbppb>
+#bopbppbopbbpbopb##bopbppbopbopbopbopb#oobp>
+#pbopbbbbobboboop##pbopbopbopbopboppop#ppbo>
 #opoopbbpbopp##oo##oppopbobpopbopbpobb#oopb#
 #boopopooopbo##pb##bopboppob##pbopbooo#pbop#
 #pbopbopb##bp##opbopbo####bo##bpbopbopboppo#
 #opbopbop##pb##boobopbppbopb##bopoopbopbobb#
 #bopbopbopbob##pbobbopbopbbp##bbopbbpboboop#
 #pbbooopoopbo##bpbopbopbopbo##obbopbopbopbb#
-############################################"
+####################vvvv####################"
 spawn = Vector2i(5, 21)
 exit_cell = Vector2i(39, 5)
 cache_cell = Vector2i(-1, -1)

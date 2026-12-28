@@ -14,6 +14,8 @@ func present(heading: String, details: String, action: String, cancel: String = 
 	%Accept.pressed.connect(_answer.bind(true))
 	%Cancel.pressed.connect(_answer.bind(false))
 	UIManager.push_panel_node(self)
+	var prev: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	UICursor.restore_focus_on_exit(self, prev)
 	if %Cancel.visible:
 		%Cancel.grab_focus()
 	else:

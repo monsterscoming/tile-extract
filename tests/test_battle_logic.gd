@@ -1,6 +1,6 @@
 extends SceneTree
 ## 项目层回归：战斗（D2）—— 关卡加载（满铺色块）、移动与回合流转、四消（主角万能格 /
-## 多色同消 / 主角格重刷 / 重刷保底）、攻击耗能/击杀/胜负/闪避增伤、敌人意图、
+## 多色同消 / 消掉留空白格不重刷 / 引力墙向墙压紧 / 自然连击）、攻击耗能/击杀/胜负/闪避增伤、敌人意图、
 ## 交锋窗口判定（闪避/命中/打空）、空格弹反（耗 1 能量、仅红区内、只受能量限制）、每敌方阶段 1 次借步额度、胜利奖励、补给。
 ## Run: godot --headless --path . --script res://tests/test_battle_logic.gd
 
@@ -16,10 +16,15 @@ func _process(_delta: float) -> bool:
 	failures += _t_setup_loads_level()
 	failures += _t_move_wall_noop_and_turn_flow()
 	failures += _t_four_match_wildcard_connects_two_sides()
-	failures += _t_four_match_multi_color_and_player_cell_rerolls()
+	failures += _t_four_match_requires_straight_line()
+	failures += _t_four_match_multi_color_and_player_cell_blanks()
 	failures += _t_move_four_match_integration()
-	failures += _t_reroll_chain_gate_controls_next_match()
-	failures += _t_chain_is_gated_and_capped()
+	failures += _t_finite_tiles_leave_blanks_without_refill()
+	failures += _t_gravity_pulls_tiles_to_wall()
+	failures += _t_gravity_opposite_walls_nearest_and_tie()
+	failures += _t_gravity_respects_range()
+	failures += _t_gravity_creates_natural_chain()
+	failures += _t_gravity_walls_parse_and_block()
 	failures += _t_match_resolved_event_payload()
 	failures += _t_board_match_fx_lifecycle()
 	failures += _t_attack_energy_damage_kill_and_win()
@@ -35,6 +40,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_window_borrow_and_enemy_resolution()
 	failures += _t_victory_grants_reward_once()
 	failures += _t_setup_brings_consumables_into_loadout()
+	failures += _t_loadout_caps_at_four_slots()
 	failures += _t_use_consumable_heals_and_consumes_from_backpack()
 	failures += _t_use_consumable_aoe_damages_all_enemies()
 	failures += _t_use_consumable_invalid_slot_is_noop()
@@ -89,7 +95,11 @@ func _load_board(architecture: GxArchitecture, rows: Array[String], player: Vect
 		var row: String = rows[y]
 		for x: int in range(row.length()):
 			var pos := Vector2i(x, y)
-			match row.substr(x, 1):
+			var glyph: String = row.substr(x, 1)
+			if BattleModel.GRAVITY_PULL.has(glyph):
+				model.add_gravity_wall(pos, glyph)
+				continue
+			match glyph:
 				"#":
 					model.add_wall(pos)
 				"b":
@@ -195,21 +205,24 @@ func _t_four_match_wildcard_connects_two_sides() -> int:
 		"######",
 	]
 	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
-	# 玩家从 (3,1) 下到 (3,2)：左 (2,2),(1,2) 两橙 + 右 (4,2) 一橙，经主角汇合
+	# 玩家从 (3,1) 下到 (3,2)：同一横排左 (2,2),(1,2) 两橙 + 右 (4,2) 一橙，与主角连成横向 4 连
 	var target := Vector2i(3, 2)
 	var matches: Dictionary = system.find_player_matches(model, target)
 	if not matches.has("orange"):
-		return _fail("2 orange on the left + 1 on the right through the player should form a four-match")
+		return _fail("2 orange on the left + 1 on the right in the same row should form a horizontal four-match")
 	if matches.has("blue") or matches.has("purple"):
-		return _fail("only orange reaches 3 tiles next to the player in this layout")
+		return _fail("only orange forms a straight 4-line through the player in this layout")
 	var cells: Array = matches["orange"]
 	if cells.size() != 3:
 		return _fail("orange group should be 3 tiles (+ player = 4), got %d" % cells.size())
 	for expected: Vector2i in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(4, 2)]:
 		if not cells.has(expected):
 			return _fail("orange group should include %s" % str(expected))
-	# 结算：清 3 个橙 + 主角格，主角格也被重刷
-	var result: Dictionary = system.clear_and_refill_matches(model, matches, target)
+	# 结算：清 3 个橙 + 主角格；清掉的格子原地变空白格（不重刷、不生成新色块）
+	var before_count: int = model.get_charge_cells().size()
+	GxWriteGuard.begin()
+	var result: Dictionary = system.clear_and_settle_matches(model, matches, target)
+	GxWriteGuard.end()
 	if int(result.get("cleared", -1)) != 3:
 		return _fail("clear should count 3 cleared color tiles (excluding the player cell), got %s" % str(result.get("cleared")))
 	if String(result.get("main_color", "")) != "orange":
@@ -218,32 +231,74 @@ func _t_four_match_wildcard_connects_two_sides() -> int:
 	if cleared_cells.size() != 4 or not cleared_cells.has(target):
 		return _fail("cleared set should include the 3 tiles plus the player cell (%s)" % str(cleared_cells))
 	for cell: Vector2i in cleared_cells:
-		if model.tile_color(cell) == "":
-			return _fail("cleared cell %s should be rerolled to a color, not left empty" % str(cell))
-	if not system.has_any_match_potential(model):
-		return _fail("rerolled board must keep at least one four-match spot")
+		if model.tile_color(cell) != "":
+			return _fail("cleared cell %s should stay a blank tile (no refill), got '%s'" % [str(cell), model.tile_color(cell)])
+	if model.get_charge_cells().size() != before_count - 4:
+		return _fail("clearing must not spawn any new color tile: colored %d -> %d (expected %d)" % [before_count, model.get_charge_cells().size(), before_count - 4])
 	return 0
 
 
-## 多色同时满足 → 一起消；主角脚下格也参与重刷；并列时主色按 蓝 > 橙 > 紫。
-func _t_four_match_multi_color_and_player_cell_rerolls() -> int:
+## 新规则：只认横或竖一条直线上的 4 个（主角万能格占 1 格）；十字 / L 形弯折不算，另一轴的色块不并入。
+func _t_four_match_requires_straight_line() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	var cross: Array[String] = [
+		"#####",
+		"##o##",
+		"#o?o#",
+		"##o##",
+		"#####",
+	]
+	var model: BattleModel = _load_board(architecture, cross, Vector2i(2, 2))
+	var matches: Dictionary = system.find_player_matches(model, Vector2i(2, 2))
+	if not matches.is_empty():
+		return _fail("a cross around the player must not match under straight-line rules, got %s" % str(matches.keys()))
+	var vertical: Array[String] = [
+		"#####",
+		"##b##",
+		"#obo#",
+		"##b##",
+		"##b##",
+		"#####",
+	]
+	model = _load_board(architecture, vertical, Vector2i(2, 2))
+	matches = system.find_player_matches(model, Vector2i(2, 2))
+	if not matches.has("blue"):
+		return _fail("1 blue above + 2 blue below the player should form a vertical four-match")
+	if matches.has("orange"):
+		return _fail("orange tiles on the sides must not join a vertical match")
+	var cells: Array = matches["blue"]
+	if cells.size() != 3:
+		return _fail("vertical line should be exactly 3 blue tiles (+ player = 4), got %d (%s)" % [cells.size(), str(cells)])
+	for expected: Vector2i in [Vector2i(2, 1), Vector2i(2, 3), Vector2i(2, 4)]:
+		if not cells.has(expected):
+			return _fail("blue line cells should include %s, got %s" % [str(expected), str(cells)])
+	return 0
+
+
+## 多色同时满足 → 一起消（横向一条 + 竖向一条各自成 4 连）；清掉后都留空白格，不生成新色块；并列时主色按 蓝 > 橙 > 紫。
+func _t_four_match_multi_color_and_player_cell_blanks() -> int:
 	var architecture := _make_architecture()
 	var system := architecture.get_system(BattleSystem) as BattleSystem
 	var rows: Array[String] = [
 		"#######",
 		"###b###",
-		"#oopbbo#",
-		"###o###",
+		"#oopo##",
+		"###b###",
+		"###b###",
 		"#######",
 	]
 	var model: BattleModel = _load_board(architecture, rows, Vector2i(2, 2))
 	var target := Vector2i(3, 2)
 	var matches: Dictionary = system.find_player_matches(model, target)
 	if not matches.has("orange") or not matches.has("blue"):
-		return _fail("both orange (left/up) and blue (right/up) reach 3 tiles, got %s" % str(matches.keys()))
+		return _fail("horizontal orange line + vertical blue line through the player should both reach 4, got %s" % str(matches.keys()))
 	if matches.has("purple"):
 		return _fail("purple should not match here (player cell color is ignored)")
-	var result: Dictionary = system.clear_and_refill_matches(model, matches, target)
+	var before_count: int = model.get_charge_cells().size()
+	GxWriteGuard.begin()
+	var result: Dictionary = system.clear_and_settle_matches(model, matches, target)
+	GxWriteGuard.end()
 	if int(result.get("cleared", -1)) != 6:
 		return _fail("both colors should clear together (3 + 3 = 6 tiles), got %s" % str(result.get("cleared")))
 	var counts: Dictionary = result.get("color_counts", {})
@@ -254,8 +309,14 @@ func _t_four_match_multi_color_and_player_cell_rerolls() -> int:
 	var cleared_cells: Array = result.get("cleared_cells", [])
 	if cleared_cells.size() != 7 or not cleared_cells.has(target):
 		return _fail("cleared set should be 6 tiles + player cell = 7, got %d" % cleared_cells.size())
-	if not system.has_any_match_potential(model):
-		return _fail("rerolled board must keep at least one four-match spot")
+	var removed_colored: int = 0
+	for cell: Vector2i in cleared_cells:
+		if String(result.get("before_colors", {}).get(cell, "")) != "":
+			removed_colored += 1
+		if model.tile_color(cell) != "":
+			return _fail("cleared cell %s should become a blank tile, got '%s'" % [str(cell), model.tile_color(cell)])
+	if model.get_charge_cells().size() != before_count - removed_colored:
+		return _fail("clearing must not spawn new color tiles (%d -> %d, removed %d)" % [before_count, model.get_charge_cells().size(), removed_colored])
 	return 0
 
 
@@ -298,90 +359,246 @@ func _t_move_four_match_integration() -> int:
 		return _fail("move should log a 四消 event, got %s" % str(logs))
 	if not first_log_hammer:
 		return _fail("first match should clear orange and equip the hammer (战锤), logs: %s" % str(logs))
-	if model.energy < BattleModel.ENERGY_MAX and not system.find_player_matches(model, model.player_pos).is_empty():
+	if system.find_player_matches(model, model.player_pos).is_empty() != true:
 		return _fail("after the cascade loop finishes, no four-match should remain at the player's cell")
-	if not system.has_any_match_potential(model):
-		return _fail("board must keep at least one four-match spot after clearing")
+	# 被清掉的格子留空白格（这张盘没有引力墙，所以原地都是空白）
+	for cell: Vector2i in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)]:
+		if model.tile_color(cell) != "":
+			return _fail("cleared cell %s should be a blank tile, got '%s'" % [str(cell), model.tile_color(cell)])
 	return 0
 
 
-## 连击闸门（重刷口径）：keep_chain=false 时重刷避开主角脚下的四消且盘面仍有解；
-## keep_chain=true 时保底在主角脚下再凑出一次四消（连击继续）。
-func _t_reroll_chain_gate_controls_next_match() -> int:
+## 有限色块：消掉的格子留空白格（可走、无颜色、不参与四消），不再随机生成新色块。
+func _t_finite_tiles_leave_blanks_without_refill() -> int:
 	var architecture := _make_architecture()
 	var system := architecture.get_system(BattleSystem) as BattleSystem
 	var rows: Array[String] = [
 		"#######",
-		"#bopbo#",
-		"#opbop#",
-		"#bopbo#",
-		"#opbop#",
+		"###b###",
+		"#oopo##",
+		"###b###",
+		"###b###",
 		"#######",
 	]
-	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 2))
-	var hub := Vector2i(3, 2)
-	var matches: Dictionary = {"blue": [Vector2i(2, 2), Vector2i(3, 1), Vector2i(4, 2)]}
-	for seed_value: int in range(1, 11):
-		model.rng.seed = seed_value
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(2, 2))
+	var target := Vector2i(3, 2)
+	var matches: Dictionary = system.find_player_matches(model, target)
+	if not matches.has("orange") or not matches.has("blue"):
+		return _fail("setup should match orange horizontally and blue vertically, got %s" % str(matches.keys()))
+	var before_count: int = model.get_charge_cells().size()
+	GxWriteGuard.begin()
+	var result: Dictionary = system.clear_and_settle_matches(model, matches, target)
+	GxWriteGuard.end()
+	var cleared_cells: Array = result.get("cleared_cells", [])
+	for cell: Vector2i in cleared_cells:
+		if model.tile_color(cell) != "":
+			return _fail("cleared cell %s must stay blank, got '%s'" % [str(cell), model.tile_color(cell)])
+		# 空白格可走
+		if not system.is_free_cell(model, cell) and cell != model.player_pos:
+			return _fail("blank cleared cell %s should be walkable" % str(cell))
+	# 没有任何新色块出现：剩下的带色格 = 原来的色块减去被清掉的带色格
+	var removed_colored: int = 0
+	var before_colors: Dictionary = result.get("before_colors", {})
+	for cell: Vector2i in cleared_cells:
+		if String(before_colors.get(cell, "")) != "":
+			removed_colored += 1
+	if model.get_charge_cells().size() != before_count - removed_colored:
+		return _fail("no new color tiles should spawn after a clear: %d -> %d (removed %d colored)" % [before_count, model.get_charge_cells().size(), removed_colored])
+	# 空白格不参与四消：把主角放到空白格上不应该凭空凑出四消
+	for cell: Vector2i in cleared_cells:
+		if cell == target:
+			continue
 		GxWriteGuard.begin()
-		system.clear_and_refill_matches(model, matches, hub, false)
+		model.set_player_pos(cell)
 		GxWriteGuard.end()
-		if not system.find_player_matches(model, hub).is_empty():
-			return _fail("keep_chain=false must reroll so the player's cell has no immediate match (seed %d)" % seed_value)
-		if not system.has_any_match_potential(model):
-			return _fail("keep_chain=false must still keep at least one match spot on the board (seed %d)" % seed_value)
-		GxWriteGuard.begin()
-		system.clear_and_refill_matches(model, matches, hub, true)
-		GxWriteGuard.end()
-		if system.find_player_matches(model, hub).is_empty():
-			return _fail("keep_chain=true must guarantee another match at the player's cell (seed %d)" % seed_value)
-		if not system.has_any_match_potential(model):
-			return _fail("keep_chain=true board must still have a match spot (seed %d)" % seed_value)
+		if not system.find_player_matches(model, cell).is_empty():
+			return _fail("blank cell %s must not form a four-match" % str(cell))
 	return 0
 
 
-## 连击概率闸门 + 上限：40 个随机种子下每次移动最多 1 + 连击（<= MAX_CHAIN 步），平均段数接近 1/(1-0.25)。
-func _t_chain_is_gated_and_capped() -> int:
+## 引力结算基础：下方 v 墙把同列色块向下压紧（空隙留在远离墙的上方）；左侧 < 墙把同行色块向左压紧。
+func _t_gravity_pulls_tiles_to_wall() -> int:
 	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	# 1) 向下：b 在 (1,1)，p 在 (1,3)，(1,2) 空，(1,4) 是 v 墙 → p 贴墙不动，b 滑到 (1,2) 紧挨 p
 	var rows: Array[String] = [
+		"#####",
+		"#b.##",
+		"#..##",
+		"#p.##",
+		"#v.##",
+		"#####",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(2, 1))
+	GxWriteGuard.begin()
+	var settled: Dictionary = system.settle_gravity(model)
+	GxWriteGuard.end()
+	if model.tile_color(Vector2i(1, 2)) != "blue" or model.tile_color(Vector2i(1, 1)) != "":
+		return _fail("v wall should pull the blue tile down into (1,2); got (1,1)='%s' (1,2)='%s'" % [model.tile_color(Vector2i(1, 1)), model.tile_color(Vector2i(1, 2))])
+	if model.tile_color(Vector2i(1, 3)) != "purple":
+		return _fail("the purple tile already next to the wall should stay at (1,3)")
+	var moves: Array = settled.get("moves", [])
+	if moves.size() != 1:
+		return _fail("only the blue tile should move, got %d move(s): %s" % [moves.size(), str(moves)])
+	if moves[0].get("from", Vector2i.ZERO) != Vector2i(1, 1) or moves[0].get("to", Vector2i.ZERO) != Vector2i(1, 2) or String(moves[0].get("color", "")) != "blue":
+		return _fail("move record should be (1,1)->(1,2) blue, got %s" % str(moves[0]))
+	if model.tile_color(Vector2i(2, 1)) != "" or model.tile_color(Vector2i(2, 3)) != "":
+		return _fail("other columns must not be affected by a wall in column 1")
+	# 2) 向左：< 墙在 (1,1) 左侧，行内 b 在 (2,1)（贴墙），p 在 (4,1)，(3,1) 空 → p 滑到 (3,1)
+	rows = [
 		"######",
-		"#b#b##",
-		"#oopo#",
-		"#b#b##",
+		"#<b.p#",
+		"#....#",
 		"######",
 	]
-	var total_combos: int = 0
-	var max_seen: int = 0
-	var seeds: int = 40
-	for seed_value: int in range(1, seeds + 1):
-		var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+	model = _load_board(architecture, rows, Vector2i(1, 2))
+	GxWriteGuard.begin()
+	system.settle_gravity(model)
+	GxWriteGuard.end()
+	if model.tile_color(Vector2i(2, 1)) != "blue":
+		return _fail("blue next to the < wall should stay at (2,1)")
+	if model.tile_color(Vector2i(3, 1)) != "purple" or model.tile_color(Vector2i(4, 1)) != "":
+		return _fail("< wall should pull the purple tile left into (3,1); got (3,1)='%s' (4,1)='%s'" % [model.tile_color(Vector2i(3, 1)), model.tile_color(Vector2i(4, 1))])
+	return 0
+
+
+## 同一行左右两侧都有引力墙：离哪边近往哪边滑，距离相等不动。
+func _t_gravity_opposite_walls_nearest_and_tie() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	# 9 宽：x1 是 < 墙，x7 是 > 墙，中间 x2..x6 五个格，正中间 x4 到两墙距离都是 3
+	var rows: Array[String] = [
+		"#########",
+		"#<...o.>#",
+		"#<..b..>#",
+		"#<.p...>#",
+		"#########",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(4, 3))
+	GxWriteGuard.begin()
+	var settled: Dictionary = system.settle_gravity(model)
+	GxWriteGuard.end()
+	# 行 1：o 在 x5 → 离右墙近 → 滑到 x6 贴墙
+	if model.tile_color(Vector2i(6, 1)) != "orange" or model.tile_color(Vector2i(5, 1)) != "":
+		return _fail("orange at (5,1) is nearer the right wall and should slide to (6,1); got (5,1)='%s' (6,1)='%s'" % [model.tile_color(Vector2i(5, 1)), model.tile_color(Vector2i(6, 1))])
+	# 行 2：b 在正中 x4 → 到两墙等距 → 不动
+	if model.tile_color(Vector2i(4, 2)) != "blue":
+		return _fail("equidistant tile at (4,2) must not move, got '%s'" % model.tile_color(Vector2i(4, 2)))
+	# 行 3：p 在 x3 → 离左墙近 → 滑到 x2 贴墙
+	if model.tile_color(Vector2i(2, 3)) != "purple" or model.tile_color(Vector2i(3, 3)) != "":
+		return _fail("purple at (3,3) is nearer the left wall and should slide to (2,3); got (2,3)='%s' (3,3)='%s'" % [model.tile_color(Vector2i(2, 3)), model.tile_color(Vector2i(3, 3))])
+	var moved_cells: Array[String] = []
+	for m: Dictionary in settled.get("moves", []):
+		moved_cells.append("%s->%s" % [str(m.get("from", Vector2i.ZERO)), str(m.get("to", Vector2i.ZERO))])
+	if moved_cells.has("(4, 2)->(4, 2)") or moved_cells.size() != 2:
+		return _fail("only orange and purple should move (2 moves), got %s" % str(moved_cells))
+	return 0
+
+
+## 引力墙作用范围：只吸距离 ≤ GRAVITY_RANGE（10 格）的色块，更远的原地不动。
+func _t_gravity_respects_range() -> int:
+	var architecture := _make_architecture()
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	if BattleSystem.GRAVITY_RANGE != 10:
+		return _fail("gravity range should be 10, got %d" % BattleSystem.GRAVITY_RANGE)
+	# 高 14：底行 y13 是 v 墙；o 在 y3（距离 10，会被吸到底部 y12），b 在 y1（距离 12，超出范围不动）
+	var rows: Array[String] = [
+		"###",
+		"#b#",
+		"#.#",
+		"#o#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#.#",
+		"#v#",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(1, 2))
+	GxWriteGuard.begin()
+	system.settle_gravity(model)
+	GxWriteGuard.end()
+	if model.tile_color(Vector2i(1, 12)) != "orange" or model.tile_color(Vector2i(1, 3)) != "":
+		return _fail("orange at distance 10 from the v wall should be pulled to (1,12); got (1,3)='%s' (1,12)='%s'" % [model.tile_color(Vector2i(1, 3)), model.tile_color(Vector2i(1, 12))])
+	if model.tile_color(Vector2i(1, 1)) != "blue":
+		return _fail("blue at distance 12 exceeds the 10-cell range and must stay at (1,1), got '%s'" % model.tile_color(Vector2i(1, 1)))
+	return 0
+
+
+## 自然连击：消除 + 引力滑落之后，主角脚下若自然又成四连就继续消（不掷概率、无保底）；没有就结束。
+func _t_gravity_creates_natural_chain() -> int:
+	var rows: Array[String] = [
+		"#######",
+		"##o####",
+		"#bpb.b>",
+		"##o####",
+		"##o####",
+		"#######",
+	]
+	# 第一步：竖向 3 橙 + 主角（2,2）→ 清掉；随后同一行的 > 墙把 3 个蓝块向右压紧，自然凑成横向四连 → 第二步消蓝
+	for seed_value: int in range(1, 6):
+		var architecture := _make_architecture()
+		var model: BattleModel = _load_board(architecture, rows, Vector2i(2, 1))
 		model.rng.seed = seed_value
-		var counter: Dictionary = {"n": 0}
-		var handler := func(_event: MatchResolvedEvent) -> void:
-			counter["n"] = int(counter["n"]) + 1
+		var events: Array[MatchResolvedEvent] = []
+		var handler := func(event: MatchResolvedEvent) -> void:
+			events.append(event)
 		architecture.register_event(MatchResolvedEvent, handler)
 		architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
 		architecture.unregister_event(MatchResolvedEvent, handler)
-		var count: int = int(counter["n"])
-		if count < 1:
-			return _fail("moving into the orange four-match should still resolve at least once (seed %d)" % seed_value)
-		if count > MovePlayerCommand.MAX_CHAIN:
-			return _fail("chain must be capped at MAX_CHAIN=%d, got %d (seed %d)" % [MovePlayerCommand.MAX_CHAIN, count, seed_value])
-		if not architecture.get_system(BattleSystem).find_player_matches(model, model.player_pos).is_empty():
-			return _fail("no four-match should remain at the player's cell after the cascade (seed %d)" % seed_value)
-		total_combos += count
-		max_seen = maxi(max_seen, count)
-	if max_seen < 2:
-		return _fail("with a 25%% gate over %d seeds at least one multi-step chain should happen, max seen %d" % [seeds, max_seen])
-	if max_seen > MovePlayerCommand.MAX_CHAIN:
-		return _fail("max chain length should respect MAX_CHAIN")
-	var avg: float = float(total_combos) / float(seeds)
-	if avg > 1.8:
-		return _fail("average combo count %.2f is too high; chain gate should keep it near 1.3" % avg)
+		if events.size() != 2:
+			return _fail("gravity should naturally create a second match (2 combos), got %d (seed %d)" % [events.size(), seed_value])
+		if events[0].combo != 1 or events[0].main_color != "orange" or events[1].combo != 2 or events[1].main_color != "blue":
+			return _fail("chain should be combo1 orange -> combo2 blue, got %s -> %s (seed %d)" % [events[0].main_color, events[1].main_color, seed_value])
+		if events[0].moves.is_empty():
+			return _fail("first match should report gravity moves in the event")
+		if model.energy != 6:
+			return _fail("two 3-tile clears should grant 6 energy, got %d (seed %d)" % [model.energy, seed_value])
+		var system := architecture.get_system(BattleSystem) as BattleSystem
+		if not system.find_player_matches(model, model.player_pos).is_empty():
+			return _fail("no match should remain at the player's cell after the chain ends")
+		if events.size() > MovePlayerCommand.MAX_CHAIN:
+			return _fail("chain must be capped at MAX_CHAIN=%d" % MovePlayerCommand.MAX_CHAIN)
 	return 0
 
 
-## 四消结算事件：每一步连击发一次，带全"清哪些格 / 旧色 / 新色 / 装备 / 能量"，供表现层回放动画。
+## 地形里的引力墙字符：RaidRoom 校验接受 v ^ < > 并当作墙（不可站立）；SetupBattleCommand 会把它登记成引力墙。
+func _t_gravity_walls_parse_and_block() -> int:
+	var room := (load("res://core/data/relay.tres") as RaidRoom).duplicate(true) as RaidRoom
+	if not room.problem().is_empty():
+		return _fail("relay with gravity walls should be a valid room: %s" % room.problem())
+	var broken := room.duplicate(true) as RaidRoom
+	broken.terrain = broken.terrain.replace("v", "x")
+	if broken.problem().is_empty():
+		return _fail("RaidRoom.problem must reject unknown terrain symbols like 'x'")
+	var architecture := _make_architecture()
+	architecture.send_command(SetupBattleCommand.new("gravity_room", room))
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	if not model.is_gravity_wall(Vector2i(2, 7)):
+		return _fail("relay bottom border x=2 should be registered as a gravity wall")
+	if model.gravity_kind(Vector2i(2, 7)) != "v" or model.gravity_pull(Vector2i(2, 7)) != Vector2i(0, 1):
+		return _fail("gravity wall at (2,7) should be kind 'v' pulling down, got kind='%s' pull=%s" % [model.gravity_kind(Vector2i(2, 7)), str(model.gravity_pull(Vector2i(2, 7)))])
+	if not model.is_wall(Vector2i(2, 7)):
+		return _fail("a gravity wall must also count as a wall")
+	if system.is_free_cell(model, Vector2i(2, 7)):
+		return _fail("player must not be able to stand on a gravity wall")
+	if model.tile_color(Vector2i(2, 7)) != "":
+		return _fail("a gravity wall cell must not hold a color tile")
+	# 边界外沿的其它方向字符也要能读到
+	if model.gravity_kind(Vector2i(0, 3)) != "<" or model.gravity_kind(Vector2i(11, 2)) != ">":
+		return _fail("relay left/right border gravity walls should load as '<' and '>', got '%s' / '%s'" % [model.gravity_kind(Vector2i(0, 3)), model.gravity_kind(Vector2i(11, 2))])
+	var gravity_cells: Dictionary = model.get_gravity_cells()
+	if gravity_cells.size() != 8:
+		return _fail("relay should have 8 gravity walls (4 bottom + 2 left + 2 right), got %d" % gravity_cells.size())
+	return 0
+
+
+## 四消结算事件：每一步连击发一次，带全"清哪些格 / 旧色 / 新色 / 滑落去向 / 装备 / 能量"，供表现层回放动画。
 func _t_match_resolved_event_payload() -> int:
 	var architecture := _make_architecture()
 	var rows: Array[String] = [
@@ -420,8 +637,8 @@ func _t_match_resolved_event_payload() -> int:
 		if not first.before_colors.has(cell) or not first.after_colors.has(cell):
 			return _fail("before/after colors must cover every cleared cell; missing %s" % str(cell))
 		var after: String = String(first.after_colors[cell])
-		if after != "blue" and after != "orange" and after != "purple":
-			return _fail("after_colors cell %s should be rerolled into a valid color, got '%s'" % [str(cell), after])
+		if after != "":
+			return _fail("after_colors cell %s should be blank (no refill) on a board without gravity walls, got '%s'" % [str(cell), after])
 	for i: int in range(events.size()):
 		if events[i].combo != i + 1:
 			return _fail("combo should increase sequentially from 1, event %d has %d" % [i, events[i].combo])
@@ -1046,6 +1263,30 @@ func _t_setup_brings_consumables_into_loadout() -> int:
 		return _fail("loadout should contain ration and tape, got %s" % str(def_ids))
 	if def_ids.has("gear"):
 		return _fail("loadout must not include non-consumable items like gear")
+	return 0
+
+
+## 快捷补给扩到 4 格：背包里超过 4 件消耗品时只带前 4 件。
+func _t_loadout_caps_at_four_slots() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	for i: int in range(5):
+		backpack.add_item({"uid": 300 + i, "def_id": "tape" if i % 2 == 1 else "ration", "x": i, "y": 0, "rotated": false})
+	GxWriteGuard.end()
+	architecture.send_command(SetupBattleCommand.new("demo_room"))
+	var model := architecture.get_model(BattleModel) as BattleModel
+	var loadout: Array[Dictionary] = model.get_loadout()
+	if SetupBattleCommand.MAX_LOADOUT != 4:
+		return _fail("MAX_LOADOUT should be 4, got %d" % SetupBattleCommand.MAX_LOADOUT)
+	if loadout.size() != 4:
+		return _fail("loadout should cap at 4 consumables, got %d" % loadout.size())
+	var uids: Array[int] = []
+	for item: Dictionary in loadout:
+		uids.append(int(item.get("uid", -1)))
+	for expected: int in [300, 301, 302, 303]:
+		if not uids.has(expected):
+			return _fail("loadout should keep first 4 consumables in pack order, got %s" % str(uids))
 	return 0
 
 

@@ -43,3 +43,13 @@ func _on_execute() -> void:
 			pack.remove_by_uid(uid)
 	m.report = {"success": success, "cause": cause, "names": names, "value": value, "bonus": bonus, "turn": m.turn, "remaining": pack.item_count()}
 	m.set_phase("extracted" if success else "lose")
+	var searched := 0
+	var loot := get_model(LootModel) as LootModel
+	for chest: Dictionary in m.get_chests():
+		var container := loot.get_container(int(chest.get("container_id", -1)))
+		if bool(container.get("searched", false)):
+			searched += 1
+	var event := RaidFinishedEvent.new()
+	event.success = success
+	event.metrics = {"extract": 1, "items": names.size(), "value": value, "search": searched}
+	send_event(event)
