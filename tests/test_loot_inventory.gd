@@ -20,6 +20,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_containers_have_own_lists_and_reopen_costs_no_turns()
 	failures += _t_roll_tiers_are_bounded()
 	failures += _t_pickup_respects_capacity_and_removes_pending()
+	failures += _t_pickup_loot_at_cell_with_rotation()
 	failures += _t_move_command_rejects_overlap_and_accepts_valid()
 	failures += _t_store_and_take_roundtrip()
 	failures += _t_summary_query_counts_cells_and_value()
@@ -285,6 +286,33 @@ func _t_pickup_respects_capacity_and_removes_pending() -> int:
 	if loot_model.get_loot(0).size() != 1:
 		return _fail("an out-of-range loot index must be a no-op")
 	return 0
+
+func _t_pickup_loot_at_cell_with_rotation() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	architecture.send_command(RegisterContainerCommand.new(0, "white"))
+	GxWriteGuard.begin()
+	loot_model.add_loot(0, {"uid": 401, "def_id": "bolt"})
+	GxWriteGuard.end()
+	# 指定坐标 + 旋转：放到 (4,0) → 2x1
+	architecture.send_command(PickupLootCommand.new(0, 0, 4, 0, true))
+	var item: Dictionary = backpack.item_by_uid(401)
+	if item.is_empty():
+		return _fail("PickupLootCommand with a cell target should place the item")
+	if int(item.get("x", -1)) != 4 or int(item.get("y", -1)) != 0 or not bool(item.get("rotated", false)):
+		return _fail("the picked loot should land at (4,0) with rotated=true")
+	if not loot_model.get_loot(0).is_empty():
+		return _fail("the picked item should leave the container list")
+	# 越界落点（旋转后 2x1 放到 x=5）：拒绝，物品留在容器列表
+	GxWriteGuard.begin()
+	loot_model.add_loot(0, {"uid": 402, "def_id": "bolt"})
+	GxWriteGuard.end()
+	architecture.send_command(PickupLootCommand.new(0, 0, 5, 0, true))
+	if loot_model.get_loot(0).size() != 1:
+		return _fail("an out-of-bounds cell target must refuse the pickup")
+	return 0
+
 
 func _t_move_command_rejects_overlap_and_accepts_valid() -> int:
 	var architecture := _make_architecture()

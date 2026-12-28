@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scenes/ui/search_ring.gd" id="2_ring"]
@@ -10,6 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/icons/containers/blue.png" id="8_containers_blue"]
 [ext_resource type="Texture2D" path="res://assets/icons/containers/purple.png" id="9_containers_purple"]
 [ext_resource type="Texture2D" path="res://assets/icons/containers/gold.png" id="10_containers_gold"]
+[ext_resource type="Script" path="res://scenes/ui/loot_grid_view.gd" id="11_loot_grid"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -122,6 +123,8 @@ autowrap_mode = 3
 text = "当前容器：未选择"
 
 [node name="RingCenter" type="CenterContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -134,14 +137,18 @@ script = ExtResource("2_ring")
 
 [node name="LootTitle" type="Label" parent="Root/Margin/Column/Body/SearchPanel"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 autowrap_mode = 3
-text = "搜到的物品（先点上方容器）"
+text = ""
 
-[node name="LootList" type="VBoxContainer" parent="Root/Margin/Column/Body/SearchPanel"]
+[node name="LootGrid" type="Control" parent="Root/Margin/Column/Body/SearchPanel"]
 unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(252, 60)
 layout_mode = 2
-theme_override_constants/separation = 4
+mouse_filter = 0
+script = ExtResource("11_loot_grid")
 
 [node name="BackpackPanel" type="VBoxContainer" parent="Root/Margin/Column/Body"]
 layout_mode = 2

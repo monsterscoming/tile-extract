@@ -1,16 +1,18 @@
 extends GxControllerNode
 ## 搜刮 / 背包 / 仓库 演示界面。
-## 节点占位全部在 scenes/main.tscn（可在编辑器里调大小与位置，容器是 ContainerSlot 占位场景实例）。
-## 本脚本只做：读状态、bind、register_event、send_command / send_query，以及把拖拽结果翻译成命令。
+## 流程：点容器 → 先显示转圈（搜索环，自动推进回合）→ 搜完显示该容器自己的物品格子（LootGrid）。
+## 节点占位全部在 scenes/main.tscn（容器是 ContainerSlot 占位场景实例），本脚本只做
+## 读状态、bind、register_event、send_command / send_query，以及把拖拽结果翻译成命令。
 
 @onready var _root: Control = %Root
 @onready var _turn_label: Label = %TurnLabel
 @onready var _reset_button: Button = %ResetButton
 @onready var _containers_flow: HFlowContainer = %ContainersFlow
 @onready var _tier_status: Label = %TierStatus
+@onready var _ring_center: CenterContainer = %RingCenter
 @onready var _ring: SearchRingView = %SearchRing
 @onready var _loot_title: Label = %LootTitle
-@onready var _loot_list: VBoxContainer = %LootList
+@onready var _loot_grid: LootGridView = %LootGrid
 @onready var _backpack_view: BackpackView = %BackpackGrid
 @onready var _summary_label: Label = %SummaryLabel
 @onready var _store_all_button: Button = %StoreAllButton
@@ -48,13 +50,14 @@ func _on_controller_ready() -> void:
 	_backpack_view.can_place = Callable(self, "_can_place")
 	_backpack_view.item_dropped.connect(_on_backpack_item_dropped)
 	_stash_panel.stash_drop_requested.connect(_on_stash_drop_requested)
+	_loot_grid.loot_clicked.connect(_on_loot_grid_clicked)
 	bind(_backpack.revision, _on_model_changed)
 	bind(_stash.revision, _on_model_changed)
 	bind(_loot.revision, _on_model_changed)
 	register_event(SearchProgressedEvent, _on_search_progressed)
 	register_event(LootFoundEvent, _on_loot_found)
 	_refresh()
-	_set_log("点上方任意容器，会打开它自己的物品列表并自动推进回合；再点已搜完的容器只看列表、不再扣回合。背包里拖拽移动、拖拽中按 R 旋转；背包物品拖进右侧仓库即存入。")
+	_set_log("点上方任意容器：先转圈（回合自动推进），转完显示它自己的物品格子；格子里的物品点一下或拖到背包格子即可带走。已搜完的容器再点只看格子、不扣回合。")
 
 
 func _make_theme() -> Theme:
@@ -93,40 +96,8 @@ func _on_model_changed(_value: int) -> void:
 
 func _refresh() -> void:
 	_turn_label.text = "回合：%d" % _loot.turns_used
-
-	var active_id: int = int(_loot.active_container_id.get_value())
-	var active: Dictionary = _loot.get_active_container()
-	if active.is_empty():
-		_tier_status.text = "当前容器：未点选（点上方任意容器打开它的列表）"
-		_loot_title.text = "搜到的物品（先点上方容器）"
-	else:
-		var tier: String = String(active.get("tier", ""))
-		var container: Dictionary = LootCatalog.container_def(tier)
-		var state_text: String = "已搜完" if bool(active.get("searched", false)) else "搜索中"
-		_tier_status.text = "当前容器：%s（%d 回合）· %s %d / %d" % [
-			String(container.get("name", tier)), int(active.get("total", 0)),
-			state_text, int(active.get("done", 0)), int(active.get("total", 0)),
-		]
-		_loot_title.text = "【%s】搜到的物品（%d 件，点一下放进背包）" % [
-			String(container.get("name", tier)), _loot.get_loot(active_id).size(),
-		]
-
-	if active.is_empty():
-		_ring.set_progress("", 0, 0)
-		_refresh_slot_status()
-		if not _search_timer.is_stopped():
-			_search_timer.stop()
-	else:
-		_ring.set_progress(String(active.get("tier", "")), int(active.get("done", 0)), int(active.get("total", 0)))
-		# 自动推进：当前容器还在搜 → 保证计时器在跑；搜完/重置 → 停。
-		if _loot.is_searching(active_id):
-			if _search_timer.is_stopped():
-				_search_timer.start()
-		elif not _search_timer.is_stopped():
-			_search_timer.stop()
-		_refresh_slot_status()
-
-	_refresh_loot_list(active_id)
+	_refresh_slot_status()
+	_refresh_loot_area()
 	_backpack_view.set_state(_backpack.get_items())
 
 	var summary: Dictionary = send_query(BackpackSummaryQuery.new())
@@ -137,6 +108,59 @@ func _refresh() -> void:
 		int(summary.get("total_value", 0)),
 	]
 	_refresh_stash_list()
+
+
+## 左侧搜索区：没点容器时什么都不显示；搜索中显示转圈；搜完显示格子。
+func _refresh_loot_area() -> void:
+	var active_id: int = int(_loot.active_container_id.get_value())
+	var active: Dictionary = _loot.get_active_container()
+	if active.is_empty():
+		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
+		_ring_center.visible = false
+		_loot_title.visible = false
+		_loot_grid.visible = false
+		if not _search_timer.is_stopped():
+			_search_timer.stop()
+		return
+
+	var tier: String = String(active.get("tier", ""))
+	var container: Dictionary = LootCatalog.container_def(tier)
+	var container_name: String = String(container.get("name", tier))
+	var done: int = int(active.get("done", 0))
+	var total: int = int(active.get("total", 0))
+	var searched: bool = bool(active.get("searched", false))
+	var searching: bool = _loot.is_searching(active_id)
+
+	if searching:
+		_tier_status.text = "当前容器：%s · 搜索中 %d / %d" % [container_name, done, total]
+		_ring_center.visible = true
+		_ring.set_progress(tier, done, total, true)
+		_loot_title.visible = false
+		_loot_grid.visible = false
+		if _search_timer.is_stopped():
+			_search_timer.start()
+		return
+
+	# 不在搜索中：停表。已搜完 → 显示格子；未开始/异常 → 隐藏
+	if not _search_timer.is_stopped():
+		_search_timer.stop()
+	_ring_center.visible = false
+	_ring.set_progress(tier, done, total, false)
+	var loot: Array[Dictionary] = _loot.get_loot(active_id)
+	if searched:
+		_tier_status.text = "当前容器：%s · 已搜完 %d / %d" % [container_name, done, total]
+		_loot_title.visible = true
+		if loot.is_empty():
+			_loot_title.text = "【%s】已搜完：物品已全部取走" % container_name
+			_loot_grid.visible = false
+		else:
+			_loot_title.text = "【%s】物品 %d 件（点一下放进背包，或拖到背包格子）" % [container_name, loot.size()]
+			_loot_grid.visible = true
+			_loot_grid.set_loot(loot)
+	else:
+		_tier_status.text = "点上方容器：先转圈，转完显示物品格子"
+		_loot_title.visible = false
+		_loot_grid.visible = false
 
 
 func _refresh_slot_status() -> void:
@@ -158,42 +182,6 @@ func _clear_children(box: VBoxContainer) -> void:
 	for child: Node in box.get_children():
 		box.remove_child(child)
 		child.queue_free()
-
-
-## 只显示「当前打开容器」自己的物品列表。
-func _refresh_loot_list(active_id: int) -> void:
-	_clear_children(_loot_list)
-	var loot: Array[Dictionary] = []
-	if active_id >= 0:
-		loot = _loot.get_loot(active_id)
-	if loot.is_empty():
-		var empty := Label.new()
-		empty.text = "（这个容器里没有待拾取的物品）" if active_id >= 0 else "（还没有打开容器）"
-		empty.modulate = Color(0.60, 0.63, 0.70)
-		_loot_list.add_child(empty)
-		return
-	for i: int in range(loot.size()):
-		var item: Dictionary = loot[i]
-		var def_id: String = String(item.get("def_id", ""))
-		var def: Dictionary = LootCatalog.item_def(def_id)
-		if def.is_empty():
-			continue
-		var tier: String = String(def.get("tier", ""))
-		var button := Button.new()
-		button.text = " %s %s（%d×%d · 价值 %d）" % [
-			LootCatalog.tier_name(tier),
-			String(def.get("name", "")),
-			int(def.get("w", 0)),
-			int(def.get("h", 0)),
-			int(def.get("value", 0)),
-		]
-		button.icon = ItemIcons.texture(def_id)
-		button.expand_icon = false
-		button.add_theme_constant_override("icon_max_width", 24)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.add_theme_color_override("font_color", LootCatalog.tier_color(tier))
-		button.pressed.connect(_on_loot_pressed.bind(i))
-		_loot_list.add_child(button)
 
 
 func _refresh_stash_list() -> void:
@@ -232,9 +220,9 @@ func _on_container_opened(container_id: int) -> void:
 	var total: int = int(before.get("total", 0))
 	send_command(OpenContainerCommand.new(container_id))
 	if was_searched:
-		_set_log("【%s】已经搜完了：打开它自己的物品列表，不消耗回合。" % _container_label(container_id))
+		_set_log("【%s】已经搜完了：直接显示它的物品格子，不消耗回合。" % _container_label(container_id))
 	else:
-		_set_log("打开【%s】：%d 回合，每 %0.2f 秒自动推进 1 回合。" % [_container_label(container_id), total, _search_timer.wait_time])
+		_set_log("打开【%s】：先转圈，%d 回合，每 %0.2f 秒自动推进 1 回合。" % [_container_label(container_id), total, _search_timer.wait_time])
 
 
 func _on_search_timer_timeout() -> void:
@@ -243,7 +231,8 @@ func _on_search_timer_timeout() -> void:
 		send_command(SearchTurnCommand.new())
 
 
-func _on_loot_pressed(index: int) -> void:
+## 容器物品格子被点了一下 → 自动放进背包（先不旋转，放不下再试旋转）。
+func _on_loot_grid_clicked(index: int) -> void:
 	var active_id: int = int(_loot.active_container_id.get_value())
 	if active_id < 0:
 		return
@@ -276,6 +265,17 @@ func _on_backpack_item_dropped(payload: DragPayload, origin: Vector2i) -> void:
 	elif payload.source == "stash":
 		send_command(TakeFromStashCommand.new(payload.uid, origin.x, origin.y, payload.rotated))
 		_set_log("从仓库取出：%s → 背包 (%d,%d)%s" % [String(def.get("name", payload.def_id)), origin.x, origin.y, suffix])
+	elif payload.source == "loot":
+		var active_id: int = int(_loot.active_container_id.get_value())
+		var loot: Array[Dictionary] = _loot.get_loot(active_id)
+		var index: int = -1
+		for i: int in range(loot.size()):
+			if int(loot[i].get("uid", 0)) == payload.uid:
+				index = i
+				break
+		if index >= 0:
+			send_command(PickupLootCommand.new(active_id, index, origin.x, origin.y, payload.rotated))
+			_set_log("从容器取出：%s → 背包 (%d,%d)%s" % [String(def.get("name", payload.def_id)), origin.x, origin.y, suffix])
 	_refresh()
 
 
@@ -315,13 +315,13 @@ func _on_reset_pressed() -> void:
 
 func _on_search_progressed(event: SearchProgressedEvent) -> void:
 	if event.completed:
-		_set_log("【%s】搜索完成：%d / %d 回合。" % [_container_label(event.container_id), event.done, event.total])
+		_set_log("【%s】转圈完成：%d / %d 回合，显示物品格子。" % [_container_label(event.container_id), event.done, event.total])
 	else:
 		_set_log("【%s】搜索中… %d / %d 回合" % [_container_label(event.container_id), event.done, event.total])
 
 
 func _on_loot_found(event: LootFoundEvent) -> void:
-	_set_log("从【%s】搜出 %d 件物品，点清单里的条目放进背包。" % [_container_label(event.container_id), event.count])
+	_set_log("从【%s】搜出 %d 件物品，在格子里点一下或拖进背包。" % [_container_label(event.container_id), event.count])
 
 
 func _set_log(text: String) -> void:
