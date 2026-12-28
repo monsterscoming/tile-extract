@@ -52,22 +52,32 @@
     },
     {
       "key": "window_time",
-      "name": "借步窗口时长",
+      "name": "交锋窗口时长",
       "value": 0.7,
       "unit": "秒",
       "group": "战斗",
       "source": "scenes/battle.gd · WINDOW_TIME",
-      "desc": "敌人每次攻击结算前，可输入 1 次借步走位的窗口时长。",
+      "desc": "敌人每次攻击结算前，可输入 1 次交锋（方向键借步走位 / 空格弹反）的窗口时长。",
       "status": "当前"
     },
     {
       "key": "dash_window_bonus",
-      "name": "反应披风：借步窗口加成",
+      "name": "反应披风：交锋窗口加成",
       "value": 0.25,
       "unit": "秒",
       "group": "整备",
       "source": "scenes/battle.gd · battle.gd:_open_window",
-      "desc": "护具「反应披风」（kit.y == 2）附带的借步窗口延长。",
+      "desc": "护具「反应披风」（kit.y == 2）附带的交锋窗口延长。",
+      "status": "当前"
+    },
+    {
+      "key": "parry_cost",
+      "name": "弹反耗能",
+      "value": 1,
+      "unit": "点",
+      "group": "战斗",
+      "source": "core/models/battle_model.gd · BattleModel.PARRY_COST",
+      "desc": "交锋窗口里按空格弹反成功扣的能量：成立需此刻站在红区内且能量 ≥ 该值；成立则原地不动、反弹 100% 该次伤害并令攻击者硬直（不占借步额度，只受能量限制）。",
       "status": "当前"
     },
     {
