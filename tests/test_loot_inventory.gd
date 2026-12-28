@@ -1,0 +1,361 @@
+extends SceneTree
+## 项目层回归：搜刮 / 背包 / 仓库 的规则、命令、事件与查询。
+## Run: godot --headless --path . --script res://tests/test_loot_inventory.gd
+##
+## 套件自建裸 GxArchitecture，不依赖 autoload 装配，才能 headless 运行。
+
+var _done := false
+var _architectures: Array[GxArchitecture] = []
+
+
+func _process(_delta: float) -> bool:
+	if _done:
+		return true
+	_done = true
+	var failures := 0
+	failures += _t_catalog_is_consistent()
+	failures += _t_fits_bounds_and_overlap()
+	failures += _t_auto_place_finds_spot_and_respects_capacity()
+	failures += _t_search_turns_and_completion()
+	failures += _t_start_search_resets_progress_and_keeps_pending()
+	failures += _t_roll_tiers_are_bounded()
+	failures += _t_pickup_respects_capacity_and_removes_pending()
+	failures += _t_move_command_rejects_overlap_and_accepts_valid()
+	failures += _t_store_and_take_roundtrip()
+	failures += _t_summary_query_counts_cells_and_value()
+	failures += _t_can_place_query_matches_system()
+	failures += _t_reset_clears_everything()
+	failures += _t_view_does_not_write_models_directly()
+	for architecture: GxArchitecture in _architectures:
+		if is_instance_valid(architecture):
+			architecture.deinitialize()
+	GameArchitecture.reset_instance()
+	GxArchitecture.clear_default()
+	if failures > 0:
+		print("LOOT_INVENTORY_TEST: %d failure(s)" % failures)
+		quit(1)
+	else:
+		print("LOOT_INVENTORY_TEST: all passed")
+		quit(0)
+	return true
+
+
+func _fail(label: String) -> int:
+	print("  FAIL: %s" % label)
+	return 1
+
+
+func _make_architecture() -> GxArchitecture:
+	var architecture := GxArchitecture.new()
+	_architectures.append(architecture)
+	architecture.initialize()
+	architecture.register_model(BackpackModel.new())
+	architecture.register_model(StashModel.new())
+	architecture.register_model(LootModel.new())
+	architecture.register_system(InventorySystem.new())
+	architecture.register_system(LootSystem.new())
+	return architecture
+
+
+func _t_catalog_is_consistent() -> int:
+	var expected_turns := {"white": 2, "green": 4, "blue": 6, "purple": 8, "gold": 10}
+	for tier: String in LootCatalog.container_tiers():
+		var container: Dictionary = LootCatalog.container_def(tier)
+		if container.is_empty():
+			return _fail("container tier '%s' has no definition" % tier)
+		if int(container.get("turns", -1)) != int(expected_turns[tier]):
+			return _fail("container '%s' turns should be %d" % [tier, int(expected_turns[tier])])
+		var drops: Array = container.get("drops", [])
+		if drops.is_empty():
+			return _fail("container '%s' has no drops" % tier)
+		for drop: Dictionary in drops:
+			if LootCatalog.items_of_tier(String(drop.get("tier", ""))).is_empty():
+				return _fail("drop tier '%s' has no items" % String(drop.get("tier", "")))
+			if float(drop.get("weight", 0)) <= 0.0:
+				return _fail("drop weight must be positive")
+		var count_range: Array = container.get("count", [])
+		if count_range.size() != 2 or int(count_range[0]) > int(count_range[1]):
+			return _fail("container '%s' has a bad count range" % tier)
+	for def_id: String in LootCatalog.ITEMS:
+		var def: Dictionary = LootCatalog.item_def(def_id)
+		var w: int = int(def.get("w", 0))
+		var h: int = int(def.get("h", 0))
+		if w <= 0 or h <= 0 or w > BackpackModel.WIDTH or h > BackpackModel.HEIGHT:
+			return _fail("item '%s' has an invalid footprint" % def_id)
+		if int(def.get("value", -1)) <= 0:
+			return _fail("item '%s' needs a positive value" % def_id)
+	var crown: Dictionary = LootCatalog.item_def("kings_crown")
+	if crown.is_empty() or int(crown.get("w", 0)) != 3 or int(crown.get("h", 0)) != 4:
+		return _fail("kings_crown must be the 3x4 red big item")
+	return 0
+
+
+func _t_fits_bounds_and_overlap() -> int:
+	var backpack := BackpackModel.new()
+	var inventory := InventorySystem.new()
+	backpack.add_item({"uid": 1, "def_id": "saw_disk", "x": 1, "y": 1})
+	if not inventory.fits(backpack, "gear", 0, 0):
+		return _fail("a 1x1 item should fit at (0,0)")
+	if inventory.fits(backpack, "gear", 1, 1):
+		return _fail("(1,1) is occupied by the 2x2 item")
+	if inventory.fits(backpack, "gear", 2, 2):
+		return _fail("(2,2) is occupied by the 2x2 item")
+	if not inventory.fits(backpack, "gear", 3, 1):
+		return _fail("(3,1) should be free next to the 2x2 item")
+	if inventory.fits(backpack, "gear", BackpackModel.WIDTH, 0):
+		return _fail("out of bounds x must not fit")
+	if inventory.fits(backpack, "kings_crown", 4, 0):
+		return _fail("a 3x4 item at x=4 must not fit in a 6-wide backpack")
+	if not inventory.fits(backpack, "saw_disk", 4, 2):
+		return _fail("the 2x2 item should move to (4,2)")
+	if inventory.fits(backpack, "saw_disk", 5, 2):
+		return _fail("a 2x2 item at x=5 must not fit")
+	if inventory.fits(backpack, "no_such_item", 0, 0):
+		return _fail("unknown def_id must not fit")
+	if not inventory.fits(backpack, "kings_crown", 0, 0, 1):
+		return _fail("ignoring its own uid should allow the 3x4 crown at (0,0)")
+	return 0
+
+
+func _t_auto_place_finds_spot_and_respects_capacity() -> int:
+	var backpack := BackpackModel.new()
+	var inventory := InventorySystem.new()
+	# 6×4 = 24 格，2×2 的物品刚好能放 6 个
+	for i: int in range(6):
+		if not inventory.auto_place(backpack, {"uid": i + 1, "def_id": "saw_disk"}):
+			return _fail("auto_place should fit 2x2 item #%d into a 6x4 backpack" % (i + 1))
+	if inventory.auto_place(backpack, {"uid": 99, "def_id": "gear"}):
+		return _fail("a full backpack must reject a 1x1 item")
+	if inventory.used_cells(backpack) != BackpackModel.WIDTH * BackpackModel.HEIGHT:
+		return _fail("six 2x2 items should use all 24 cells, used=%d" % inventory.used_cells(backpack))
+	return 0
+
+
+func _t_search_turns_and_completion() -> int:
+	var architecture := _make_architecture()
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	var progress_events: Array[String] = []
+	var found_counts: Array[int] = []
+	architecture.register_event(SearchProgressedEvent, func(event: SearchProgressedEvent) -> void:
+		progress_events.append("%d/%d/%s" % [event.done, event.total, str(event.completed)]))
+	architecture.register_event(LootFoundEvent, func(event: LootFoundEvent) -> void:
+		found_counts.append(event.count))
+	architecture.send_command(SearchTurnCommand.new())
+	if loot_model.turns_used != 0:
+		return _fail("searching before choosing a container must do nothing")
+	architecture.send_command(StartSearchCommand.new("white"))
+	if loot_model.search_total != 2 or loot_model.search_done != 0:
+		return _fail("white container should need 2 turns (done=0)")
+	architecture.send_command(SearchTurnCommand.new())
+	if loot_model.search_done != 1 or loot_model.turns_used != 1:
+		return _fail("first search turn should advance to 1/2 and spend 1 turn")
+	if not loot_model.get_pending().is_empty():
+		return _fail("loot should only appear after the final search turn")
+	architecture.send_command(SearchTurnCommand.new())
+	if not loot_model.is_search_complete():
+		return _fail("second search turn should complete the white container")
+	if loot_model.turns_used != 2:
+		return _fail("two search turns should spend exactly 2 turns")
+	var pending: Array[Dictionary] = loot_model.get_pending()
+	if pending.size() != 1:
+		return _fail("white container should yield exactly 1 item, got %d" % pending.size())
+	if found_counts != [1]:
+		return _fail("LootFoundEvent should fire once with count 1, got %s" % str(found_counts))
+	if progress_events.size() != 3:
+		return _fail("expected 3 progress events (start + 2 turns), got %d" % progress_events.size())
+	architecture.send_command(SearchTurnCommand.new())
+	if loot_model.turns_used != 2 or loot_model.get_pending().size() != 1:
+		return _fail("searching a completed container must be a no-op")
+	return 0
+
+
+func _t_start_search_resets_progress_and_keeps_pending() -> int:
+	var architecture := _make_architecture()
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	architecture.send_command(StartSearchCommand.new("white"))
+	architecture.send_command(SearchTurnCommand.new())
+	architecture.send_command(SearchTurnCommand.new())
+	if loot_model.get_pending().size() != 1:
+		return _fail("white container should have yielded 1 item")
+	architecture.send_command(StartSearchCommand.new("gold"))
+	if loot_model.search_total != 10 or loot_model.search_done != 0:
+		return _fail("starting the gold container should reset progress to 0/10")
+	if loot_model.get_pending().size() != 1:
+		return _fail("pending loot from the previous container must be kept")
+	return 0
+
+
+func _t_roll_tiers_are_bounded() -> int:
+	var loot_system := LootSystem.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	for tier: String in LootCatalog.container_tiers():
+		var container: Dictionary = LootCatalog.container_def(tier)
+		var allowed: Array[String] = []
+		for drop: Dictionary in container.get("drops", []):
+			allowed.append(String(drop.get("tier", "")))
+		var count_range: Array = container.get("count", [1, 1])
+		for _i: int in range(200):
+			var rolled: Array[String] = loot_system.roll_def_ids(tier, rng)
+			if rolled.size() < int(count_range[0]) or rolled.size() > int(count_range[1]):
+				return _fail("roll size %d out of range for tier '%s'" % [rolled.size(), tier])
+			for def_id: String in rolled:
+				var def: Dictionary = LootCatalog.item_def(def_id)
+				if def.is_empty():
+					return _fail("rolled unknown item '%s'" % def_id)
+				if not allowed.has(String(def.get("tier", ""))):
+					return _fail("container '%s' rolled a forbidden tier '%s'" % [tier, String(def.get("tier", ""))])
+	return 0
+
+
+func _t_pickup_respects_capacity_and_removes_pending() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	# 1) 背包有空位：拾取成功，待拾取列表移除该件
+	GxWriteGuard.begin()
+	loot_model.add_pending({"uid": 201, "def_id": "gear"})
+	GxWriteGuard.end()
+	architecture.send_command(PickupLootCommand.new(0))
+	if not loot_model.get_pending().is_empty():
+		return _fail("a successful pickup must remove the item from pending")
+	if backpack.get_items().size() != 1:
+		return _fail("a successful pickup must place the item in the backpack")
+	# 2) 背包被两顶王冠（3×4 ×2 = 24 格）占满：连 1×1 也放不下
+	architecture.send_command(ResetRunCommand.new())
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 101, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 102, "def_id": "kings_crown", "x": 3, "y": 0})
+	loot_model.add_pending({"uid": 202, "def_id": "gear"})
+	GxWriteGuard.end()
+	architecture.send_command(PickupLootCommand.new(0))
+	if loot_model.get_pending().size() != 1:
+		return _fail("a full 24-cell backpack must reject the pickup")
+	if backpack.get_items().size() != 2:
+		return _fail("a rejected pickup must not change the backpack")
+	# 3) 越界 index 什么都不做
+	architecture.send_command(PickupLootCommand.new(5))
+	if loot_model.get_pending().size() != 1:
+		return _fail("an out-of-range pending index must be a no-op")
+	return 0
+
+
+func _t_move_command_rejects_overlap_and_accepts_valid() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "saw_disk", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "gear", "x": 4, "y": 0})
+	GxWriteGuard.end()
+	architecture.send_command(MoveBackpackItemCommand.new(1, 4, 0))
+	var moved: Dictionary = backpack.item_by_uid(1)
+	if int(moved.get("x", -1)) != 0 or int(moved.get("y", -1)) != 0:
+		return _fail("moving onto another item must be rejected")
+	architecture.send_command(MoveBackpackItemCommand.new(1, 4, 2))
+	moved = backpack.item_by_uid(1)
+	if int(moved.get("x", -1)) != 4 or int(moved.get("y", -1)) != 2:
+		return _fail("moving to a free 2x2 spot should succeed")
+	architecture.send_command(MoveBackpackItemCommand.new(1, 5, 2))
+	moved = backpack.item_by_uid(1)
+	if int(moved.get("x", -1)) != 4:
+		return _fail("moving out of bounds must be rejected")
+	return 0
+
+
+func _t_store_and_take_roundtrip() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var stash := architecture.get_model(StashModel) as StashModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 7, "def_id": "saw_disk", "x": 0, "y": 0})
+	GxWriteGuard.end()
+	architecture.send_command(StoreItemCommand.new(7))
+	if not backpack.get_items().is_empty():
+		return _fail("stored item should leave the backpack")
+	if stash.get_items().size() != 1:
+		return _fail("stored item should appear in the stash")
+	architecture.send_command(TakeFromStashCommand.new(7))
+	if stash.get_items().size() != 0:
+		return _fail("taken item should leave the stash")
+	if backpack.get_items().size() != 1:
+		return _fail("taken item should return to the backpack")
+	# 把背包塞满（两顶王冠 = 24 格）后，仓库里的物品取不出来
+	architecture.send_command(StoreItemCommand.new(7))
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 8, "def_id": "kings_crown", "x": 0, "y": 0})
+	backpack.add_item({"uid": 9, "def_id": "kings_crown", "x": 3, "y": 0})
+	GxWriteGuard.end()
+	architecture.send_command(TakeFromStashCommand.new(7))
+	if stash.get_items().size() != 1:
+		return _fail("take must be refused when the backpack has no room")
+	if backpack.get_items().size() != 2:
+		return _fail("a refused take must not change the backpack")
+	return 0
+
+
+func _t_summary_query_counts_cells_and_value() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "saw_disk", "x": 0, "y": 0})
+	backpack.add_item({"uid": 2, "def_id": "gear", "x": 4, "y": 0})
+	GxWriteGuard.end()
+	var summary: Dictionary = architecture.send_query(BackpackSummaryQuery.new())
+	if int(summary.get("used_cells", -1)) != 5:
+		return _fail("used_cells should be 2x2 + 1 = 5, got %s" % str(summary.get("used_cells", -1)))
+	if int(summary.get("capacity_cells", -1)) != 24:
+		return _fail("capacity_cells should be 6x4 = 24")
+	if int(summary.get("item_count", -1)) != 2:
+		return _fail("item_count should be 2")
+	if int(summary.get("total_value", -1)) != 160:
+		return _fail("total_value should be 150 + 10 = 160, got %s" % str(summary.get("total_value", -1)))
+	return 0
+
+
+func _t_can_place_query_matches_system() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "saw_disk", "x": 0, "y": 0})
+	GxWriteGuard.end()
+	if not bool(architecture.send_query(CanPlaceQuery.new("gear", 4, 3))):
+		return _fail("CanPlaceQuery should allow a free cell")
+	if bool(architecture.send_query(CanPlaceQuery.new("gear", 0, 0))):
+		return _fail("CanPlaceQuery should reject an occupied cell")
+	if not bool(architecture.send_query(CanPlaceQuery.new("saw_disk", 0, 0, 1))):
+		return _fail("CanPlaceQuery should allow moving an item onto its own cells")
+	return 0
+
+
+func _t_reset_clears_everything() -> int:
+	var architecture := _make_architecture()
+	var backpack := architecture.get_model(BackpackModel) as BackpackModel
+	var stash := architecture.get_model(StashModel) as StashModel
+	var loot_model := architecture.get_model(LootModel) as LootModel
+	GxWriteGuard.begin()
+	backpack.add_item({"uid": 1, "def_id": "gear", "x": 0, "y": 0})
+	stash.add_item({"uid": 2, "def_id": "gear"})
+	GxWriteGuard.end()
+	architecture.send_command(StartSearchCommand.new("green"))
+	architecture.send_command(SearchTurnCommand.new())
+	architecture.send_command(ResetRunCommand.new())
+	if not backpack.get_items().is_empty() or not stash.get_items().is_empty():
+		return _fail("reset must clear backpack and stash")
+	if loot_model.turns_used != 0 or loot_model.search_done != 0 or loot_model.is_searching():
+		return _fail("reset must clear the search state")
+	if not loot_model.get_pending().is_empty():
+		return _fail("reset must clear pending loot")
+	return 0
+
+
+func _t_view_does_not_write_models_directly() -> int:
+	var main_text: String = FileAccess.get_file_as_string("res://scenes/main.gd")
+	if main_text.is_empty():
+		return _fail("could not read scenes/main.gd")
+	var forbidden := ["set_value(", ".add_item(", ".remove_by_uid(", ".add_pending(", ".begin_search(", ".advance_search(", ".set_position("]
+	for token: String in forbidden:
+		if main_text.contains(token):
+			return _fail("presentation must not write models directly (found '%s')" % token)
+	if main_text.contains("GameArchitecture.get_instance()"):
+		return _fail("presentation must not call GameArchitecture.get_instance() directly")
+	return 0

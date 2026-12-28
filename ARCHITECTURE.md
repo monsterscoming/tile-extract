@@ -78,6 +78,8 @@
 | 多槽位存档 / 配置表 / 性能预算 | **规则未覆盖 → 走第 4 节** | — | — |
 | 两个规则冲突、谁先执行 | **规则未覆盖 → 走第 4 节** | — | — |
 
+> 注：表中 `PlayerModel` / `ScoreChangedEvent` / `GameLoadedEvent` 等为模板示例名，本项目已删除示例，规则本身不变。
+
 **每一步都别忘了注册**：新增 Model / System / Utility 必须在
 `GameArchitecture._on_register()` 加一行，否则 `get_model()` 返回 `null`。这是最常漏的一步。
 
@@ -97,7 +99,7 @@
 | R3 | 把玩法逻辑、关卡、角色、资源路径写进 `addons/gd-common/` | 该项目层，共享层不假设项目结构 |
 | R4 | 在 `Model / System / Command / Query` 里用 `EventBus` | `agent.md` 4.6；架构层不该知道 autoload |
 | R5 | 把流程规则塞进场景脚本（`GameFlow.go()` / `current_phase()`） | `tests/test_project_core.gd` 有文本断言盯着 |
-| R6 | 读档时发 `ScoreChangedEvent` | 会触发自动写回，读档只发 `GameLoadedEvent` |
+| R6 | 读档时发增量事件（模板示例叫 `ScoreChangedEvent`） | 会触发自动写回，读档只发 `GameLoadedEvent` 这类"读档完成"事实 |
 | R7 | 改存档 key 却不补 `_migrate()` 默认值、不把 version 加一 | 破坏旧存档 |
 | R8 | 放宽 `test_architecture.gd` 的 `has_method()` 断言表 | 它是分层权限的唯一硬锁 |
 | R9 | 为了让测试变绿而关掉写守卫、删断言、放宽门禁脚本 | 门禁是最后一道防线 |

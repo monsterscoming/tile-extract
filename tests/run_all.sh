@@ -9,11 +9,11 @@ set -u
 GODOT="${GODOT:-godot}"
 PROJECT_DIR="${PROJECT_DIR:-$(pwd)}"
 SUITES=(
-	test_project_core
+	test_loot_inventory
 	test_visual_style
 )
 
-if ! command -v "$GODOT" >/dev/null 2>&1; then
+if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "error: '$GODOT' not found. Set GODOT=/path/to/godot and retry." >&2
 	exit 127
 fi
