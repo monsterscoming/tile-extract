@@ -229,7 +229,7 @@ release 构建直接跳过检查。看到 `GxWriteGuard: ... ran outside a sanct
 ### 4.9 电话是 0 回合叙事器官，入口放左上卡片不进顶栏
 
 - 电话走独立的 `PhoneModel` / `PhoneSystem` / 5 个电话命令与 `PhoneLayer`（不复用依赖局内 `neutral` 的面对面 `Dialogue`）：**不得改 `BattleModel.turn`、不得调用 `AdvanceRaidCommand` 或进入敌方阶段**；接通态与通讯录态必须在 `battle.gd` 停掉宝箱搜索与自动撤离计时器。
-- **叙事已拍板红线**（正文唯一权威文档 `docs/design/salvation_narrative_design.md`，暂不同步 Notion）：
+- **叙事已拍板红线**（正文唯一权威文档 `docs/design/salvation_narrative_design.md`）：
   - 世界观为 **1993 年中国云岭矿区**，主角陈默，主题为「拯救 / 解忧」；正式剧本按起承转合 + `beat`/`value_shift` 写；
   - **主角具体遗憾一律不明写**，不许出现具体亲属称谓或死因，只允许物件/旧号码/小调的轻暗示；
   - 结局走 `EndingOverlay` **开放式过场**（没解决遗憾、生活继续），挂断后回大厅，**不得改成通关结算或揭晓真相**；

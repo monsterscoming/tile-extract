@@ -373,8 +373,8 @@ GLOBAL_SPECS = [
           r"(\"spike\":\s*damage_player\()(\d+)(\))",
           "踩到陷阱格（spike）受到的伤害；触发后该格消失。", lo=0, hi=999),
     _spec("reveal_radius", "大地图探索视野半径", "地图", "格", "core/models/battle_model.gd",
-          "BattleModel.configure_raid",
-          r"(func configure_raid\(room: RaidRoom, items: Array\[Dictionary\]\) -> void:[\s\S]*?reveal_radius = )(\d+)( if width > 16 or height > 10 else 0)",
+          "BattleModel._refresh_weather_sight",
+          r"(func _refresh_weather_sight\(\) -> void:[\s\S]*?reveal_radius = )(\d+)( if width > 16 or height > 10 else 0)",
           "地图宽 > 16 或高 > 10 时开启的圆形探索视野（0 = 不遮罩，全部可见）；主图与副本子关卡通用（configure_sub_room 共用同一规则）。", lo=0, hi=30),
     _spec("grid_width", "背包/仓库/战利品格宽度", "搜刮", "格", "core/models/grid_model.gd",
           "GridModel.DEFAULT_WIDTH",
@@ -412,10 +412,6 @@ GLOBAL_SPECS = [
           "PickupCatalog.PICKUPS.delay_tank.turns",
           r"(\"delay_tank\": \{[\s\S]*?\"turns\": )(\d+)",
           "踩到延时罐即拾取：行动时限（turn_limit）+ 该值；每张图按 RaidRoom.turn_pickups 从空地随机散布（每局位置随机）。", lo=0, hi=99),
-    _spec("water_move_tax", "水域：涉水额外耗回合", "地图", "回合", "core/systems/battle_system.gd",
-          "BattleSystem.terrain_move_tax",
-          "(func terrain_move_tax[(]model: BattleModel, pos: Vector2i[)] -> int:\n\tif model != null and model[.]is_water[(]pos[)]:\n\t\treturn )([0-9]+)(\n\treturn 0)",
-          "踏入水域格（~）那一步额外消耗的回合数（与滞重 move_tax 叠加）；借步不烧回合，不吃涉水税。", lo=0, hi=9),
     _spec("raid_default_turn_pickups", "关卡默认延时罐数量", "关卡", "件", "core/data/raid_room.gd",
           "RaidRoom.turn_pickups",
           r"(@export_range\(0, 12\) var turn_pickups := )(\d+)",
@@ -460,22 +456,24 @@ DEVICE_DESC = {
     "arc": "按周期沿水平方向放电（含中心格，左右各 2 格）；墙体/宝箱挡住范围。",
 }
 # ---- 特勤处（operations_catalog.gd / operations_model.gd）----
-TASK_ORDER = ["signal", "supply_line", "survey", "routes", "salvage", "valuable"]
+TASK_ORDER = ["signal", "supply_line", "survey", "routes", "salvage", "valuable", "archive", "weather_watch"]
 TASK_KINDS = ["主线", "支线", "委托"]
-TASK_METRICS = ["extract", "items", "search", "value"]
+TASK_METRICS = ["extract", "items", "search", "value", "deliver", "weather"]
 TASK_METRIC_CN = {
     "extract": "成功撤离次数",
     "items": "撤离带回的新物资件数",
     "search": "撤离时搜完的容器数",
     "value": "撤离带回的新物资总价值",
+    "deliver": "对话中交付指定任务物品的份数",
+    "weather": "符合指定天气的成功撤离次数",
 }
-FACILITY_ORDER = ["storage", "training", "power"]
+FACILITY_ORDER = ["storage", "training", "power", "vault"]
 # ---- v0.8 / v0.9 / v1.0 新数据表 ----
 BIOME_ORDER = ["mine", "furnace", "wetland", "outpost"]
 BIOME_CN = {"mine": "矿区", "furnace": "熔炉", "wetland": "湿地", "outpost": "据点"}
 NEUTRAL_ORDER = ["scavenger"]
 PICKUP_ORDER = ["delay_tank"]
-TERRAIN_ORDER = ["water", "swamp", "lava"]
+TERRAIN_ORDER = ["water", "swamp", "lava", "ice", "steam", "fire"]
 FACILITY_RANK_SCHEME = "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）"
 # 设施每级效果只用于派生显示列（「每级效果」「满级累计费用」），不回写代码；
 # 数值与 core/data/operations_catalog.gd 的 effect() / core/commands/operations_command.gd 保持一致：
@@ -485,9 +483,10 @@ FACILITY_EFFECT_RULES = {
     "storage": "仓库容量 %s 格（每级 +%d 格）",
     "training": "出击生命 %s（每级 +10）",
     "power": "初始能量 %s（每级 +1）",
+    "vault": "保险箱规格 1×2 → 2×2 → 2×3 → 3×3（绿阶→蓝阶→紫阶→金阶）",
 }
-GEAR_SLOTS = ["primary", "armor", "core"]
-GEAR_SLOT_CN = {"primary": "主武器", "armor": "护具", "core": "核心"}
+GEAR_SLOTS = ["primary", "armor", "core", "pack"]
+GEAR_SLOT_CN = {"primary": "主武器", "armor": "护具", "core": "核心", "pack": "背包"}
 GEAR_SLOT_KEY = {v: k for k, v in GEAR_SLOT_CN.items()}
 CORE_DESC = {
     "resonance": ("resonance_bonus", "主武器色攻击额外造成 {v} 伤害"),
@@ -581,11 +580,11 @@ def parse_project() -> dict:
     effects = norm(effects)
     devices = norm(devices)
 
-    gear = {"slots": ["主武器", "护具", "核心"], "primary": [], "armor": [], "core": [],
+    gear = {"slots": ["主武器", "护具", "核心", "背包"], "primary": [], "armor": [], "core": [], "pack": [],
             "hp": [int(x) for x in hp_list], "energy": [int(x) for x in energy_list]}
-    for slot, idx in (("primary", 0), ("armor", 1), ("core", 2)):
+    for slot, idx in (("primary", 0), ("armor", 1), ("core", 2), ("pack", 3)):
         for entry in gear_list[idx]:
-            gear[slot].append({"name": entry["name"], "id": entry["id"]})
+            gear[slot].append({"name": entry["name"], "id": entry["id"], "desc": str(entry.get("desc", ""))})
 
     snap["global"] = global_raw
     snap["weapons"] = weapons
@@ -806,11 +805,20 @@ def text_to_kinds(text) -> list:
 def terrain_effect_text(k: str, snap: dict) -> str:
     g = snap["global"]
     if k == "water":
-        return "踏入那一步 +%s 回合（move_turn_extra + terrain_move_tax；与滞重叠加；借步不烧回合免加价）" % _gd_num(g.get("water_move_tax", 1))
+        return "不可通行（v1.3 起删除涉水加价）：登记为墙 → 挡路 / 挡射线与红区 / 挡四消连线 / 引力滑落跳过；撞上只原地转向。冻成冰面后可走 %s 拍、蒸汽 %s 拍、着火 %s 拍（每拍 %s 伤）" % (
+            _gd_num(g.get("ice_turns", 4)), _gd_num(g.get("steam_turns", 3)),
+            _gd_num(g.get("fire_turns", 2)), _gd_num(g.get("fire_damage", 15)))
     if k == "swamp":
         return "踩进该格立刻挂「滞重」%s 回合（add_status(\"drag\")，与污染色块同一状态/上限 status_max_turns）" % _gd_num(g.get("penalty_status_turns", 2))
     if k == "lava":
         return "不可通行：登记为题名墙（is_wall）→ 挡路 / 挡射线与红区 / 挡四消连线 / 引力滑落跳过；撞上只原地转向"
+    if k == "ice":
+        return "水域冻成的冰面：可走 %s 拍（玩家与敌人都能踩），到期融回水域（天气可修正拍数）" % _gd_num(g.get("ice_turns", 4))
+    if k == "steam":
+        return "水烧成的蒸汽：%s 拍不可通行，到期凝回水，冷凝罐可立刻凝回（天气可修正拍数）" % _gd_num(g.get("steam_turns", 3))
+    if k == "fire":
+        return "着火地形：%s 拍不可通行，每拍灼烧 %s 伤，到期熄灭成空格（天气可修正拍数）" % (
+            _gd_num(g.get("fire_turns", 2)), _gd_num(g.get("fire_damage", 15)))
     return "—"
 
 
@@ -847,9 +855,10 @@ def render_containers(containers: dict) -> str:
 
     def one(k, v):
         drops = ", ".join('{"tier": %s, "weight": %s}' % (_gd_str(d["tier"]), _gd_num(d["weight"])) for d in v["drops"])
-        return '\t%s: {"name": %s, "turns": %s, "count": [%s, %s], "drops": [%s]},' % (
+        gear = ', "gear_chance": %s' % _gd_num(v["gear_chance"]) if v.get("gear_chance") is not None else ""
+        return '\t%s: {"name": %s, "turns": %s, "count": [%s, %s], "drops": [%s]%s},' % (
             _gd_str(k), _gd_str(v["name"]), _gd_num(v["turns"]),
-            _gd_num(v["count"][0]), _gd_num(v["count"][1]), drops)
+            _gd_num(v["count"][0]), _gd_num(v["count"][1]), drops, gear)
 
     for k in CONTAINER_ORDER:
         if k not in containers:
@@ -912,6 +921,8 @@ def gear_desc(snap: dict, slot: str, entry: dict) -> str:
             gkey, tpl = CORE_DESC[entry["id"]]
             return tpl.format(v=_gd_num(g.get(gkey, 0)))
         return ""
+    if slot == "pack":
+        return str(entry.get("desc", ""))
     return ""
 
 
@@ -920,15 +931,10 @@ def render_kit(snap: dict) -> str:
     lines = ["const GEAR := ["]
     for idx, slot in enumerate(GEAR_SLOTS):
         entries = gear[slot]
-        prefix = "\t[" if idx == 0 else "\t], ["
-        if idx == 0:
-            lines.append("\t[")
-        else:
-            lines.append("\t], [")
+        lines.append("\t[" if idx == 0 else "\t], [")
         for e in entries:
             lines.append('\t\t{"name": %s, "id": %s, "desc": %s},' % (
                 _gd_str(e["name"]), _gd_str(e["id"]), _gd_str(gear_desc(snap, slot, e))))
-        _ = prefix
     lines.append("\t]")
     lines.append("]")
     lines.append("const HP := [%s]" % ", ".join(_gd_num(x) for x in gear["hp"]))
@@ -940,9 +946,11 @@ def render_consumables(effects: dict) -> str:
     lines = ["const EFFECTS := {"]
     for k, v in effects.items():
         parts = []
-        for field in ("heal", "energy", "aoe_damage"):
+        for field in ("heal", "energy", "aoe_damage", "smoke"):
             if field in v and v[field] is not None:
                 parts.append('"%s": %s' % (field, _gd_num(v[field])))
+        if v.get("element") is not None:
+            parts.append('"element": %s' % _gd_str(v["element"]))
         lines.append("\t%s: {%s}," % (_gd_str(k), ", ".join(parts)))
     lines.append("}")
     return "\n".join(lines)
@@ -967,9 +975,20 @@ def render_tasks(tasks: dict) -> str:
         lines.append('\t{"id": %s, "kind": %s, "department": %s, "title": %s,' % (
             _gd_str(k), _gd_str(v["kind"]), _gd_str(v["department"]), _gd_str(v["title"])))
         lines.append('\t\t"brief": %s,' % _gd_str(v["brief"]))
-        lines.append('\t\t"objective": %s, "metric": %s, "target": %s, "reward": %s, "requires": %s},' % (
-            _gd_str(v["objective"]), _gd_str(v["metric"]), _gd_num(v["target"]), _gd_num(v["reward"]),
-            _gd_str(str(v.get("requires", "")).strip())))
+        extra = []
+        for f in ("item", "npc", "weather"):
+            if v.get(f):
+                extra.append('%s: %s' % (_gd_str(f), _gd_str(v[f])))
+        if extra:
+            lines.append('\t\t"objective": %s, "metric": %s, %s,' % (
+                _gd_str(v["objective"]), _gd_str(v["metric"]), extra[0]))
+            lines.append('\t\t%s"target": %s, "reward": %s, "requires": %s},' % (
+                (", ".join(extra[1:]) + ", ") if len(extra) > 1 else "",
+                _gd_num(v["target"]), _gd_num(v["reward"]), _gd_str(str(v.get("requires", "")).strip())))
+        else:
+            lines.append('\t\t"objective": %s, "metric": %s, "target": %s, "reward": %s, "requires": %s},' % (
+                _gd_str(v["objective"]), _gd_str(v["metric"]), _gd_num(v["target"]), _gd_num(v["reward"]),
+                _gd_str(str(v.get("requires", "")).strip())))
     lines.append("]")
     return "\n".join(lines)
 
@@ -1058,9 +1077,16 @@ def render_terrains(terrains: dict) -> str:
         color = v.get("color")
         if not isinstance(color, Raw):
             color = Raw("Color(0.6, 0.6, 0.6)")
-        lines.append('\t%s: {"name": %s, "glyph": %s, "desc": %s, "color": %s, "blocks": %s},' % (
+        extra = []
+        if "walk" in v:
+            extra.append('"walk": %s' % ("true" if v["walk"] else "false"))
+        if v.get("turns") is not None:
+            extra.append('"turns": %s' % _gd_num(v["turns"]))
+        if v.get("expire") is not None:
+            extra.append('"expire": %s' % _gd_str(v["expire"]))
+        lines.append('\t%s: {"name": %s, "glyph": %s, "desc": %s, "color": %s, "blocks": %s%s},' % (
             _gd_str(k), _gd_str(v["name"]), _gd_str(v.get("glyph", "")), _gd_str(v.get("desc", "")), str(color),
-            "true" if v.get("blocks") else "false"))
+            "true" if v.get("blocks") else "false", (", " + ", ".join(extra)) if extra else ""))
     lines.append("}")
     return "\n".join(lines)
 
@@ -1072,6 +1098,8 @@ def facility_effect_text(k: str, snap: dict) -> str:
     lvs = list(range(1, max_level + 1))
     if k not in FACILITY_EFFECT_RULES:
         return "—"
+    if k == "vault":
+        return FACILITY_EFFECT_RULES[k]
     if k == "storage":
         w = int(g.get("grid_width", 6))
         base = w * int(g.get("grid_height", 4))
@@ -1226,8 +1254,11 @@ def validate_snap(snap: dict) -> list:
         if not eff:
             err("消耗品 %s 没有任何效果字段" % k)
         for field, v in eff.items():
-            if field not in ("heal", "energy", "aoe_damage"):
+            if field not in ("heal", "energy", "aoe_damage", "smoke", "element"):
                 err("消耗品 %s 有未知效果字段 %r" % (k, field))
+            elif field == "element":
+                if not str(v).strip():
+                    err("消耗品 %s 的 element 不能为空" % k)
             elif float(v) <= 0:
                 err("消耗品 %s 的 %s 必须 > 0" % (k, field))
 
@@ -1366,7 +1397,11 @@ def validate_snap(snap: dict) -> list:
     for k, t in snap["terrains"].items():
         if not str(t.get("name", "")).strip():
             err("特殊地形 %s 缺少名字" % k)
-        if len(str(t.get("glyph", ""))) != 1:
+        g_text = str(t.get("glyph", ""))
+        if k in ("ice", "steam", "fire"):
+            if g_text != "":
+                err("动态地形 %s 没有关卡字符，glyph 应为空" % k)
+        elif len(g_text) != 1:
             err("特殊地形 %s 的字符必须是 1 个" % k)
         if not str(t.get("desc", "")).strip():
             err("特殊地形 %s 缺少规则说明" % k)
@@ -1492,6 +1527,10 @@ def merge_rows(snap: dict, rows: dict, warnings: list) -> None:
                           _to_int(r["count_max"], "container.%s.count_max" % key)]
         if r.get("drops") is not None:
             c["drops"] = text_to_drops(r["drops"])
+        if r.get("gear_chance") is not None:
+            c["gear_chance"] = _to_int(r["gear_chance"], "container.%s.gear_chance" % key)
+        elif "gear_chance" in c:
+            del c["gear_chance"]
 
     # consumables
     for r in each("consumables"):
@@ -1499,9 +1538,11 @@ def merge_rows(snap: dict, rows: dict, warnings: list) -> None:
         if not key:
             continue
         eff = {}
-        for field in ("heal", "energy", "aoe_damage"):
+        for field in ("heal", "energy", "aoe_damage", "smoke"):
             if r.get(field) is not None:
                 eff[field] = _to_int(r[field], "consumable.%s.%s" % (key, field))
+        if r.get("element") is not None and str(r["element"]).strip():
+            eff["element"] = str(r["element"]).strip()
         if eff or key in snap["consumables"]:
             snap["consumables"][key] = eff
 
@@ -1528,9 +1569,11 @@ def merge_rows(snap: dict, rows: dict, warnings: list) -> None:
         t = snap["tasks"].setdefault(key, {"kind": "支线", "department": "调度所", "title": key, "brief": "",
                                            "objective": "", "metric": "extract", "target": 1, "reward": 0,
                                            "requires": ""})
-        for f in ("kind", "department", "title", "brief", "objective", "metric"):
+        for f in ("kind", "department", "title", "brief", "objective", "metric", "item", "npc", "weather"):
             if r.get(f) is not None and str(r.get(f)).strip() != "":
                 t[f] = str(r[f])
+            elif f in ("item", "npc", "weather") and f in t:
+                del t[f]
         for f in ("target", "reward"):
             if r.get(f) is not None:
                 t[f] = _to_int(r[f], "task.%s.%s" % (key, f))
@@ -1646,10 +1689,19 @@ def merge_rows(snap: dict, rows: dict, warnings: list) -> None:
         if not key:
             continue
         t = snap["terrains"].setdefault(key, {"name": key, "glyph": "", "desc": "",
-                                              "color": Raw("Color(0.6, 0.6, 0.6)"), "blocks": False})
+                                              "color": Raw("Color(0.6, 0.6, 0.6)"), "blocks": False,
+                                              "walk": True})
         for f in ("name", "desc"):
             if r.get(f) is not None and str(r.get(f)).strip() != "":
                 t[f] = str(r[f])
+        if r.get("passability") is not None and str(r["passability"]).strip() != "":
+            pb = str(r["passability"])
+            t["blocks"] = "题名墙" in pb
+            t["walk"] = ("可走" in pb) and ("不可走" not in pb)
+        if r.get("turns") is not None:
+            t["turns"] = _to_int(r["turns"], "terrain.%s.turns" % key)
+        if r.get("expire") is not None and str(r["expire"]).strip() != "":
+            t["expire"] = str(r["expire"]).strip()
         ordered = [k for k in TERRAIN_ORDER if k in snap["terrains"]] + [k for k in snap["terrains"] if k not in TERRAIN_ORDER]
         snap["terrains"] = {k: snap["terrains"][k] for k in ordered}
 
@@ -1772,12 +1824,14 @@ def snapshot_to_rows(snap: dict) -> dict:
         exp = container_expected(c, snap["items"])
         rows["containers"].append({"key": k, "name": c["name"], "turns": c["turns"],
                                    "count_min": c["count"][0], "count_max": c["count"][1],
-                                   "drops": drops_to_text(c["drops"]), "exp_value": exp,
+                                   "drops": drops_to_text(c["drops"]), "gear_chance": c.get("gear_chance"),
+                                   "exp_value": exp,
                                    "exp_per_turn": round(exp / c["turns"], 1) if c["turns"] else 0.0})
     for k, eff in snap["consumables"].items():
         rows["consumables"].append({"key": k, "name": snap["items"].get(k, {}).get("name", k),
                                     "heal": eff.get("heal"), "energy": eff.get("energy"),
-                                    "aoe_damage": eff.get("aoe_damage")})
+                                    "aoe_damage": eff.get("aoe_damage"), "smoke": eff.get("smoke"),
+                                    "element": eff.get("element")})
     device_keys = [k for k in DEVICE_ORDER if k in snap["devices"]] + [k for k in snap["devices"] if k not in DEVICE_ORDER]
     for k in device_keys:
         d = snap["devices"][k]
@@ -1806,6 +1860,7 @@ def snapshot_to_rows(snap: dict) -> dict:
                               "metric_cn": TASK_METRIC_CN.get(t["metric"], "—"),
                               "target": t["target"], "reward": t["reward"],
                               "requires": str(t.get("requires", "")).strip() or None,
+                              "item": t.get("item"), "npc": t.get("npc"), "weather": t.get("weather"),
                               "brief": t["brief"]})
     facility_keys = [k for k in FACILITY_ORDER if k in snap["facilities"]] + [k for k in snap["facilities"] if k not in FACILITY_ORDER]
     max_level = int(snap["global"].get("ops_max_level", 1))
@@ -1844,8 +1899,10 @@ def snapshot_to_rows(snap: dict) -> dict:
     terrain_keys = [k for k in TERRAIN_ORDER if k in snap["terrains"]] + [k for k in snap["terrains"] if k not in TERRAIN_ORDER]
     for k in terrain_keys:
         v = snap["terrains"][k]
+        passability = "不可走（题名墙）" if v.get("blocks") else ("不可走" if v.get("walk") is False else "可走")
         rows["terrains"].append({"key": k, "name": v["name"], "glyph": v.get("glyph", ""),
-                                 "passability": "不可走（题名墙）" if v.get("blocks") else "可走",
+                                 "passability": passability, "turns": v.get("turns"),
+                                 "expire": v.get("expire") or None,
                                  "desc": v.get("desc", ""), "effect": terrain_effect_text(k, snap)})
     return rows
 
@@ -1921,7 +1978,7 @@ TABLE_DEFS = {
         "schema": """CREATE TABLE (
  "装备" TITLE,
  "Key" RICH_TEXT,
- "槽位" SELECT('主武器':red, '护具':blue, '核心':purple),
+ "槽位" SELECT('主武器':red, '护具':blue, '核心':purple, '背包':green),
  "生命" NUMBER,
  "初始能量" NUMBER,
  "效果说明" RICH_TEXT,
@@ -1957,14 +2014,15 @@ TABLE_DEFS = {
  "最少件数" NUMBER,
  "最多件数" NUMBER,
  "掉落权重" RICH_TEXT,
+ "装备掉率%" NUMBER,
  "期望价值" NUMBER,
  "期望价值每回合" NUMBER,
  "评估备注" RICH_TEXT
 )""",
         "fields": {"key": "Key", "name": "容器", "turns": "搜索回合", "count_min": "最少件数",
-                   "count_max": "最多件数", "drops": "掉落权重", "exp_value": "期望价值",
-                   "exp_per_turn": "期望价值每回合", "note": "评估备注"},
-        "editable": ["name", "turns", "count_min", "count_max", "drops"],
+                   "count_max": "最多件数", "drops": "掉落权重", "gear_chance": "装备掉率%",
+                   "exp_value": "期望价值", "exp_per_turn": "期望价值每回合", "note": "评估备注"},
+        "editable": ["name", "turns", "count_min", "count_max", "drops", "gear_chance"],
     },
     "consumables": {
         "title": "消耗品效果表", "icon": "🧪", "title_key": "name",
@@ -1974,11 +2032,13 @@ TABLE_DEFS = {
  "回复生命" NUMBER,
  "回复能量" NUMBER,
  "范围伤害" NUMBER,
+ "烟雾回合" NUMBER,
+ "元素效果" RICH_TEXT,
  "评估备注" RICH_TEXT
 )""",
         "fields": {"key": "Key", "name": "物品", "heal": "回复生命", "energy": "回复能量",
-                   "aoe_damage": "范围伤害", "note": "评估备注"},
-        "editable": ["name", "heal", "energy", "aoe_damage"],
+                   "aoe_damage": "范围伤害", "smoke": "烟雾回合", "element": "元素效果", "note": "评估备注"},
+        "editable": ["name", "heal", "energy", "aoe_damage", "smoke", "element"],
     },
     "devices": {
         "title": "机关装置表", "icon": "⚙️", "title_key": "name",
@@ -2037,18 +2097,23 @@ TABLE_DEFS = {
  "类型" SELECT('主线':red, '支线':blue, '委托':purple),
  "发布方" RICH_TEXT,
  "目标说明" RICH_TEXT,
- "统计指标" SELECT('extract':blue, 'items':green, 'search':yellow, 'value':orange),
+ "统计指标" SELECT('extract':blue, 'items':green, 'search':yellow, 'value':orange, 'deliver':pink, 'weather':brown),
  "指标含义" RICH_TEXT,
  "目标数量" NUMBER,
  "奖励信用" NUMBER,
  "前置任务" RICH_TEXT,
+ "交付物品" RICH_TEXT,
+ "交付对象" RICH_TEXT,
+ "指定天气" RICH_TEXT,
  "简报" RICH_TEXT,
  "评估备注" RICH_TEXT
 )""",
         "fields": {"key": "Key", "title": "任务", "kind": "类型", "department": "发布方", "objective": "目标说明",
                    "metric": "统计指标", "metric_cn": "指标含义", "target": "目标数量", "reward": "奖励信用",
-                   "requires": "前置任务", "brief": "简报", "note": "评估备注"},
-        "editable": ["title", "kind", "department", "objective", "metric", "target", "reward", "requires", "brief"],
+                   "requires": "前置任务", "item": "交付物品", "npc": "交付对象", "weather": "指定天气",
+                   "brief": "简报", "note": "评估备注"},
+        "editable": ["title", "kind", "department", "objective", "metric", "target", "reward", "requires",
+                     "item", "npc", "weather", "brief"],
     },
     "facilities": {
         "title": "驻地工坊设施表", "icon": "🏗️", "title_key": "title",
@@ -2137,22 +2202,24 @@ TABLE_DEFS = {
  "Key" RICH_TEXT,
  "字符" RICH_TEXT,
  "能否通行" RICH_TEXT,
+ "持续拍数" NUMBER,
+ "到期去向" RICH_TEXT,
  "规则说明" RICH_TEXT,
  "效果" RICH_TEXT,
  "评估备注" RICH_TEXT
 )""",
         "fields": {"key": "Key", "name": "地形", "glyph": "字符", "passability": "能否通行",
-                   "desc": "规则说明", "effect": "效果", "note": "评估备注"},
-        "editable": ["name", "desc"],
+                   "turns": "持续拍数", "expire": "到期去向", "desc": "规则说明", "effect": "效果", "note": "评估备注"},
+        "editable": ["name", "passability", "turns", "expire", "desc"],
     },
 }
 
 # 行字段类型（用于 Notion 写入时决定属性格式）
 NUMBER_FIELDS = {"value", "cost", "damage", "dpt", "hp", "energy", "period", "aggro_range", "w", "h",
                  "per_cell", "turns", "count_min", "count_max", "exp_value", "exp_per_turn", "heal",
-                 "aoe_damage", "turn_limit", "exit_turns", "width", "height", "enemies", "chests", "pads",
+                 "aoe_damage", "smoke", "turn_limit", "exit_turns", "width", "height", "enemies", "chests", "pads",
                  "devices", "per_turn", "threat_per_turn", "target", "reward", "max_level", "full_cost",
-                 "turn_pickups", "pack_radius", "provoked_turns", "flee_hp_ratio", "stock"}
+                 "turn_pickups", "pack_radius", "provoked_turns", "flee_hp_ratio", "stock", "gear_chance"}
 # 对应 Notion 里是 SELECT 的字段（写入 API 时必须是 {"select":{"name":...}}，不能当文本写）
 SELECT_FIELDS = {"unit", "group", "status", "pattern", "chest_tier", "slot", "tier", "tag", "cache_tier",
                  "kind", "metric", "temper", "trade_gives"}

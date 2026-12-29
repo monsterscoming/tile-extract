@@ -186,7 +186,7 @@
       "value": 9,
       "unit": "格",
       "group": "地图",
-      "source": "core/models/battle_model.gd · BattleModel.configure_raid",
+      "source": "core/models/battle_model.gd · BattleModel._refresh_weather_sight",
       "desc": "地图宽 > 16 或高 > 10 时开启的圆形探索视野（0 = 不遮罩，全部可见）；主图与副本子关卡通用（configure_sub_room 共用同一规则）。",
       "status": "当前"
     },
@@ -278,16 +278,6 @@
       "group": "地图",
       "source": "core/data/pickup_catalog.gd · PickupCatalog.PICKUPS.delay_tank.turns",
       "desc": "踩到延时罐即拾取：行动时限（turn_limit）+ 该值；每张图按 RaidRoom.turn_pickups 从空地随机散布（每局位置随机）。",
-      "status": "当前"
-    },
-    {
-      "key": "water_move_tax",
-      "name": "水域：涉水额外耗回合",
-      "value": 1,
-      "unit": "回合",
-      "group": "地图",
-      "source": "core/systems/battle_system.gd · BattleSystem.terrain_move_tax",
-      "desc": "踏入水域格（~）那一步额外消耗的回合数（与滞重 move_tax 叠加）；借步不烧回合，不吃涉水税。",
       "status": "当前"
     },
     {
@@ -442,6 +432,24 @@
       "name": "逆转",
       "slot": "核心",
       "desc": "成功闪避或弹反时恢复 8 生命"
+    },
+    {
+      "key": "pack_light",
+      "name": "轻装背囊",
+      "slot": "背包",
+      "desc": "背包 6×3 · 18 格"
+    },
+    {
+      "key": "pack_std",
+      "name": "标准外勤包",
+      "slot": "背包",
+      "desc": "背包 6×4 · 24 格"
+    },
+    {
+      "key": "pack_heavy",
+      "name": "加重背架",
+      "slot": "背包",
+      "desc": "背包 6×5 · 30 格"
     }
   ],
   "items": [
@@ -506,6 +514,16 @@
       "per_cell": 20.0
     },
     {
+      "key": "smoke_pod",
+      "name": "烟雾弹",
+      "tier": "绿",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 35,
+      "per_cell": 35.0
+    },
+    {
       "key": "spring",
       "name": "弹簧",
       "tier": "绿",
@@ -556,6 +574,16 @@
       "per_cell": 50.0
     },
     {
+      "key": "ignite_vial",
+      "name": "燃素罐",
+      "tier": "蓝",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 70,
+      "per_cell": 70.0
+    },
+    {
       "key": "drill_bit",
       "name": "电钻钻头",
       "tier": "蓝",
@@ -594,6 +622,26 @@
       "tag": "消耗品",
       "value": 110,
       "per_cell": 110.0
+    },
+    {
+      "key": "cryo_vial",
+      "name": "冷凝罐",
+      "tier": "紫",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 130,
+      "per_cell": 130.0
+    },
+    {
+      "key": "medkit",
+      "name": "急救包",
+      "tier": "紫",
+      "w": 1,
+      "h": 1,
+      "tag": "消耗品",
+      "value": 120,
+      "per_cell": 120.0
     },
     {
       "key": "tactical_grip",
@@ -664,8 +712,8 @@
       "count_min": 1,
       "count_max": 1,
       "drops": "white:70 / green:30",
-      "exp_value": 16.7,
-      "exp_per_turn": 8.3
+      "exp_value": 17.0,
+      "exp_per_turn": 8.5
     },
     {
       "key": "green",
@@ -674,8 +722,8 @@
       "count_min": 1,
       "count_max": 2,
       "drops": "white:30 / green:50 / blue:20",
-      "exp_value": 47.0,
-      "exp_per_turn": 11.8
+      "exp_value": 48.1,
+      "exp_per_turn": 12.0
     },
     {
       "key": "blue",
@@ -684,8 +732,9 @@
       "count_min": 1,
       "count_max": 2,
       "drops": "green:30 / blue:50 / purple:20",
-      "exp_value": 102.6,
-      "exp_per_turn": 17.1
+      "gear_chance": 8,
+      "exp_value": 103.0,
+      "exp_per_turn": 17.2
     },
     {
       "key": "purple",
@@ -694,8 +743,9 @@
       "count_min": 2,
       "count_max": 2,
       "drops": "blue:40 / purple:45 / gold:15",
-      "exp_value": 269.0,
-      "exp_per_turn": 33.6
+      "gear_chance": 15,
+      "exp_value": 267.9,
+      "exp_per_turn": 33.5
     },
     {
       "key": "gold",
@@ -704,8 +754,9 @@
       "count_min": 2,
       "count_max": 3,
       "drops": "purple:40 / gold:45 / red:15",
-      "exp_value": 910.0,
-      "exp_per_turn": 91.0
+      "gear_chance": 20,
+      "exp_value": 908.3,
+      "exp_per_turn": 90.8
     },
     {
       "key": "corpse",
@@ -714,8 +765,8 @@
       "count_min": 1,
       "count_max": 2,
       "drops": "white:40 / green:45 / blue:15",
-      "exp_value": 41.5,
-      "exp_per_turn": 20.8
+      "exp_value": 42.5,
+      "exp_per_turn": 21.2
     }
   ],
   "consumables": [
@@ -738,6 +789,26 @@
       "key": "molotov",
       "name": "燃烧瓶",
       "aoe_damage": 20
+    },
+    {
+      "key": "medkit",
+      "name": "急救包",
+      "heal": 50
+    },
+    {
+      "key": "smoke_pod",
+      "name": "烟雾弹",
+      "smoke": 2
+    },
+    {
+      "key": "cryo_vial",
+      "name": "冷凝罐",
+      "element": "cryo_vial"
+    },
+    {
+      "key": "ignite_vial",
+      "name": "燃素罐",
+      "element": "ignite_vial"
     }
   ],
   "devices": [
@@ -858,7 +929,7 @@
   "tasks": [
     {
       "key": "signal",
-      "title": "重新建立联系",
+      "title": "去北岭接通老电话",
       "kind": "主线",
       "department": "调度所",
       "objective": "成功撤离一次",
@@ -866,11 +937,11 @@
       "metric_cn": "成功撤离次数",
       "target": 1,
       "reward": 600,
-      "brief": "中继站仍在发送微弱的呼叫。进入封锁区，活着回来，让据点知道你还在。"
+      "brief": "北岭老变电所的电话线断了，井下几个班组跟地面联系不上。马站长来电话派活：进去把旧线接通，人活着回来，这趟才算交差。"
     },
     {
       "key": "supply_line",
-      "title": "重建补给线",
+      "title": "给家属院凑物资",
       "kind": "主线",
       "department": "调度所",
       "objective": "累计撤离带回 5 件新物资",
@@ -879,7 +950,7 @@
       "target": 5,
       "reward": 1200,
       "requires": "signal",
-      "brief": "联系已经恢复。把封锁区里的物资带回据点，为下一次行动建立储备。"
+      "brief": "电话里答应马站长的事不能食言。供销社配额紧、天冷得早，去老库房里搜罗些家属院用得上的物资，带够五件回来。"
     },
     {
       "key": "survey",
@@ -928,6 +999,35 @@
       "target": 600,
       "reward": 900,
       "brief": "不是所有遗物都值得冒险。带回有价值的物资，补给组会支付额外报酬。"
+    },
+    {
+      "key": "archive",
+      "title": "会说话的软盘",
+      "kind": "委托",
+      "department": "勘探组",
+      "objective": "把黑色软盘阵列交给拾荒客",
+      "metric": "deliver",
+      "metric_cn": "对话中交付指定任务物品的份数",
+      "target": 1,
+      "reward": 1400,
+      "requires": "survey",
+      "item": "black_floppy",
+      "npc": "scavenger",
+      "brief": "旧矿区的归档盘落进了封锁区。把它交给矿区的拾荒客，他知道谁在收。"
+    },
+    {
+      "key": "weather_watch",
+      "title": "看天吃饭",
+      "kind": "支线",
+      "department": "勘探组",
+      "objective": "在浓雾天气下成功撤离 1 次",
+      "metric": "weather",
+      "metric_cn": "符合指定天气的成功撤离次数",
+      "target": 1,
+      "reward": 900,
+      "requires": "signal",
+      "weather": "fog",
+      "brief": "沉雾矿谷终年起雾。趁雾里看不清的时候进去、活着回来——勘探组要知道雾天是不是该停飞。"
     }
   ],
   "facilities": [
@@ -966,6 +1066,18 @@
       "effect": "初始能量 +0 → +1 → +2 → +3（每级 +1）",
       "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
       "brief": "改良便携供能组件，增加进入封锁区时的能量。"
+    },
+    {
+      "key": "vault",
+      "title": "保险库",
+      "code": "保险库 / VAULT",
+      "icon": "险",
+      "cost": 500,
+      "max_level": 4,
+      "full_cost": 3000,
+      "effect": "保险箱规格 1×2 → 2×2 → 2×3 → 3×3（绿阶→蓝阶→紫阶→金阶）",
+      "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
+      "brief": "扩建随行保险箱：倒下时，箱内物资仍能带出，只升不降。"
     }
   ],
   "biomes": [
@@ -1024,7 +1136,7 @@
       "trade_gives": "green",
       "stock": 2,
       "chest_tier": "corpse",
-      "desc": "你不犯它，它不犯你；站在旁边按 E 用 1 件消耗品换 1 件绿品（每局限 2 件）。惹了它，5 格内的同类一起动手。"
+      "desc": "你不犯它，它不犯你；站在旁边按 F 交谈，可在对话里用 1 件消耗品换 1 件绿品（每局限 2 件），也可交付委托道具。惹了它，5 格内的同类一起动手。"
     }
   ],
   "pickups": [
@@ -1041,9 +1153,9 @@
       "key": "water",
       "name": "水域",
       "glyph": "~",
-      "passability": "可走",
-      "desc": "涉水：进入该格的那一步额外消耗 1 回合（可与滞重叠加）",
-      "effect": "踏入那一步 +1 回合（move_turn_extra + terrain_move_tax；与滞重叠加；借步不烧回合免加价）"
+      "passability": "不可走",
+      "desc": "不可通行；冻成冰面才能过去（冷凝罐）",
+      "effect": "不可通行（v1.3 起删除涉水加价）：登记为墙 → 挡路 / 挡射线与红区 / 挡四消连线 / 引力滑落跳过；撞上只原地转向。冻成冰面后可走 4 拍、蒸汽 3 拍、着火 2 拍（每拍 15 伤）"
     },
     {
       "key": "swamp",
@@ -1060,6 +1172,35 @@
       "passability": "不可走（题名墙）",
       "desc": "不可通行：挡路、挡射线与四消连线，色块也不会滑进去",
       "effect": "不可通行：登记为题名墙（is_wall）→ 挡路 / 挡射线与红区 / 挡四消连线 / 引力滑落跳过；撞上只原地转向"
+    },
+    {
+      "key": "ice",
+      "name": "冰面",
+      "glyph": "",
+      "passability": "可走",
+      "turns": 4,
+      "expire": "water",
+      "desc": "可通行；数拍后融回水域（冷凝罐冻水生成）",
+      "effect": "水域冻成的冰面：可走 4 拍（玩家与敌人都能踩），到期融回水域（天气可修正拍数）"
+    },
+    {
+      "key": "steam",
+      "name": "蒸汽",
+      "glyph": "",
+      "passability": "不可走",
+      "turns": 3,
+      "expire": "water",
+      "desc": "不可通行；数拍后凝回水，冷凝罐可立刻凝回（燃素罐烧水生成）",
+      "effect": "水烧成的蒸汽：3 拍不可通行，到期凝回水，冷凝罐可立刻凝回（天气可修正拍数）"
+    },
+    {
+      "key": "fire",
+      "name": "着火",
+      "glyph": "",
+      "passability": "不可走",
+      "turns": 2,
+      "desc": "不可通行；数拍后熄灭成空格，每拍对格上敌人 15 伤（燃素罐点空地生成）",
+      "effect": "着火地形：2 拍不可通行，每拍灼烧 15 伤，到期熄灭成空格（天气可修正拍数）"
     }
   ]
 }

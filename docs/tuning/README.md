@@ -1,7 +1,10 @@
 # 数值表与 Notion 双向同步
 
 > Notion 项目页：<https://app.notion.com/p/4447db3aad2981e3abefd2fd6e12d5b4>（TileExtract · 回合制搜打撤）
+> 叙事子页：「拯救 · 解忧电话 —— 1993 云岭叙事总纲」
 > 数值是**单一入口在 Notion、运行时事实在项目源码**：在 Notion 改值 → 同步回项目 → 跑门禁。
+>
+> **v1.5 同步现状（2026-12-29）**：15 张数值表已全部对齐当前项目（全局 31 项当前 + 1 项废弃 `water_move_tax`、装备 12、物品 25、容器 6 含 `gear_chance`、消耗品 8、任务 8 含 `deliver`/`weather`、设施 4 含 `vault`、特殊地形 6 含冰/蒸汽/火），`tools/notion_sync/notion_tuning.py` 已升级到 v1.5 并通过 `validate` / `export` / `apply --dry-run` **0 差异幂等**；`docs/tuning/notion_rows.json` 为最新全量快照。下文 §6「当前数值评估速览」保留 v1.0 的历史评估文字，最新派生数值以 Notion 表与快照为准。电话剧本（`PhoneCatalog` 14 个剧本）与开放式过场在代码本地维护，不进这 15 张数值表。
 
 ## 1. Notion 里有什么
 
