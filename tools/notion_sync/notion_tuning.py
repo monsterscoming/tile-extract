@@ -384,6 +384,18 @@ GLOBAL_SPECS = [
           "RaidRoom.exit_turns",
           r"(@export_range\(1, 10\) var exit_turns := )(\d+)",
           "RaidRoom 未在 .tres 覆写时的默认撤离所需回合数。", lo=1, hi=10),
+    _spec("ops_start_credits", "特勤处：初始信用点", "特勤处", "点", "core/models/operations_model.gd",
+          "OperationsModel.credits",
+          r"(^var credits := )(\d+)(\s*$)",
+          "新档开局时据点持有的信用点（用于设施升级）。", lo=0, hi=9999999, flags=re.M),
+    _spec("ops_extraction_pay", "特勤处：成功撤离发放信用", "特勤处", "点", "core/data/operations_catalog.gd",
+          "OperationsCatalog.EXTRACTION_PAY",
+          r"(^const EXTRACTION_PAY := )(\d+)(\s*$)",
+          "每次成功撤离结算时发放的据点信用；任务报酬另计。", lo=0, hi=9999999, flags=re.M),
+    _spec("ops_max_level", "特勤处：设施等级上限", "特勤处", "级", "core/data/operations_catalog.gd",
+          "OperationsCatalog.MAX_LEVEL",
+          r"(^const MAX_LEVEL := )(\d+)(\s*$)",
+          "每个设施可升级到的最高等级；每级效果与满级累计费用见「特勤处设施表」。", lo=1, hi=20, flags=re.M),
 ]
 GLOBAL_SPEC_BY_KEY = {s["key"]: s for s in GLOBAL_SPECS}
 
@@ -415,6 +427,26 @@ DEVICE_DESC = {
     "vent": "按周期对十字 5 格（含中心格）喷汽；墙体/宝箱挡住范围。",
     "arc": "按周期沿水平方向放电（含中心格，左右各 2 格）；墙体/宝箱挡住范围。",
 }
+# ---- 特勤处（operations_catalog.gd / operations_model.gd）----
+TASK_ORDER = ["signal", "supply_line", "survey", "routes", "salvage", "valuable"]
+TASK_KINDS = ["主线", "支线", "委托"]
+TASK_METRICS = ["extract", "items", "search", "value"]
+TASK_METRIC_CN = {
+    "extract": "成功撤离次数",
+    "items": "撤离带回的新物资件数",
+    "search": "撤离时搜完的容器数",
+    "value": "撤离带回的新物资总价值",
+}
+FACILITY_ORDER = ["storage", "training", "power"]
+# 设施每级效果只用于派生显示列（「每级效果」「满级累计费用」），不回写代码；
+# 数值与 core/data/operations_catalog.gd 的 effect() / core/commands/operations_command.gd 保持一致：
+#   storage  ≡ 仓库高度 = DEFAULT_HEIGHT + (等级-1)*2 → 容量 = 宽 × 高 = 24 + (等级-1)*12 格（每级 +宽×2）
+#   training ≡ 出击生命 + (等级-1)*10 ；power ≡ 初始能量 + (等级-1)*1
+FACILITY_EFFECT_RULES = {
+    "storage": "仓库容量 %s 格（每级 +%d 格）",
+    "training": "出击生命 %s（每级 +10）",
+    "power": "初始能量 %s（每级 +1）",
+}
 GEAR_SLOTS = ["primary", "armor", "core"]
 GEAR_SLOT_CN = {"primary": "主武器", "armor": "护具", "core": "核心"}
 GEAR_SLOT_KEY = {v: k for k, v in GEAR_SLOT_CN.items()}
@@ -437,6 +469,8 @@ DATA_BLOCKS = {
     "KIT": "core/data/field_kit.gd",
     "CONSUMABLES": "core/commands/use_consumable_command.gd",
     "DEVICES": "core/data/turn_devices.gd",
+    "TASKS": "core/data/operations_catalog.gd",
+    "FACILITIES": "core/data/operations_catalog.gd",
 }
 
 
@@ -450,7 +484,7 @@ def parse_project() -> dict:
         texts[rel], _ = _read_raw(rel)
 
     snap = {"global": {}, "weapons": {}, "enemies": {}, "gear": {}, "items": {}, "containers": {},
-            "consumables": {}, "devices": {}, "levels": {}}
+            "consumables": {}, "devices": {}, "levels": {}, "tasks": {}, "facilities": {}}
 
     # 全局参数：从当前源码里按正则读出来（保证与代码一致）
     global_raw = {}
@@ -475,6 +509,8 @@ def parse_project() -> dict:
     energy_list = _parse_const(kit, "ENERGY")
     effects = _parse_const(_get_block(texts[DATA_BLOCKS["CONSUMABLES"]], "CONSUMABLES"), "EFFECTS")
     devices = _parse_const(_get_block(texts[DATA_BLOCKS["DEVICES"]], "DEVICES"), "RULES")
+    task_list = _parse_const(_get_block(texts[DATA_BLOCKS["TASKS"]], "TASKS"), "TASKS")
+    facility_list = _parse_const(_get_block(texts[DATA_BLOCKS["FACILITIES"]], "FACILITIES"), "FACILITIES")
 
     # 统一数字类型：整数值的 float 归一为 int
     def norm(v):
@@ -511,7 +547,25 @@ def parse_project() -> dict:
     snap["devices"] = devices
     device_kinds = set(devices.keys()) | set(DEVICE_ORDER)
     snap["levels"] = {key: parse_level(texts[rel], rel, device_kinds) for key, rel in LEVEL_FILES.items()}
+    snap["tasks"] = _entries_by_id(task_list, "TASKS", TASK_ORDER, norm)
+    snap["facilities"] = _entries_by_id(facility_list, "FACILITIES", FACILITY_ORDER, norm)
     return snap
+
+
+def _entries_by_id(entries, const: str, order, norm) -> dict:
+    """把 [{id: ...}, ...] 列表按 id 转成有序 dict（order 里的排前面，新加的追加在后面）。"""
+    out = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or "id" not in entry:
+            raise SyncError("const %s 的每一项都必须是带 id 的字典" % const)
+        key = str(entry["id"])
+        if key in out:
+            raise SyncError("const %s 里 id 重复：%s" % (const, key))
+        item = norm(entry)
+        item.pop("id", None)
+        out[key] = item
+    ordered = [k for k in order if k in out] + [k for k in out if k not in order]
+    return {k: out[k] for k in ordered}
 
 
 def parse_level(text: str, rel: str, device_kinds=()) -> dict:
@@ -767,6 +821,55 @@ def render_devices(devices: dict) -> str:
     return "\n".join(lines)
 
 
+def render_tasks(tasks: dict) -> str:
+    lines = ["const TASKS := ["]
+    ordered = [k for k in TASK_ORDER if k in tasks] + [k for k in tasks if k not in TASK_ORDER]
+    for k in ordered:
+        v = tasks[k]
+        lines.append('\t{"id": %s, "kind": %s, "department": %s, "title": %s,' % (
+            _gd_str(k), _gd_str(v["kind"]), _gd_str(v["department"]), _gd_str(v["title"])))
+        lines.append('\t\t"brief": %s,' % _gd_str(v["brief"]))
+        lines.append('\t\t"objective": %s, "metric": %s, "target": %s, "reward": %s, "requires": %s},' % (
+            _gd_str(v["objective"]), _gd_str(v["metric"]), _gd_num(v["target"]), _gd_num(v["reward"]),
+            _gd_str(str(v.get("requires", "")).strip())))
+    lines.append("]")
+    return "\n".join(lines)
+
+
+def render_facilities(facilities: dict) -> str:
+    lines = ["const FACILITIES := ["]
+    ordered = [k for k in FACILITY_ORDER if k in facilities] + [k for k in facilities if k not in FACILITY_ORDER]
+    for k in ordered:
+        v = facilities[k]
+        lines.append('\t{"id": %s, "title": %s, "code": %s, "icon": %s,' % (
+            _gd_str(k), _gd_str(v["title"]), _gd_str(v["code"]), _gd_str(v["icon"])))
+        lines.append('\t\t"brief": %s, "cost": %s},' % (_gd_str(v["brief"]), _gd_num(v["cost"])))
+    lines.append("]")
+    return "\n".join(lines)
+
+
+def facility_effect_text(k: str, snap: dict) -> str:
+    """设施每级效果（派生显示）：storage 按 grid_width/grid_height 与每级 +2 行推算，training/power 用固定系数。"""
+    g = snap["global"]
+    max_level = max(1, int(g.get("ops_max_level", 4)))
+    lvs = list(range(1, max_level + 1))
+    if k not in FACILITY_EFFECT_RULES:
+        return "—"
+    if k == "storage":
+        w = int(g.get("grid_width", 6))
+        base = w * int(g.get("grid_height", 4))
+        per = w * 2
+        return FACILITY_EFFECT_RULES[k] % (" → ".join(str(base + (lv - 1) * per) for lv in lvs), per)
+    step = 10 if k == "training" else 1
+    return FACILITY_EFFECT_RULES[k] % " → ".join("+%d" % ((lv - 1) * step) for lv in lvs)
+
+
+def facility_full_cost(cost, max_level) -> int:
+    """从 1 级升到满级的累计费用：Σ cost×当前等级 = cost × (1+2+…+(MAX_LEVEL-1))。"""
+    n = max(0, int(max_level) - 1)
+    return int(cost) * n * (n + 1) // 2
+
+
 def device_per_turn(dev) -> float:
     """机关平均每回合伤害 = 单次伤害 / 周期。"""
     period = float(dev["period"])
@@ -919,6 +1022,52 @@ def validate_snap(snap: dict) -> list:
             err("机关 %s 的触发周期必须 >= 1" % k)
         if int(d["damage"]) < 0:
             err("机关 %s 的单次伤害不能为负" % k)
+
+    # 特勤处任务
+    tasks = snap["tasks"]
+    for k, t in tasks.items():
+        if not str(t.get("title", "")).strip():
+            err("任务 %s 缺少标题" % k)
+        if t["kind"] not in TASK_KINDS:
+            err("任务 %s 的类型 %r 不在 %s 中" % (k, t["kind"], TASK_KINDS))
+        if not str(t.get("department", "")).strip():
+            err("任务 %s 缺少发布部门" % k)
+        if t["metric"] not in TASK_METRICS:
+            err("任务 %s 的统计指标 %r 不在 %s 中" % (k, t["metric"], TASK_METRICS))
+        if int(t["target"]) < 1:
+            err("任务 %s 的目标数量必须 >= 1" % k)
+        if int(t["reward"]) < 0:
+            err("任务 %s 的奖励信用不能为负" % k)
+        req = str(t.get("requires", "")).strip()
+        if req == k:
+            err("任务 %s 不能把自己设为前置任务" % k)
+        elif req and req not in tasks:
+            err("任务 %s 的前置任务 %r 不存在" % (k, req))
+    for k in tasks:
+        seen, cur = set(), k
+        while cur:
+            if cur in seen:
+                err("任务 %s 的前置链存在循环" % k)
+                break
+            seen.add(cur)
+            cur = str(tasks.get(cur, {}).get("requires", "")).strip()
+    if "signal" not in tasks:
+        err("任务表缺少初始任务 signal（OperationsModel 默认已接取并追踪它）")
+
+    # 特勤处设施
+    facilities = snap["facilities"]
+    for k, fc in facilities.items():
+        if not str(fc.get("title", "")).strip():
+            err("设施 %s 缺少名字" % k)
+        if not str(fc.get("code", "")).strip():
+            err("设施 %s 缺少编号" % k)
+        if not str(fc.get("icon", "")).strip():
+            err("设施 %s 缺少图标字" % k)
+        if int(fc["cost"]) < 1:
+            err("设施 %s 的升级基础费用必须 >= 1" % k)
+    for k in FACILITY_ORDER:
+        if k not in facilities:
+            err("设施表缺少 %s（OperationsModel.levels 固定包含 storage/training/power）" % k)
 
     # 关卡
     for k, lv in snap["levels"].items():
@@ -1080,6 +1229,41 @@ def merge_rows(snap: dict, rows: dict, warnings: list) -> None:
         ordered = [k for k in DEVICE_ORDER if k in snap["devices"]] + [k for k in snap["devices"] if k not in DEVICE_ORDER]
         snap["devices"] = {k: snap["devices"][k] for k in ordered}
 
+    # 特勤处任务
+    for r in each("tasks"):
+        key = str(r.get("key", "")).strip()
+        if not key:
+            continue
+        t = snap["tasks"].setdefault(key, {"kind": "支线", "department": "指挥部", "title": key, "brief": "",
+                                           "objective": "", "metric": "extract", "target": 1, "reward": 0,
+                                           "requires": ""})
+        for f in ("kind", "department", "title", "brief", "objective", "metric"):
+            if r.get(f) is not None and str(r.get(f)).strip() != "":
+                t[f] = str(r[f])
+        for f in ("target", "reward"):
+            if r.get(f) is not None:
+                t[f] = _to_int(r[f], "task.%s.%s" % (key, f))
+        if r.get("requires") is not None:
+            req = str(r["requires"]).strip()
+            t["requires"] = "" if req in ("—", "-", "无", "none", "None") else req
+        # 重新排序：已知任务按 TASK_ORDER 排前面
+        ordered = [k for k in TASK_ORDER if k in snap["tasks"]] + [k for k in snap["tasks"] if k not in TASK_ORDER]
+        snap["tasks"] = {k: snap["tasks"][k] for k in ordered}
+
+    # 特勤处设施
+    for r in each("facilities"):
+        key = str(r.get("key", "")).strip()
+        if not key:
+            continue
+        fc = snap["facilities"].setdefault(key, {"title": key, "code": "", "icon": "", "brief": "", "cost": 1})
+        for f in ("title", "code", "icon", "brief"):
+            if r.get(f) is not None and str(r.get(f)).strip() != "":
+                fc[f] = str(r[f])
+        if r.get("cost") is not None:
+            fc["cost"] = _to_int(r["cost"], "facility.%s.cost" % key)
+        ordered = [k for k in FACILITY_ORDER if k in snap["facilities"]] + [k for k in snap["facilities"] if k not in FACILITY_ORDER]
+        snap["facilities"] = {k: snap["facilities"][k] for k in ordered}
+
     # levels
     for r in each("levels"):
         key = str(r.get("key", "")).strip()
@@ -1122,6 +1306,8 @@ def apply_snap(snap: dict, dry_run: bool = False) -> list:
         "KIT": (DATA_BLOCKS["KIT"], render_kit(snap)),
         "CONSUMABLES": (DATA_BLOCKS["CONSUMABLES"], render_consumables(snap["consumables"])),
         "DEVICES": (DATA_BLOCKS["DEVICES"], render_devices(snap["devices"])),
+        "TASKS": (DATA_BLOCKS["TASKS"], render_tasks(snap["tasks"])),
+        "FACILITIES": (DATA_BLOCKS["FACILITIES"], render_facilities(snap["facilities"])),
     }
     for block, (rel, body) in block_bodies.items():
         entry = load(rel)
@@ -1172,7 +1358,7 @@ def apply_snap(snap: dict, dry_run: bool = False) -> list:
 
 def snapshot_to_rows(snap: dict) -> dict:
     rows = {"global": [], "weapons": [], "enemies": [], "gear": [], "items": [], "containers": [],
-            "consumables": [], "devices": [], "levels": []}
+            "consumables": [], "devices": [], "levels": [], "tasks": [], "facilities": []}
     for spec in GLOBAL_SPECS:
         rows["global"].append({
             "key": spec["key"], "name": spec["name"], "value": snap["global"][spec["key"]],
@@ -1228,6 +1414,23 @@ def snapshot_to_rows(snap: dict) -> dict:
                                "chests": lv["chests"], "pads": lv["pads"],
                                "devices": lv.get("devices", 0), "device_detail": lv.get("device_detail", ""),
                                "threat_per_turn": level_threat(lv, snap["enemies"], snap["devices"])})
+    task_keys = [k for k in TASK_ORDER if k in snap["tasks"]] + [k for k in snap["tasks"] if k not in TASK_ORDER]
+    for k in task_keys:
+        t = snap["tasks"][k]
+        rows["tasks"].append({"key": k, "title": t["title"], "kind": t["kind"], "department": t["department"],
+                              "objective": t["objective"], "metric": t["metric"],
+                              "metric_cn": TASK_METRIC_CN.get(t["metric"], "—"),
+                              "target": t["target"], "reward": t["reward"],
+                              "requires": str(t.get("requires", "")).strip() or None,
+                              "brief": t["brief"]})
+    facility_keys = [k for k in FACILITY_ORDER if k in snap["facilities"]] + [k for k in snap["facilities"] if k not in FACILITY_ORDER]
+    max_level = int(snap["global"].get("ops_max_level", 1))
+    for k in facility_keys:
+        fc = snap["facilities"][k]
+        rows["facilities"].append({"key": k, "title": fc["title"], "code": fc["code"], "icon": fc["icon"],
+                                   "cost": fc["cost"], "max_level": max_level,
+                                   "full_cost": facility_full_cost(fc["cost"], max_level),
+                                   "effect": facility_effect_text(k, snap), "brief": fc["brief"]})
     return rows
 
 
@@ -1252,8 +1455,8 @@ TABLE_DEFS = {
  "参数" TITLE,
  "Key" RICH_TEXT,
  "数值" NUMBER,
- "单位" SELECT('点':blue, '格':green, '秒':yellow, '回合':orange, '件':purple, '段':pink, '概率':red, '倍':brown),
- "分组" SELECT('战斗':red, '整备':blue, '地图':green, '搜刮':yellow, '关卡':orange),
+ "单位" SELECT('点':blue, '格':green, '秒':yellow, '回合':orange, '件':purple, '段':pink, '概率':red, '倍':brown, '级':gray),
+ "分组" SELECT('战斗':red, '整备':blue, '地图':green, '搜刮':yellow, '关卡':orange, '特勤处':purple),
  "来源" RICH_TEXT,
  "说明" RICH_TEXT,
  "状态" SELECT('当前':green, '占位':yellow, '待调':orange),
@@ -1404,19 +1607,60 @@ TABLE_DEFS = {
                    "note": "评估备注"},
         "editable": ["title", "turn_limit", "exit_turns", "cache_tier"],
     },
+    "tasks": {
+        "title": "特勤处任务表", "icon": "📋", "title_key": "title",
+        "schema": """CREATE TABLE (
+ "任务" TITLE,
+ "Key" RICH_TEXT,
+ "类型" SELECT('主线':red, '支线':blue, '委托':purple),
+ "部门" RICH_TEXT,
+ "目标说明" RICH_TEXT,
+ "统计指标" SELECT('extract':blue, 'items':green, 'search':yellow, 'value':orange),
+ "指标含义" RICH_TEXT,
+ "目标数量" NUMBER,
+ "奖励信用" NUMBER,
+ "前置任务" RICH_TEXT,
+ "简报" RICH_TEXT,
+ "评估备注" RICH_TEXT
+)""",
+        "fields": {"key": "Key", "title": "任务", "kind": "类型", "department": "部门", "objective": "目标说明",
+                   "metric": "统计指标", "metric_cn": "指标含义", "target": "目标数量", "reward": "奖励信用",
+                   "requires": "前置任务", "brief": "简报", "note": "评估备注"},
+        "editable": ["title", "kind", "department", "objective", "metric", "target", "reward", "requires", "brief"],
+    },
+    "facilities": {
+        "title": "特勤处设施表", "icon": "🏗️", "title_key": "title",
+        "schema": """CREATE TABLE (
+ "设施" TITLE,
+ "Key" RICH_TEXT,
+ "编号" RICH_TEXT,
+ "图标" RICH_TEXT,
+ "升级基础费用" NUMBER,
+ "等级上限" NUMBER,
+ "满级累计费用" NUMBER,
+ "每级效果" RICH_TEXT,
+ "说明" RICH_TEXT,
+ "评估备注" RICH_TEXT
+)""",
+        "fields": {"key": "Key", "title": "设施", "code": "编号", "icon": "图标", "cost": "升级基础费用",
+                   "max_level": "等级上限", "full_cost": "满级累计费用", "effect": "每级效果",
+                   "brief": "说明", "note": "评估备注"},
+        "editable": ["title", "code", "icon", "cost", "brief"],
+    },
 }
 
 # 行字段类型（用于 Notion 写入时决定属性格式）
 NUMBER_FIELDS = {"value", "cost", "damage", "dpt", "hp", "energy", "period", "aggro_range", "w", "h",
                  "per_cell", "turns", "count_min", "count_max", "exp_value", "exp_per_turn", "heal",
                  "aoe_damage", "turn_limit", "exit_turns", "width", "height", "enemies", "chests", "pads",
-                 "devices", "per_turn", "threat_per_turn"}
+                 "devices", "per_turn", "threat_per_turn", "target", "reward", "max_level", "full_cost"}
 # 对应 Notion 里是 SELECT 的字段（写入 API 时必须是 {"select":{"name":...}}，不能当文本写）
-SELECT_FIELDS = {"unit", "group", "status", "pattern", "chest_tier", "slot", "tier", "tag", "cache_tier"}
+SELECT_FIELDS = {"unit", "group", "status", "pattern", "chest_tier", "slot", "tier", "tag", "cache_tier",
+                 "kind", "metric"}
 # 只读派生列：pull 时即使 Notion 被人改过也不回写项目（push 时会用项目值刷新它们）
 DERIVED_FIELDS = {"dpt", "pattern_cn", "desc", "per_cell", "exp_value", "exp_per_turn", "width", "height",
                   "enemies", "chests", "pads", "device_detail", "devices", "enemy_detail", "shape", "per_turn",
-                  "threat_per_turn", "source", "file"}
+                  "threat_per_turn", "source", "file", "metric_cn", "effect", "max_level", "full_cost"}
 
 
 def row_to_notion_props(table: str, row: dict, include_note: bool = False) -> dict:
@@ -1608,10 +1852,11 @@ def cmd_validate(_args) -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("校验通过：全局 %d 项 / 武器 %d / 敌人 %d / 装备 %d / 物品 %d / 容器 %d / 消耗品 %d / 机关 %d / 关卡 %d"
+    print("校验通过：全局 %d 项 / 武器 %d / 敌人 %d / 装备 %d / 物品 %d / 容器 %d / 消耗品 %d / 机关 %d / 关卡 %d / 任务 %d / 设施 %d"
           % (len(snap["global"]), len(snap["weapons"]), len(snap["enemies"]),
              sum(len(snap["gear"][s]) for s in GEAR_SLOTS), len(snap["items"]),
-             len(snap["containers"]), len(snap["consumables"]), len(snap["devices"]), len(snap["levels"])))
+             len(snap["containers"]), len(snap["consumables"]), len(snap["devices"]), len(snap["levels"]),
+             len(snap["tasks"]), len(snap["facilities"])))
     return 0
 
 
@@ -1627,7 +1872,8 @@ def cmd_export(args) -> int:
     text = json.dumps(rows, ensure_ascii=False, indent=2)
     out = Path(args.rows_out) if args.rows_out else (ROOT / "docs" / "tuning" / "notion_rows.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text + "\n", encoding="utf-8")
+    # 固定写 LF：Windows 上 write_text 会把 \n 转成 \r\n，导致每次导出都产生换行符噪声。
+    out.write_bytes((text + "\n").encode("utf-8"))
     print("已导出 %d 张表 → %s" % (len(rows), out))
     return 0
 

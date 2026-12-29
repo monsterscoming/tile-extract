@@ -46,6 +46,16 @@
       "title": "关卡表",
       "data_source_id": "4447db3a-ad29-81e0-b507-000bdaaf0f77",
       "url": "https://app.notion.com/p/4447db3aad298171b402f1fc37775150"
+    },
+    "tasks": {
+      "title": "特勤处任务表",
+      "data_source_id": "4457db3a-ad29-816e-a429-000b6750fd80",
+      "url": "https://app.notion.com/p/4457db3aad298173b116e7bd8dc590f8"
+    },
+    "facilities": {
+      "title": "特勤处设施表",
+      "data_source_id": "4457db3a-ad29-81ad-85e4-000bf7659af5",
+      "url": "https://app.notion.com/p/4457db3aad2981ca8f7cfde87a0b8299"
     }
   }
 }

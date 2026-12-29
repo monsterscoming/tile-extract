@@ -34,7 +34,7 @@ Godot 4 俯视角 2D 原型（**v0.6「第 06 勘探队」** · 引擎 Godot 4.7
 | 地图与机关 | 3 张连续地图（沉雾矿谷 44×28、潮汐船坞 60×36、北岭中继站 12×8）；大地图探索迷雾（视野 9 格）；医疗站 / 蓄能站 / 电网；周期机关 地刺 / 蒸汽阀 / 放电线圈（倒计时预报、敌我通伤、倒下留死亡宝箱） |
 | 撤离与结算 | 行动限与撤离读条，撤离点按 F 或清场拿奖励；失败 / 放弃只扣本局新得且仍在背包里的物品 |
 | 关卡编辑器 | 游戏内「关卡编辑器」：新建 8×6 ~ 128×96、画地形与点位、区域名、撤销重做、校验、保存选用与导出 `.tres`（见 [EDITOR.md](EDITOR.md)） |
-| 数值表 | Notion 9 张数值表（全局 / 武器 / 敌人 / 整备 / 物品 / 容器 / 消耗品 / 机关 / 关卡）作为调参入口，`tools/notion_sync/notion_tuning.py` 双向同步回 GDScript 数据表与 `.tres`（见 [docs/tuning/README.md](docs/tuning/README.md)） |
+| 数值表 | Notion 11 张数值表（全局 / 武器 / 敌人 / 整备 / 物品 / 容器 / 消耗品 / 机关 / 关卡 / 特勤处任务 / 特勤处设施）作为调参入口，`tools/notion_sync/notion_tuning.py` 双向同步回 GDScript 数据表与 `.tres`（见 [docs/tuning/README.md](docs/tuning/README.md)） |
 | 质量门禁 | `scripts/verify.sh`：headless 导入 → 启动 0 错误 0 泄漏 → 全部测试套件（当前 21 套，含 gd-common）；CI 同款见 `.github/workflows/verify.yml` |
 
 ## 怎么跑起来
