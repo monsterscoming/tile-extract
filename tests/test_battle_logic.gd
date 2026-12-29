@@ -25,6 +25,10 @@ func _process(_delta: float) -> bool:
 	failures += _t_gravity_respects_range()
 	failures += _t_gravity_creates_natural_chain()
 	failures += _t_gravity_walls_parse_and_block()
+	failures += _t_penalty_tile_no_energy_and_drag_tax()
+	failures += _t_penalty_drag_extra_turn_in_raid()
+	failures += _t_portal_tiles_open_link_and_teleport()
+	failures += _t_special_tiles_parse_and_validate()
 	failures += _t_match_resolved_event_payload()
 	failures += _t_board_match_fx_lifecycle()
 	failures += _t_attack_energy_damage_kill_and_win()
@@ -83,7 +87,8 @@ func _fresh() -> GxArchitecture:
 	return architecture
 
 
-## 在架构里的 BattleModel 上直接铺一个小盘面（墙/三色块，玩家位置），不经过关卡表。
+## 在架构里的 BattleModel 上直接铺一个小盘面（墙/引力墙/三色块/污染块 B O P/门色块 1 2 3，玩家位置），不经过关卡表。
+## 门色块与 SetupBattleCommand 一致：按行序两两配对（第 1、2 个一对 = pair 0）。
 func _load_board(architecture: GxArchitecture, rows: Array[String], player: Vector2i) -> BattleModel:
 	var model := architecture.get_model(BattleModel) as BattleModel
 	var w: int = 0
@@ -91,6 +96,7 @@ func _load_board(architecture: GxArchitecture, rows: Array[String], player: Vect
 		w = maxi(w, row.length())
 	GxWriteGuard.begin()
 	model.begin_level("test_board", w, rows.size())
+	var portal_seq: int = 0
 	for y: int in range(rows.size()):
 		var row: String = rows[y]
 		for x: int in range(row.length()):
@@ -99,15 +105,19 @@ func _load_board(architecture: GxArchitecture, rows: Array[String], player: Vect
 			if BattleModel.GRAVITY_PULL.has(glyph):
 				model.add_gravity_wall(pos, glyph)
 				continue
-			match glyph:
-				"#":
-					model.add_wall(pos)
-				"b":
-					model.set_charge(pos, "blue")
-				"o":
-					model.set_charge(pos, "orange")
-				"p":
-					model.set_charge(pos, "purple")
+			if glyph == "#":
+				model.add_wall(pos)
+				continue
+			var color: String = BattleCatalog.tile_color_for(glyph)
+			if color == "":
+				continue
+			if BattleCatalog.is_penalty_glyph(glyph):
+				model.add_penalty_tile(pos, color)
+			elif BattleCatalog.is_portal_glyph(glyph):
+				model.add_portal_tile(pos, color, portal_seq / 2)
+				portal_seq += 1
+			else:
+				model.set_charge(pos, color)
 	model.set_player_pos(player)
 	GxWriteGuard.end()
 	return model
@@ -595,6 +605,302 @@ func _t_gravity_walls_parse_and_block() -> int:
 	var gravity_cells: Dictionary = model.get_gravity_cells()
 	if gravity_cells.size() != 8:
 		return _fail("relay should have 8 gravity walls (4 bottom + 2 left + 2 right), got %d" % gravity_cells.size())
+	return 0
+
+
+## 非探索（demo）流程里一步走后会进入敌方阶段且没有敌人可结算：把阶段拨回 player 以便测试连续走位（仅测试用）。
+func _next_player_phase(model: BattleModel) -> void:
+	GxWriteGuard.begin()
+	model.set_phase("player")
+	GxWriteGuard.end()
+
+
+## 污染（惩罚）色块：被四消清掉的那格不产能量，并给玩家挂「滞重」（之后 2 次行动内每次移动额外耗 1 回合）。
+func _t_penalty_tile_no_energy_and_drag_tax() -> int:
+	var architecture := _make_architecture()
+	var rows: Array[String] = [
+		"######",
+		"#b#b##",
+		"#oOpo#",
+		"#b#b##",
+		"######",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(3, 1))
+	if model.tile_color(Vector2i(2, 2)) != "orange" or not model.is_penalty_tile(Vector2i(2, 2)):
+		return _fail("(2,2) should load as an orange penalty tile")
+	if model.has_status(BattleModel.PENALTY_STATUS_ID):
+		return _fail("player should start without the penalty status")
+	var events: Array[MatchResolvedEvent] = []
+	var handler := func(event: MatchResolvedEvent) -> void:
+		events.append(event)
+	architecture.register_event(MatchResolvedEvent, handler)
+	# (3,1) 下到 (3,2)：横向 3 橙（其中 (2,2) 是污染块）+ 主角 = 四消
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	if events.is_empty():
+		return _fail("clearing a line that contains a penalty tile should emit MatchResolvedEvent")
+	var first: MatchResolvedEvent = events[0]
+	if first.cleared_tiles != 3:
+		return _fail("3 orange tiles (incl. 1 penalty) should be cleared, got %d" % first.cleared_tiles)
+	if first.energy_gained != 2 or model.energy != 2:
+		return _fail("penalty tile must not grant energy: expected +2 for 2 normal tiles, got gained=%d energy=%d" % [first.energy_gained, model.energy])
+	if first.penalty_cells != [Vector2i(2, 2)]:
+		return _fail("event.penalty_cells should list (2,2), got %s" % str(first.penalty_cells))
+	if int(first.status_added.get(BattleModel.PENALTY_STATUS_ID, 0)) != BattleModel.PENALTY_STATUS_TURNS:
+		return _fail("event.status_added should add %d drag turns, got %s" % [BattleModel.PENALTY_STATUS_TURNS, str(first.status_added)])
+	if not model.has_status(BattleModel.PENALTY_STATUS_ID) or model.status_turns(BattleModel.PENALTY_STATUS_ID) != 2:
+		return _fail("clearing 1 penalty tile should apply drag for 2 actions, got %s" % str(model.statuses))
+	if model.is_penalty_tile(Vector2i(2, 2)):
+		return _fail("penalty marker should be removed after the tile is cleared")
+	if model.turn != 1 or model.player_pos != Vector2i(3, 2):
+		return _fail("the triggering move itself should still cost 1 turn: pos=%s turn=%d" % [str(model.player_pos), model.turn])
+	# 第 2 步（移动开始时带滞重）：移动到 (3,3)，本步耗 2 回合
+	_next_player_phase(model)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	if model.player_pos != Vector2i(3, 3) or model.turn != 3:
+		return _fail("a move under drag should cost 2 turns: pos=%s turn=%d (expected (3,3) / 3)" % [str(model.player_pos), model.turn])
+	if model.status_turns(BattleModel.PENALTY_STATUS_ID) != 1:
+		return _fail("drag should tick down to 1 after the next action, got %d" % model.status_turns(BattleModel.PENALTY_STATUS_ID))
+	# 第 3 步（仍带滞重）：回 (3,2)，再耗 2 回合，状态到期
+	_next_player_phase(model)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if model.player_pos != Vector2i(3, 2) or model.turn != 5:
+		return _fail("second drag-taxed move should cost 2 turns: pos=%s turn=%d (expected (3,2) / 5)" % [str(model.player_pos), model.turn])
+	if model.has_status(BattleModel.PENALTY_STATUS_ID):
+		return _fail("drag should expire after 2 actions, got %s" % str(model.statuses))
+	# 第 4 步（状态已过期）：只耗 1 回合
+	_next_player_phase(model)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, 1)))
+	if model.player_pos != Vector2i(3, 3) or model.turn != 6:
+		return _fail("after drag expires a move should cost 1 turn again: pos=%s turn=%d (expected (3,3) / 6)" % [str(model.player_pos), model.turn])
+	architecture.unregister_event(MatchResolvedEvent, handler)
+	# 叠加上限：连续清多格 / 多次触发不会超过 STATUS_MAX_TURNS
+	GxWriteGuard.begin()
+	model.add_status(BattleModel.PENALTY_STATUS_ID, 99)
+	GxWriteGuard.end()
+	if model.status_turns(BattleModel.PENALTY_STATUS_ID) != BattleModel.STATUS_MAX_TURNS:
+		return _fail("status stacking should cap at STATUS_MAX_TURNS=%d, got %d" % [BattleModel.STATUS_MAX_TURNS, model.status_turns(BattleModel.PENALTY_STATUS_ID)])
+	return 0
+
+
+## 探索流程（in_raid）里「滞重」的加价走 AdvanceRaidCommand(extra_turns) 这条路：每步 +1 回合，2 次行动后到期恢复 1 回合。
+func _t_penalty_drag_extra_turn_in_raid() -> int:
+	var architecture := _make_architecture()
+	var rows: Array[String] = [
+		"##########",
+		"#oOoo....#",
+		"#####.####",
+		"##########",
+		"########.#",
+	]
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(5, 2))
+	GxWriteGuard.begin()
+	model.turn_limit = 40
+	model.exit_cell = Vector2i(1, 1)
+	model.exit_required = 3
+	model.add_enemy("melee", Vector2i(8, 4), 80, 2)
+	model.set_phase("player")
+	GxWriteGuard.end()
+	if not model.in_raid():
+		return _fail("test board should be in raid mode (turn_limit > 0)")
+	# 上到 (5,1) 触发橙色四消（4 橙，其中 (2,1) 是污染块）
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	_resolve_enemy_phase(architecture)
+	if model.player_pos != Vector2i(5, 1) or model.turn != 1 or model.energy != 3:
+		return _fail("opening penalty match should be pos (5,1) / turn 1 / energy 3, got %s / %d / %d" % [str(model.player_pos), model.turn, model.energy])
+	if model.status_turns(BattleModel.PENALTY_STATUS_ID) != 2:
+		return _fail("drag should be 2 after the triggering move, got %s" % str(model.statuses))
+	# 第 2 步（滞重）：右到 (6,1)，耗 2 回合，状态 2 → 1
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	_resolve_enemy_phase(architecture)
+	if model.turn != 3 or model.player_pos != Vector2i(6, 1) or model.status_turns(BattleModel.PENALTY_STATUS_ID) != 1:
+		return _fail("drag move #1 should reach (6,1) at turn 3 with drag 1, got %s turn %d drag %d" % [str(model.player_pos), model.turn, model.status_turns(BattleModel.PENALTY_STATUS_ID)])
+	# 第 3 步（滞重）：右到 (7,1)，耗 2 回合，状态到期
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	_resolve_enemy_phase(architecture)
+	if model.turn != 5 or model.player_pos != Vector2i(7, 1) or model.has_status(BattleModel.PENALTY_STATUS_ID):
+		return _fail("drag move #2 should reach (7,1) at turn 5 and expire, got %s turn %d statuses %s" % [str(model.player_pos), model.turn, str(model.statuses)])
+	# 第 4 步（已恢复）：右到 (8,1)，只耗 1 回合
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	_resolve_enemy_phase(architecture)
+	if model.turn != 6 or model.player_pos != Vector2i(8, 1):
+		return _fail("move after drag expires should cost 1 turn: pos=%s turn=%d (expected (8,1) / 6)" % [str(model.player_pos), model.turn])
+	return 0
+
+
+## 传送门色块：一对门色块分别被四消清掉后原地开门，一对都打开才互通；踩进连通的门在一次行动内传到对端；
+## 单边打开不传、对端被敌人占着不传（停在门格上）；引力滑落时污染 / 未打开的门标记跟着色块一起走。
+func _t_portal_tiles_open_link_and_teleport() -> int:
+	var rows: Array[String] = [
+		"#########",
+		"#b1bbp###",
+		"#####b###",
+		"#o2oop###",
+		"#####b###",
+		"#########",
+	]
+	var architecture := _make_architecture()
+	var model: BattleModel = _load_board(architecture, rows, Vector2i(5, 4))
+	var system := architecture.get_system(BattleSystem) as BattleSystem
+	if model.portal_pair_id(Vector2i(2, 3)) != 0 or model.portal_pair_id(Vector2i(2, 1)) != 0 or model.portal_partner(Vector2i(2, 3)) != Vector2i(2, 1):
+		return _fail("portal tiles (2,3) and (2,1) should be pair 0 (reading order)")
+	var events: Array[MatchResolvedEvent] = []
+	var kinds: Array[String] = []
+	var ev_handler := func(event: MatchResolvedEvent) -> void:
+		events.append(event)
+	var log_handler := func(event: BattleLogEvent) -> void:
+		kinds.append(event.kind)
+	architecture.register_event(MatchResolvedEvent, ev_handler)
+	architecture.register_event(BattleLogEvent, log_handler)
+	# 1) 上到 (5,3) 清掉橙色一排 → (2,3) 的门打开（单边）
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if not model.is_portal_open(Vector2i(2, 3)) or model.is_portal_open(Vector2i(2, 1)):
+		return _fail("clearing the orange line should open only the portal at (2,3)")
+	if model.portal_ready(Vector2i(2, 3)) or system.portal_destination(model, Vector2i(2, 3)) != Vector2i(-1, -1):
+		return _fail("a lone open portal must not teleport before its partner opens")
+	if events.is_empty() or not events[events.size() - 1].portal_cells.has(Vector2i(2, 3)):
+		return _fail("MatchResolvedEvent.portal_cells should include the opened portal tile (2,3)")
+	if events[events.size() - 1].penalty_cells.size() != 0:
+		return _fail("clearing a portal tile must not report penalty cells")
+	# 2) 单边打开时踩进去：不传送，停在门格上
+	GxWriteGuard.begin()
+	model.set_player_pos(Vector2i(3, 3))
+	model.set_phase("player")
+	GxWriteGuard.end()
+	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	if model.player_pos != Vector2i(2, 3):
+		return _fail("stepping onto a lone open portal should keep the player at (2,3), got %s" % str(model.player_pos))
+	# 3) 到 (5,1) 清掉蓝色一排 → (2,1) 的门打开，一对门连通
+	_next_player_phase(model)
+	GxWriteGuard.begin()
+	model.set_player_pos(Vector2i(5, 2))
+	GxWriteGuard.end()
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if not model.is_portal_open(Vector2i(2, 1)) or not model.portal_ready(Vector2i(2, 1)) or not model.portal_ready(Vector2i(2, 3)):
+		return _fail("both portals should be open and linked, open=%s/%s" % [str(model.is_portal_open(Vector2i(2, 1))), str(model.is_portal_open(Vector2i(2, 3)))])
+	if model.portal_destination(Vector2i(2, 1)) != Vector2i(2, 3) or model.portal_destination(Vector2i(2, 3)) != Vector2i(2, 1):
+		return _fail("linked portals should point at each other")
+	if not kinds.has("portal_link"):
+		return _fail("opening the second portal should log a portal_link event, kinds=%s" % str(kinds))
+	if events.is_empty() or not events[events.size() - 1].portal_cells.has(Vector2i(2, 1)):
+		return _fail("MatchResolvedEvent.portal_cells should include the opened portal tile (2,1)")
+	# 4) 踩进 (2,1)：一次行动内传到对端 (2,3)，只耗 1 回合
+	_next_player_phase(model)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	_next_player_phase(model)
+	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	if model.player_pos != Vector2i(3, 1):
+		return _fail("player should walk to (3,1) before the teleport step, got %s" % str(model.player_pos))
+	_next_player_phase(model)
+	var turn_before: int = model.turn
+	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	if model.player_pos != Vector2i(2, 3):
+		return _fail("stepping into a linked portal at (2,1) should teleport the player to (2,3), got %s" % str(model.player_pos))
+	if model.turn != turn_before + 1:
+		return _fail("teleport is part of the same move: turn should increase by 1, was %d now %d" % [turn_before, model.turn])
+	if not kinds.has("portal"):
+		return _fail("teleport should log a portal event, kinds=%s" % str(kinds))
+	# 5) 对端被敌人占着：不传送，停在入口门格上
+	var arch2 := _make_architecture()
+	var model2: BattleModel = _load_board(arch2, rows, Vector2i(3, 1))
+	var system2 := arch2.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	model2.open_portal(Vector2i(2, 1))
+	model2.open_portal(Vector2i(2, 3))
+	model2.add_enemy("melee", Vector2i(2, 3), 30, 2)
+	GxWriteGuard.end()
+	if system2.portal_destination(model2, Vector2i(2, 1)) != Vector2i(-1, -1):
+		return _fail("a portal whose partner is occupied by an enemy must not teleport")
+	arch2.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	if model2.player_pos != Vector2i(2, 1) or model2.turn != 1:
+		return _fail("blocked teleport should leave the player on the entry portal at (2,1) after 1 turn, got %s turn %d" % [str(model2.player_pos), model2.turn])
+	# 6) 引力滑落：污染标记 / 未打开的门标记跟着色块一起滑到新格
+	var arch3 := _make_architecture()
+	var model3: BattleModel = _load_board(arch3, [
+		"######",
+		"#1#P##",
+		"#.#.##",
+		"#b#b##",
+		"#v#v##",
+	], Vector2i(2, 2))
+	var system3 := arch3.get_system(BattleSystem) as BattleSystem
+	GxWriteGuard.begin()
+	system3.settle_gravity(model3)
+	GxWriteGuard.end()
+	if not model3.is_portal_tile(Vector2i(1, 2)) or model3.is_portal_tile(Vector2i(1, 1)) or model3.tile_color(Vector2i(1, 2)) != "blue" or model3.portal_pair_id(Vector2i(1, 2)) != 0:
+		return _fail("portal tile marker should slide with its tile from (1,1) to (1,2)")
+	if not model3.is_penalty_tile(Vector2i(3, 2)) or model3.is_penalty_tile(Vector2i(3, 1)) or model3.tile_color(Vector2i(3, 2)) != "purple":
+		return _fail("penalty marker should slide with its tile from (3,1) to (3,2)")
+	return 0
+
+
+## 三张图（北岭/沉雾/潮汐）都铺了传送门与污染色块：RaidRoom 校验通过、SetupBattleCommand 正确解析；
+## 并校验「传送门必须成对」「特殊色块不能压在出生点/点位」。
+func _t_special_tiles_parse_and_validate() -> int:
+	var expected := {
+		"relay": {"portals": [Vector2i(10, 3), Vector2i(8, 6)], "penalties": [Vector2i(4, 6), Vector2i(8, 5)]},
+		"basin": {"portals": [Vector2i(37, 3), Vector2i(7, 19)], "penalties": [Vector2i(22, 6), Vector2i(4, 15), Vector2i(33, 18), Vector2i(36, 22), Vector2i(5, 26)]},
+		"tidal": {"portals": [Vector2i(55, 19), Vector2i(8, 27)], "penalties": [Vector2i(10, 28), Vector2i(22, 29), Vector2i(28, 30), Vector2i(38, 25), Vector2i(42, 20)]},
+	}
+	for key: String in expected.keys():
+		var room := (load("res://core/data/%s.tres" % key) as RaidRoom).duplicate(true) as RaidRoom
+		if not room.problem().is_empty():
+			return _fail("%s with penalty/portal tiles should be valid: %s" % [key, room.problem()])
+		var architecture := _make_architecture()
+		architecture.send_command(SetupBattleCommand.new(key, room))
+		var model := architecture.get_model(BattleModel) as BattleModel
+		var portals: Array[Dictionary] = model.get_portals()
+		if portals.size() != 2:
+			return _fail("%s should load 2 portal tiles, got %d" % [key, portals.size()])
+		for portal: Dictionary in portals:
+			if int(portal.get("pair", -1)) != 0 or bool(portal.get("open", true)):
+				return _fail("%s portal %s should be closed and in pair 0, got %s" % [key, str(portal.get("pos", Vector2i.ZERO)), str(portal)])
+		var p0: Vector2i = expected[key]["portals"][0]
+		var p1: Vector2i = expected[key]["portals"][1]
+		if model.portal_partner(p0) != p1 or model.tile_color(p0) == "" or model.tile_color(p1) == "":
+			return _fail("%s portal tiles %s/%s should be paired and still carry a color tile until cleared" % [key, str(p0), str(p1)])
+		var penalties: Array = expected[key]["penalties"]
+		if model.get_penalty_cells().size() != penalties.size():
+			return _fail("%s should load %d penalty tiles, got %d" % [key, penalties.size(), model.get_penalty_cells().size()])
+		for cell: Vector2i in penalties:
+			if not model.is_penalty_tile(cell) or model.tile_color(cell) == "":
+				return _fail("%s cell %s should be a colored penalty tile" % [key, str(cell)])
+	# 北岭教学图：门块在原色三连里（(8,6) 紫、 (10,3) 橙），污染块保留原色（消掉前照常参与四消）
+	var relay_room := (load("res://core/data/relay.tres") as RaidRoom).duplicate(true) as RaidRoom
+	var relay_arch := _make_architecture()
+	relay_arch.send_command(SetupBattleCommand.new("relay", relay_room))
+	var relay := relay_arch.get_model(BattleModel) as BattleModel
+	if relay.tile_color(Vector2i(10, 3)) != "orange" or relay.tile_color(Vector2i(8, 6)) != "purple":
+		return _fail("relay portal tiles should keep their colors: (10,3)=orange, (8,6)=purple")
+	if relay.tile_color(Vector2i(4, 6)) != "orange" or relay.tile_color(Vector2i(8, 5)) != "purple":
+		return _fail("relay penalty tiles should keep their colors: O=orange at (4,6), P=purple at (8,5)")
+	if not relay.is_wall(Vector2i(0, 0)) or relay.is_wall(Vector2i(10, 3)) or relay.is_wall(Vector2i(4, 6)):
+		return _fail("special tiles must stay walkable (not walls)")
+	# 校验器：小房间探针（8×6）
+	var probe := RaidRoom.new()
+	probe.title = "探针房间"
+	probe.spawn = Vector2i(1, 1)
+	probe.exit_cell = Vector2i(6, 3)
+	probe.cache_cell = RaidRoom.OFF
+	probe.melee = RaidRoom.OFF
+	probe.crossbow = RaidRoom.OFF
+	probe.turn_limit = 50
+	probe.exit_turns = 3
+	probe.terrain = "########\n#b1bbpp#\n#bopbpp#\n#bopbpp#\n#bopbpp#\n########"
+	if probe.problem().is_empty():
+		return _fail("odd number of portal tiles must be rejected")
+	probe.terrain = "########\n#b1bbpp#\n#bopbpp#\n#1opbpp#\n#bopbpp#\n########"
+	if not probe.problem().is_empty():
+		return _fail("a room with a paired portal set should be valid: %s" % probe.problem())
+	probe.terrain = "########\n#1bb1pp#\n#bopbpp#\n#bopbpp#\n#bopbpp#\n########"
+	if probe.problem().is_empty():
+		return _fail("a portal tile on the spawn point must be rejected")
+	probe.terrain = "########\n#b1bbpp#\n#boOppp#\n#1opbpp#\n#bopbpp#\n########"
+	probe.points = {Vector2i(3, 2): "med"}
+	if probe.problem().is_empty():
+		return _fail("a penalty tile on a feature cell must be rejected")
+	probe.points = {}
+	if not probe.problem().is_empty():
+		return _fail("the same room without the feature overlap should be valid: %s" % probe.problem())
 	return 0
 
 

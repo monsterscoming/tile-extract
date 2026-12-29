@@ -1,9 +1,9 @@
 extends Control
 ## 大厅内独立关卡工作台。始终编辑副本，存盘后才通知大厅重新选图。
 signal saved(title: String)
-const TOOLS := ["#","b","o","p","v","^","<",">","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","zone","erase"]
-const LABELS := ["墙体","蓝剑","橙锤","紫弩","引力下","引力上","引力左","引力右","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","区域名","擦除"]
-const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147","v":"1d4650","^":"1d4650","<":"1d4650",">":"1d4650"}
+const TOOLS := ["#","b","o","p","v","^","<",">","B","O","P","1","2","3","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","zone","erase"]
+const LABELS := ["墙体","蓝剑","橙锤","紫弩","引力下","引力上","引力左","引力右","污·蓝","污·橙","污·紫","门·蓝","门·橙","门·紫","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","区域名","擦除"]
+const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147","v":"1d4650","^":"1d4650","<":"1d4650",">":"1d4650","B":"4e2733","O":"5c3222","P":"55304a","1":"1c4a55","2":"1c4a55","3":"1c4a55"}
 const ART := preload("res://assets/art/field.tres")
 var library: Array[RaidRoom] = []
 var built_count := 0
@@ -53,11 +53,11 @@ func _label(text: String, x: int, y: int, w: int, h := 32) -> Label:
 	return node
 
 
-func _button(text: String, x: int, y: int, w: int, callback: Callable) -> Button:
+func _button(text: String, x: int, y: int, w: int, callback: Callable, h: int = 38) -> Button:
 	var node := Button.new()
 	node.text = text
 	node.pressed.connect(callback)
-	_place(node,x,y,w,38)
+	_place(node,x,y,w,h)
 	return node
 
 
@@ -120,13 +120,14 @@ func _ready() -> void:
 	board.gui_input.connect(_canvas_input)
 	_label("布局画笔",958,137,112)
 	_button("新建空图",1100,132,157,_new_requested)
+	# 工具按钮 4 列 × 8 行（32 个工具：墙 / 色块 / 引力墙 / 污染块 / 传送门块 / 点位 / 区域 / 擦除）
 	for i: int in range(TOOLS.size()):
-		var btn := _button(LABELS[i],956 + (i % 4)*77,182 + floori(i / 4.0)*46,72,_choose.bind(i))
+		var btn := _button(LABELS[i], 956 + (i % 4)*77, 172 + floori(i / 4.0)*34, 72, _choose.bind(i), 32)
 		buttons.append(btn)
 	zone.placeholder_text = "分区名称"
 	zone.max_length = 12
 	_place(zone,1060,504,197,38)
-	var help := _label("左键连续绘制，右键清除点位或墙。\n引力墙 v↓ ^↑ <← >→ 吸彩块（范围 10 格）。\n地刺每 3 拍，蒸汽每 4 拍，线圈每 2 拍。\n标记区中心可自定义探索区域。",958,555,304,90)
+	var help := _label("左键连续绘制，右键清除点位、墙或特殊块。\n引力墙 v↓ ^↑ <← >→ 吸彩块（范围 10 格）。\n污·蓝/橙/紫（B O P）：消掉不给能量并挂滞重。\n门·蓝/橙/紫（1 2 3）：消掉开门，按行序两两成对。\n地刺每 3 拍，蒸汽每 4 拍，线圈每 2 拍。\n标记区中心可自定义探索区域。",958,548,304,96)
 	help.theme_type_variation = &"Caption"
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(status,24,649,900,53)
@@ -299,13 +300,14 @@ func _paint(c: Vector2i, tool: String, lines: PackedStringArray) -> void:
 	if tool == "erase":
 		draft.points.erase(c)
 		draft.regions.erase(c)
-		if RaidRoom.is_wall_symbol(tile):
+		if RaidRoom.is_wall_symbol(tile) or RaidRoom.PENALTY_SYMBOLS.contains(tile) or RaidRoom.PORTAL_SYMBOLS.contains(tile):
 			tile = "b"
 	elif tool == "zone":
 		if not zone.text.strip_edges().is_empty():
 			draft.regions[c] = zone.text.strip_edges()
 	elif tool in COLORS:
-		if tool == "#" or RaidRoom.GRAVITY.has(tool):
+		var blocking: bool = tool == "#" or RaidRoom.GRAVITY.has(tool) or RaidRoom.PENALTY_SYMBOLS.contains(tool) or RaidRoom.PORTAL_SYMBOLS.contains(tool)
+		if blocking:
 			if c in [draft.spawn, draft.exit_cell]:
 				return
 			draft.points.erase(c)
@@ -347,10 +349,19 @@ func _draw_grid() -> void:
 					var arrow_size: float = 7.0 * unit
 					var arrow_origin: Vector2 = rect.position + Vector2(floor((rect.size.x - arrow_size) * 0.5), floor((rect.size.y - arrow_size) * 0.5))
 					PixelUI.draw_gravity_arrow(board, arrow_origin, unit, 0, 0, tile)
-			elif pitch >= 24 and tile in ["b","o","p"]:
-				var symbol := ART.get({"b":"blue","o":"orange","p":"purple"}[tile]) as Texture2D
+			elif pitch >= 24 and tile in ["b","o","p","B","O","P","1","2","3"]:
+				var symbol := ART.get(BattleCatalog.tile_color_for(tile)) as Texture2D
 				if symbol != null:
 					board.draw_texture_rect(symbol, rect, false)
+			if RaidRoom.PENALTY_SYMBOLS.contains(tile):
+				# 污染块：暗红内框 + 「!」（与局内棋盘同一套辨识：形状 + 文字）
+				board.draw_rect(rect.grow(-2), Color(1.0, 0.36, 0.22, 0.95), false, 2)
+				if pitch >= 16:
+					board.draw_string(get_theme_default_font(), rect.position + Vector2(2, pitch * 0.72), "!", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, clampi(int(pitch * 0.62), 8, 16), Color(1.0, 0.55, 0.35))
+			elif RaidRoom.PORTAL_SYMBOLS.contains(tile):
+				# 门色块：断开四段的青色圆环（未打开的门）
+				var pcenter: Vector2 = rect.position + rect.size * 0.5
+				board.draw_arc(pcenter, rect.size.x * 0.36, 0.0, TAU, 16, Color(0.55, 0.92, 1.0, 0.95), 2.0)
 			if draft.regions.has(c):
 				board.draw_rect(rect, Color.GOLD, false, 2)
 

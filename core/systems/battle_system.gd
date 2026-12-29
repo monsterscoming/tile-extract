@@ -47,6 +47,32 @@ func is_free_for_enemy(model: BattleModel, pos: Vector2i, enemy_id: int) -> bool
 	return model.enemy_at(pos, enemy_id).is_empty()
 
 
+## 玩家当前负面状态带来的「每次移动额外耗回合」总和（滞重等）。新状态只要在 BattleCatalog.STATUSES
+## 里带 move_tax 字段就会自动累加（见 STATUSES 注释里的扩展方式）。
+func move_turn_extra(model: BattleModel) -> int:
+	if model == null:
+		return 0
+	var extra: int = 0
+	for id: Variant in model.statuses.keys():
+		if int(model.statuses[id]) <= 0:
+			continue
+		extra += int(BattleCatalog.status(String(id)).get("move_tax", 0))
+	return extra
+
+
+## 玩家从 pos 踩进传送门会被传到哪一格：门未连通 / 对端被敌人或宝箱占着时返回 (-1,-1)（不传送，停在原地）。
+## 敌人不踩传送门（is_free_for_enemy 不理会门）。
+func portal_destination(model: BattleModel, pos: Vector2i) -> Vector2i:
+	if model == null:
+		return Vector2i(-1, -1)
+	var dest: Vector2i = model.portal_destination(pos)
+	if dest == Vector2i(-1, -1):
+		return dest
+	if not is_free_cell(model, dest):
+		return Vector2i(-1, -1)
+	return dest
+
+
 ## 四消（主角是万能格）：只认横或竖一条直线上的连续同色块，主角脚下格充当这条直线中的 1 格。
 ## 沿横轴与竖轴分别向两侧延伸统计同色连续格（墙、死亡宝箱、异色或边界都会截断），
 ## 某一轴上的同色块数 + 主角 >= 4 即同色块 >= 3 才达成；横竖都达成时取并集，不同颜色可同时达成。
@@ -91,8 +117,12 @@ func has_any_match_potential(model: BattleModel) -> bool:
 
 ## 一步四消结算：matches 里所有颜色的色块 + 主角脚下格一起清掉（清掉后原地留下空白格，不再生成新色块），
 ## 然后做引力墙结算（settle_gravity）：带颜色的色块按就近的引力墙方向滑落压紧。
-## 返回 {cleared: 被清掉的色块数（不含主角格，用于加能量）, main_color: 消除最多的颜色
-## （并列按 COLOR_ORDER：蓝 > 橙 > 紫）, color_counts: {颜色: 格数}, cleared_cells: 所有被清格子,
+## 特殊色块：被清格里的污染（惩罚）色块清掉污染标记（由调用方据此不给能量、挂状态）；
+## 传送门色块清掉后原地开门（记入 model 的已开传送门，供踩入传送）。
+## 返回 {cleared: 被清掉的色块数（不含主角格，含污染/传送门色块）,
+## reward_tiles: 其中可产能量的普通色块数（cleared − 污染色块数）,
+## main_color: 消除最多的颜色（并列按 COLOR_ORDER：蓝 > 橙 > 紫）, color_counts: {颜色: 格数},
+## cleared_cells: 所有被清格子, penalty_cells: 被清掉的污染色块, portal_cells: 这次被打开的门色块,
 ## before_colors / after_colors: 所有「被清格 + 因引力移动的格」的前后颜色（供表现层回放动画）,
 ## moves: [{from, to, color}] 引力滑落的色块去向（from = 滑落前原格，to = 最终落点）}。
 func clear_and_settle_matches(model: BattleModel, matches: Dictionary, player_pos: Vector2i) -> Dictionary:
@@ -117,9 +147,21 @@ func clear_and_settle_matches(model: BattleModel, matches: Dictionary, player_po
 		for c: Variant in cells:
 			cleared[c] = true
 	var cleared_tiles: int = maxi(0, cleared.size() - 1)
+	var penalty_cells: Array[Vector2i] = []
+	var portal_cells: Array[Vector2i] = []
 	for key: Variant in cleared.keys():
-		if key is Vector2i:
-			model.clear_charge(key as Vector2i)
+		if not (key is Vector2i):
+			continue
+		var cell: Vector2i = key as Vector2i
+		if model.is_penalty_tile(cell):
+			penalty_cells.append(cell)
+		if model.is_portal_tile(cell) and not model.is_portal_open(cell):
+			portal_cells.append(cell)
+		model.clear_charge(cell)
+		model.remove_penalty(cell)
+		model.open_portal(cell)
+	penalty_cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y if a.y != b.y else a.x < b.x)
+	portal_cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y if a.y != b.y else a.x < b.x)
 	var settled: Dictionary = settle_gravity(model)
 	var moves: Array[Dictionary] = []
 	var raw_moves: Variant = settled.get("moves", [])
@@ -154,9 +196,12 @@ func clear_and_settle_matches(model: BattleModel, matches: Dictionary, player_po
 			cleared_cells.append(key as Vector2i)
 	return {
 		"cleared": cleared_tiles,
+		"reward_tiles": maxi(0, cleared_tiles - penalty_cells.size()),
 		"main_color": main_color,
 		"color_counts": color_counts,
 		"cleared_cells": cleared_cells,
+		"penalty_cells": penalty_cells,
+		"portal_cells": portal_cells,
 		"before_colors": before_colors,
 		"after_colors": after_colors,
 		"moves": moves,
@@ -219,6 +264,8 @@ func settle_gravity(model: BattleModel) -> Dictionary:
 			var src: Vector2i = origin.get(pos, pos)
 			model.clear_charge(pos)
 			model.set_charge(to, color)
+			# 污染标记 / 未打开的门色块跟着色块一起滑过去（门不会留在原地）
+			model.move_tile_marker(pos, to)
 			origin.erase(pos)
 			origin[to] = src
 			changed = true

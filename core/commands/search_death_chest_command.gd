@@ -47,4 +47,5 @@ func _on_execute() -> void:
 			send_command(AdvanceRaidCommand.new())
 			return
 		model.set_turn(model.turn + 1)
+		model.tick_statuses()
 		model.begin_enemy_phase()

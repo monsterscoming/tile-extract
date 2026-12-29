@@ -13,6 +13,13 @@ extends GxCommand
 ## 多种颜色同时满足 → 一起消。
 ## 自然连击：一步结算（含引力滑落）后，如果主角脚下自然又凑出四消就继续消，没有就结束；最多 MAX_CHAIN 段。
 ## 每一步四消都会发 MatchResolvedEvent（表现层用它回放消除/滑落动画与弹窗文字）和 BattleLogEvent（日志）。
+## 特殊色块：
+##   · 污染（惩罚）色块：被清掉时不产能量（能量只按普通色块数加），并给玩家挂负面状态
+##     （BattleModel.PENALTY_STATUS_ID，每格 +PENALTY_STATUS_TURNS 回合，叠到 STATUS_MAX_TURNS 封顶）。
+##   · 传送门色块：被清掉后原地开门；一对门都打开后互通，玩家踩进任一扇门 → 同一次移动内传到对端
+##     （不额外耗行动；落点照常结算四消、触发警报）。
+##   · 负面状态「滞重」（BattleCatalog.STATUSES.drag）：移动开始时带有该状态 → 本次移动额外耗 1 回合
+##     （触发它的这拍本身不加价；状态在行动结算后经 tick_statuses 递减，本拍刚挂上的不扣）。
 
 const MAX_CHAIN := 4
 
@@ -36,21 +43,30 @@ func _on_execute() -> void:
 		return
 	if not system.is_free_cell(model, target):
 		return
+	# 移动开始时生效的负面状态决定本步额外耗几回合（本步刚被污染挂上的状态不算进这一步）
+	var extra_turns: int = system.move_turn_extra(model)
 	model.set_player_pos(target)
 	model.set_facing(_dir)
 	if model.player_hp <= 0 and model.in_raid():
 		model.set_turn(model.turn + 1)
+		model.tick_statuses()
 		send_command(FinishRaidCommand.new())
 		return
-	_resolve_matches(model, system, target)
+	# 传送门：踩进已连通的门 → 这一拍内直接落到对端（同一次移动，不额外耗行动），落点照常结算四消
+	var portal_dest: Vector2i = system.portal_destination(model, target)
+	if portal_dest != Vector2i(-1, -1):
+		model.set_player_pos(portal_dest)
+		send_event(BattleLogEvent.create("踩进传送门：传送到 %s。" % str(portal_dest), "portal"))
+	_resolve_matches(model, system, model.player_pos)
 	_emit_alert_logs(system.update_alerts(model))
 	if model.phase != "player":
 		# win 阶段：纯走位去够宝箱，不进敌方阶段也不耗回合
 		return
 	if model.in_raid():
-		send_command(AdvanceRaidCommand.new())
+		send_command(AdvanceRaidCommand.new(false, extra_turns))
 		return
-	model.set_turn(model.turn + 1)
+	model.set_turn(model.turn + 1 + extra_turns)
+	model.tick_statuses()
 	model.begin_enemy_phase()
 
 
@@ -63,6 +79,8 @@ func _emit_alert_logs(woken: Array[Dictionary]) -> void:
 
 func _resolve_matches(model: BattleModel, system: BattleSystem, at: Vector2i) -> void:
 	var combo: int = 0
+	# 本拍已报过「连通」的门对（同一次连击里只报一次）
+	var linked_pairs: Dictionary = {}
 	while combo < MAX_CHAIN:
 		var matches: Dictionary = system.find_player_matches(model, at)
 		if matches.is_empty():
@@ -71,30 +89,56 @@ func _resolve_matches(model: BattleModel, system: BattleSystem, at: Vector2i) ->
 		# 消除 + 引力结算：清掉的格子留空白，带颜色的色块向引力墙滑落；结果自带动画要用的前后颜色与滑落去向
 		var result: Dictionary = system.clear_and_settle_matches(model, matches, at)
 		var cleared: int = int(result.get("cleared", 0))
+		var reward_tiles: int = int(result.get("reward_tiles", cleared))
 		var main_color: String = String(result.get("main_color", ""))
 		if main_color != "":
 			model.set_equipped(main_color)
-		var gain := cleared + (2 if model.has_gear and model.kit.z == 1 else 0)
+		# 流动核心（kit.z == 1）：每次四消额外 +2 能量；污染色块部分不给能量
+		var gain := reward_tiles + (2 if model.has_gear and model.kit.z == 1 else 0)
 		model.set_energy(model.energy + gain)
+		var penalty_cells: Array[Vector2i] = _cell_list(result.get("penalty_cells", []))
+		var portal_cells: Array[Vector2i] = _cell_list(result.get("portal_cells", []))
+		# 污染色块：被清掉 → 挂负面状态（每格 +PENALTY_STATUS_TURNS 回合，封顶由 BattleModel 控制）
+		var status_added: Dictionary = {}
+		if not penalty_cells.is_empty():
+			var before: int = model.status_turns(BattleModel.PENALTY_STATUS_ID)
+			model.add_status(BattleModel.PENALTY_STATUS_ID, BattleModel.PENALTY_STATUS_TURNS * penalty_cells.size())
+			var applied: int = model.status_turns(BattleModel.PENALTY_STATUS_ID) - before
+			if applied > 0:
+				status_added[BattleModel.PENALTY_STATUS_ID] = applied
 		var counts: Dictionary = {}
 		var counts_raw: Variant = result.get("color_counts", {})
 		if counts_raw is Dictionary:
 			counts = (counts_raw as Dictionary).duplicate()
-		var cleared_cells: Array[Vector2i] = []
-		var cleared_raw: Variant = result.get("cleared_cells", null)
-		if cleared_raw is Array:
-			for c: Variant in cleared_raw:
-				if c is Vector2i:
-					cleared_cells.append(c as Vector2i)
+		var cleared_cells: Array[Vector2i] = _cell_list(result.get("cleared_cells", []))
 		var parts: Array[String] = []
 		for color: String in BattleCatalog.COLOR_ORDER:
 			if counts.has(color):
 				parts.append("%s×%d" % [BattleCatalog.color_name(color), int(counts[color])])
 		var weapon: Dictionary = BattleCatalog.weapon(main_color)
 		var title: String = "四消" if combo == 1 else "四消连击 ×%d" % combo
-		send_event(BattleLogEvent.create("%s！消除 %s（%d 格 + 主角）→ 装备【%s】，能量 +%d（现在 %d）" % [
+		var log_text: String = "%s！消除 %s（%d 格 + 主角）→ 装备【%s】，能量 +%d（现在 %d）" % [
 			title, "、".join(parts), cleared, String(weapon.get("name", main_color)), gain, model.energy,
-		], "match"))
+		]
+		if not penalty_cells.is_empty():
+			var status_name: String = String(BattleCatalog.status(BattleModel.PENALTY_STATUS_ID).get("name", BattleModel.PENALTY_STATUS_ID))
+			log_text += "；污染色块 ×%d 不产能量，【%s】+%d 回合（现在 %d）" % [
+				penalty_cells.size(), status_name, int(status_added.get(BattleModel.PENALTY_STATUS_ID, 0)),
+				model.status_turns(BattleModel.PENALTY_STATUS_ID),
+			]
+		if not portal_cells.is_empty():
+			log_text += "；传送门色块 ×%d 已开门" % portal_cells.size()
+		send_event(BattleLogEvent.create(log_text, "match"))
+		# 传送门：报出开了一扇门，或者这一下让一对门都打开（互通）
+		for pcell: Vector2i in portal_cells:
+			var partner: Vector2i = model.portal_partner(pcell)
+			if partner != Vector2i(-1, -1) and model.is_portal_open(partner):
+				var pid: int = model.portal_pair_id(pcell)
+				if not linked_pairs.has(pid):
+					linked_pairs[pid] = true
+					send_event(BattleLogEvent.create("传送门已连通：%s ↔ %s，踩进去即传到对端。" % [str(pcell), str(partner)], "portal_link"))
+			else:
+				send_event(BattleLogEvent.create("传送门已开启：%s（对端还没开）。" % str(pcell), "portal"))
 		var before_colors: Dictionary = {}
 		var before_raw: Variant = result.get("before_colors", {})
 		if before_raw is Dictionary:
@@ -122,4 +166,17 @@ func _resolve_matches(model: BattleModel, system: BattleSystem, at: Vector2i) ->
 		event.before_colors = before_colors
 		event.after_colors = after_colors
 		event.moves = moves
+		event.penalty_cells = penalty_cells
+		event.portal_cells = portal_cells
+		event.status_added = status_added
 		send_event(event)
+
+
+## 从结算结果 / 事件字段里的 Variant 数组取出 Vector2i 列表（过滤类型，避免脏数据）。
+func _cell_list(raw: Variant) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if raw is Array:
+		for c: Variant in raw:
+			if c is Vector2i:
+				out.append(c as Vector2i)
+	return out

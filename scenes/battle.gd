@@ -222,7 +222,7 @@ func _refresh_hud(left: int) -> void:
 		_hud_area.text = _board.room.title if area_name == _board.room.title else "%s   /   %s" % [_board.room.title, area_name]
 	elif _model.level_id != "":
 		_hud_area.text = _model.level_id
-	_hud_weapon.text = _weapon_label.text
+	_hud_weapon.text = _weapon_label.text + _status_suffix()
 	_hud_turn.text = "剩余 %d 回合" % left if _model.turn_limit > 0 else "回合 %d" % _model.turn
 	_hud_turn.modulate = _turn_label.modulate
 	if _model.turn_limit > 0:
@@ -396,6 +396,20 @@ func _phase_text() -> String:
 		"lose":
 			return "行动结束"
 	return ""
+
+
+## 玩家身上的负面状态摘要（HUD 武器行后缀）：例如「  ·  滞重 2」（状态名 + 剩余回合）。
+func _status_suffix() -> String:
+	if _model == null or _model.statuses.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for id: Variant in _model.statuses.keys():
+		var turns: int = int(_model.statuses[id])
+		if turns <= 0:
+			continue
+		var def: Dictionary = BattleCatalog.status(String(id))
+		parts.append("%s %d" % [String(def.get("name", String(id))), turns])
+	return "" if parts.is_empty() else "  ·  " + " / ".join(parts)
 
 
 # ---------------------------------------------------------------- 输入
@@ -730,6 +744,10 @@ func _show_log_feedback(event: BattleLogEvent) -> void:
 			_board.spawn_popup(_model.player_pos, "闪避！", Color(0.45, 1.0, 0.60), 0.9, 20)
 		"parry":
 			_board.spawn_popup(_model.player_pos, "弹反！", Color(1.0, 0.86, 0.42), 0.9, 20)
+		"portal":
+			_board.spawn_popup(_model.player_pos, "传送！", Color(0.55, 0.92, 1.0), 0.9, 19)
+		"portal_link":
+			_board.spawn_banner(["传送门已连通", "踩进任一扇门传到对端"], Color(0.45, 0.88, 1.0), 1.4)
 		"win":
 			_board.spawn_banner(["区域威胁已清除", "前往信标撤离"], Color(0.6, 0.87, 0.72), 1.6)
 		"lose":
@@ -758,6 +776,11 @@ func _on_match_resolved(event: MatchResolvedEvent) -> void:
 		if sfx_match != null:
 			AudioManager.play_sfx(sfx_match, -7)
 		_board.play_match_fx(event)
+		# 污染色块 / 传送门色块被消掉时在格子上打标记，和普通消除区分开
+		for cell: Vector2i in event.penalty_cells:
+			_board.spawn_popup(cell, "污染", Color(1.0, 0.45, 0.30), 0.95, 17)
+		for cell: Vector2i in event.portal_cells:
+			_board.spawn_popup(cell, "门开了", Color(0.55, 0.92, 1.0), 0.95, 15)
 
 
 ## 攻击结算事件 → 棋盘播突进/刀光/命中爆点 + 伤害数字弹窗（纯表现，不改状态）。

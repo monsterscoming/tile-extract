@@ -7,10 +7,10 @@ script = ExtResource("1_room")
 terrain = "############
 #bobpopboop#
 #opbpoopbpo>
-<bopob##poo>
+<bopob##po2>
 <pobpobopbo#
-#bbbopobpbo#
-#oooopbopbo#
+#bbbopobPbo#
+#oooOpbo3bo#
 ##vvvv######"
 spawn = Vector2i(1, 6)
 exit_cell = Vector2i(10, 1)

@@ -12,6 +12,11 @@ const ENERGY_MAX := 10
 const PARRY_COST := 1
 ## 死亡宝箱在 LootModel 里的容器 id 起点（9000 起，避开场景容器的 0..4）。
 const CHEST_CONTAINER_BASE := 9000
+## 污染（惩罚）色块消掉后挂上的负面状态：状态 id（见 BattleCatalog.STATUSES）、每清掉 1 格增加的回合数、
+## 同一状态叠加的剩余回合上限（防止连清多格直接锁死整局）。
+const PENALTY_STATUS_ID := "drag"
+const PENALTY_STATUS_TURNS := 2
+const STATUS_MAX_TURNS := 6
 
 var revision := GxBindableProperty.new(0)
 
@@ -47,6 +52,9 @@ var equipped_color := ""
 var borrow_available := false
 ## 完美闪避的奖励：下次攻击伤害 +50%（由 AttackCommand 取用并清掉）。
 var dodge_bonus_ready := false
+## 玩家负面状态：{状态 id: 剩余回合数}（见 BattleCatalog.STATUSES）。效果在 BattleSystem 查询，
+## 剩余回合由 tick_statuses 在每次玩家行动结算后 −1。
+var statuses: Dictionary = {}
 
 ## 战斗与搜刮打通：进本局前从背包带进来的消耗品（{uid, def_id}），用掉就从这里和背包里
 ## 一起移除；reward_granted 防止胜利奖励在 phase 停在 "win" 期间被反复发放。
@@ -59,6 +67,15 @@ var _walls: Dictionary = {}
 ## 引力墙：{Vector2i 格: 方向字符 "v"/"^"/"<"/">"}；引力墙同时登记在 `_walls` 里（挡路、不参与四消）。
 var _gravity: Dictionary = {}
 var _charge: Dictionary = {}
+## 污染（惩罚）色块标记：{Vector2i: true}。格子在 `_charge` 里仍是一个普通同色块（参与四消、
+## 受引力滑落），只是被清掉时不给能量并挂负面状态。
+var _penalty: Dictionary = {}
+## 传送门色块：{Vector2i: pair_id}（按行序两两配对，pair_id 从 0 起）。未打开前也只是普通同色块。
+var _portal_pair: Dictionary = {}
+## 已打开的传送门：{Vector2i: true}（对应格子的 `_charge` 已清空：可站立、不挡人也不挡色块滑落）。
+var _portals_open: Dictionary = {}
+## 本拍刚挂上的状态：下一次 tick_statuses 不减（「持续 N 回合」= 之后 N 次行动生效，不含触发当拍）。
+var _fresh_statuses: Dictionary = {}
 var _enemies: Array[Dictionary] = []
 var _acted: Array[int] = []
 var _next_id := 1
@@ -111,6 +128,11 @@ func begin_level(p_level_id: String, p_width: int, p_height: int) -> void:
 	_walls.clear()
 	_gravity.clear()
 	_charge.clear()
+	_penalty.clear()
+	_portal_pair.clear()
+	_portals_open.clear()
+	statuses.clear()
+	_fresh_statuses.clear()
 	_enemies.clear()
 	_acted.clear()
 	_next_id = 1
@@ -258,6 +280,162 @@ func clear_charge(pos: Vector2i) -> void:
 
 func get_charge_cells() -> Dictionary:
 	return _charge.duplicate()
+
+
+## 登记一格污染（惩罚）色块：同色块 + 污染标记（消掉时不给能量并挂负面状态）。
+func add_penalty_tile(pos: Vector2i, color: String) -> void:
+	_charge[pos] = color
+	_penalty[pos] = true
+	_bump()
+
+
+## 这一格是不是污染（惩罚）色块。
+func is_penalty_tile(pos: Vector2i) -> bool:
+	return _penalty.has(pos)
+
+
+## 清掉污染标记（色块被消掉时由 BattleSystem 调用）。
+func remove_penalty(pos: Vector2i) -> void:
+	if _penalty.has(pos):
+		_penalty.erase(pos)
+		_bump()
+
+
+## 场上所有污染色块的位置。
+func get_penalty_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for key: Variant in _penalty.keys():
+		if key is Vector2i:
+			out.append(key as Vector2i)
+	return out
+
+
+## 登记一格传送门色块：同色块 + 门标记（pair_id 相同的两格是一对，由按行序两两配对得到）。
+func add_portal_tile(pos: Vector2i, color: String, pair_id: int) -> void:
+	_charge[pos] = color
+	_portal_pair[pos] = pair_id
+	_bump()
+
+
+## 这一格有没有传送门色块（未打开或已打开都算：已打开的门仍占着这一格作为门）。
+func is_portal_tile(pos: Vector2i) -> bool:
+	return _portal_pair.has(pos)
+
+
+## 传送门色块的配对编号；不是门色块返回 -1。
+func portal_pair_id(pos: Vector2i) -> int:
+	var raw: Variant = _portal_pair.get(pos, -1)
+	return int(raw) if raw is int else -1
+
+
+## 同对的另一扇门色块在哪一格；没配对返回 (-1,-1)。
+func portal_partner(pos: Vector2i) -> Vector2i:
+	if not _portal_pair.has(pos):
+		return Vector2i(-1, -1)
+	var pid: int = portal_pair_id(pos)
+	for key: Variant in _portal_pair.keys():
+		if key is Vector2i and key != pos and int(_portal_pair[key]) == pid:
+			return key as Vector2i
+	return Vector2i(-1, -1)
+
+
+## 把 pos 上的门色块打开：清色后原地生成传送门。不是门色块 / 已打开时不做事。
+func open_portal(pos: Vector2i) -> void:
+	if not _portal_pair.has(pos) or _portals_open.has(pos):
+		return
+	_portals_open[pos] = true
+	_bump()
+
+
+## 这一格的门是否已打开。
+func is_portal_open(pos: Vector2i) -> bool:
+	return _portals_open.has(pos)
+
+
+## 这一格的门是否已连通：自己打开 + 同对的对端也打开。
+func portal_ready(pos: Vector2i) -> bool:
+	if not _portals_open.has(pos):
+		return false
+	var partner: Vector2i = portal_partner(pos)
+	return partner != Vector2i(-1, -1) and _portals_open.has(partner)
+
+
+## 从 pos 踩进传送门会被传到哪一格：已连通 → 对端格；否则 (-1,-1)。
+## （这里只看门本身；对端格被敌人/宝箱占着不能落脚的检查在 BattleSystem.portal_destination。）
+func portal_destination(pos: Vector2i) -> Vector2i:
+	if not portal_ready(pos):
+		return Vector2i(-1, -1)
+	return portal_partner(pos)
+
+
+## 场上所有传送门色块与开合状态（按行序）：[{pos, pair, open, ready, partner}]（给表现层画）。
+func get_portals() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var keys: Array = _portal_pair.keys()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y if a.y != b.y else a.x < b.x)
+	for key: Variant in keys:
+		if key is Vector2i:
+			var pos: Vector2i = key as Vector2i
+			out.append({
+				"pos": pos,
+				"pair": portal_pair_id(pos),
+				"open": _portals_open.has(pos),
+				"ready": portal_ready(pos),
+				"partner": portal_partner(pos),
+			})
+	return out
+
+
+## 引力滑落：色块从 from 滑到 to 时，把它附带的标记（污染 / 未打开的门）一起搬过去。
+func move_tile_marker(from: Vector2i, to: Vector2i) -> void:
+	var changed: bool = false
+	if _penalty.has(from):
+		_penalty.erase(from)
+		_penalty[to] = true
+		changed = true
+	if _portal_pair.has(from) and not _portals_open.has(from):
+		var pid: Variant = _portal_pair[from]
+		_portal_pair.erase(from)
+		_portal_pair[to] = pid
+		changed = true
+	if changed:
+		_bump()
+
+
+## 玩家是否正带着某个负面状态。
+func has_status(id: String) -> bool:
+	return int(statuses.get(id, 0)) > 0
+
+
+## 某个负面状态还剩几回合（没有返回 0）。
+func status_turns(id: String) -> int:
+	return int(statuses.get(id, 0))
+
+
+## 挂 / 叠加负面状态：剩余回合 +turns，封顶 STATUS_MAX_TURNS；本拍不递减（见 tick_statuses）。
+func add_status(id: String, turns: int) -> void:
+	if turns <= 0:
+		return
+	statuses[id] = mini(STATUS_MAX_TURNS, int(statuses.get(id, 0)) + turns)
+	_fresh_statuses[id] = true
+	_bump()
+
+
+## 一次玩家行动结算完：所有状态剩余回合 −1（到 0 移除）；本拍刚挂上的状态本拍不扣。
+func tick_statuses() -> void:
+	var changed: bool = false
+	for id: Variant in statuses.keys():
+		if _fresh_statuses.has(id):
+			_fresh_statuses.erase(id)
+			continue
+		var left: int = int(statuses[id]) - 1
+		if left <= 0:
+			statuses.erase(id)
+		else:
+			statuses[id] = left
+		changed = true
+	if changed:
+		_bump()
 
 
 func enemy_at(pos: Vector2i, ignore_id: int = -1) -> Dictionary:

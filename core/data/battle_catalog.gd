@@ -7,6 +7,30 @@ extends RefCounted
 ## COLOR_ORDER 同时决定多色同时满足时的并列优先级（蓝 > 橙 > 紫）与日志顺序。
 const COLOR_ORDER: Array[String] = ["blue", "orange", "purple"]
 
+## 色块地形字符 → 颜色：b/o/p 普通色块；B/O/P「污染惩罚色块」（同色、照常参与四消，
+## 但被清掉时不给能量并给玩家挂负面状态）；1/2/3「传送门色块」（同色、照常参与四消，
+## 被清掉后原地开门，按行序两两配成一对，一对都打开后互通）。
+const TILE_COLOR_GLYPHS := {
+	"b": "blue", "o": "orange", "p": "purple",
+	"B": "blue", "O": "orange", "P": "purple",
+	"1": "blue", "2": "orange", "3": "purple",
+}
+const PENALTY_GLYPHS := "BOP"
+const PORTAL_GLYPHS := "123"
+
+## 玩家负面状态表：id → {name, desc, move_tax, color}。
+## 只剩在 BattleModel.statuses 里按「剩余回合」计时，效果在 BattleSystem 对应规则函数里累加：
+## move_tax = 生效时每次移动额外消耗的回合数（BattleSystem.move_turn_extra）。
+## 以后加新负面效果（例如每回合掉血、攻击力下降）：在这里加一行并加效果字段，再在对应规则处读它。
+const STATUSES := {
+	"drag": {
+		"name": "滞重",
+		"desc": "每次移动额外消耗 1 回合",
+		"move_tax": 1,
+		"color": Color(0.86, 0.42, 0.30),
+	},
+}
+
 const COLORS := {
 	"blue": Color(0.33, 0.64, 1.0),
 	"orange": Color(1.0, 0.58, 0.22),
@@ -82,6 +106,32 @@ static func enemy(kind: String) -> Dictionary:
 
 static func level(level_id: String) -> Dictionary:
 	var def: Variant = LEVELS.get(level_id, null)
+	if def is Dictionary:
+		return def
+	return {}
+
+
+## 地形字符对应的色块颜色（普通 / 污染 / 传送门色块；墙、引力墙、空白返回空字符串）。
+static func tile_color_for(glyph: String) -> String:
+	var c: Variant = TILE_COLOR_GLYPHS.get(glyph, null)
+	if c is String:
+		return c
+	return ""
+
+
+## 是不是污染惩罚色块的地形字符（B/O/P）。
+static func is_penalty_glyph(glyph: String) -> bool:
+	return glyph.length() == 1 and PENALTY_GLYPHS.contains(glyph)
+
+
+## 是不是传送门色块的地形字符（1/2/3）。
+static func is_portal_glyph(glyph: String) -> bool:
+	return glyph.length() == 1 and PORTAL_GLYPHS.contains(glyph)
+
+
+## 负面状态定义（未知 id 返回空字典）。
+static func status(id: String) -> Dictionary:
+	var def: Variant = STATUSES.get(id, null)
 	if def is Dictionary:
 		return def
 	return {}

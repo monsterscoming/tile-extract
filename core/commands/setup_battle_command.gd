@@ -38,6 +38,8 @@ func _on_execute() -> void:
 	var cells_raw: Variant = def.get("cells", null)
 	if cells_raw is Array:
 		var cells: Array = cells_raw
+		# 传送门色块按行序两两配对：第 1、2 个门格一对（pair 0），第 3、4 个一对（pair 1）…
+		var portal_seq: int = 0
 		for y: int in range(mini(h, cells.size())):
 			var row: String = String(cells[y])
 			for x: int in range(mini(w, row.length())):
@@ -46,15 +48,19 @@ func _on_execute() -> void:
 				if BattleModel.GRAVITY_PULL.has(glyph):
 					model.add_gravity_wall(pos, glyph)
 					continue
-				match glyph:
-					"#":
-						model.add_wall(pos)
-					"b":
-						model.set_charge(pos, "blue")
-					"o":
-						model.set_charge(pos, "orange")
-					"p":
-						model.set_charge(pos, "purple")
+				if glyph == "#":
+					model.add_wall(pos)
+					continue
+				var color: String = BattleCatalog.tile_color_for(glyph)
+				if color == "":
+					continue
+				if BattleCatalog.is_penalty_glyph(glyph):
+					model.add_penalty_tile(pos, color)
+				elif BattleCatalog.is_portal_glyph(glyph):
+					model.add_portal_tile(pos, color, portal_seq / 2)
+					portal_seq += 1
+				else:
+					model.set_charge(pos, color)
 	var pl_raw: Variant = def.get("player", null)
 	if pl_raw is Array:
 		var pl: Array = pl_raw

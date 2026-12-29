@@ -81,6 +81,36 @@
       "status": "当前"
     },
     {
+      "key": "penalty_status_turns",
+      "name": "污染色块：滞重持续",
+      "value": 2,
+      "unit": "回合",
+      "group": "战斗",
+      "source": "core/models/battle_model.gd · BattleModel.PENALTY_STATUS_TURNS",
+      "desc": "四消清掉 1 格污染（惩罚）色块时给玩家挂的「滞重」持续行动数（每清 1 格加这么多，触发当拍不加价）。",
+      "status": "当前"
+    },
+    {
+      "key": "status_max_turns",
+      "name": "负面状态叠加上限",
+      "value": 6,
+      "unit": "回合",
+      "group": "战斗",
+      "source": "core/models/battle_model.gd · BattleModel.STATUS_MAX_TURNS",
+      "desc": "同一负面状态（当前只有「滞重」）剩余回合叠加的封顶值，防止一次连清多格污染把整局回合锁死。",
+      "status": "当前"
+    },
+    {
+      "key": "drag_move_tax",
+      "name": "滞重：每次移动额外耗回合",
+      "value": 1,
+      "unit": "回合",
+      "group": "战斗",
+      "source": "core/data/battle_catalog.gd · BattleCatalog.STATUSES.drag.move_tax",
+      "desc": "「滞重」生效期间每次移动额外消耗的回合数（BattleSystem.move_turn_extra 累加；只在移动时加价，攻击/搜索/互动不加价）。",
+      "status": "当前"
+    },
+    {
       "key": "dodge_damage_mult",
       "name": "完美闪避：下次攻击倍率",
       "value": 1.5,
@@ -107,7 +137,7 @@
       "unit": "点",
       "group": "整备",
       "source": "core/commands/move_player_command.gd · MovePlayerCommand._resolve_matches",
-      "desc": "核心「回流」（kit.z == 1）每次四消在消除格数之外额外回复的能量。",
+      "desc": "核心「回流」（kit.z == 1）每次四消在可产能量的普通色块数（污染色块不计）之外额外回复的能量。",
       "status": "当前"
     },
     {

@@ -10,10 +10,10 @@ accent = Color(0.40, 0.86, 0.91, 1)
 terrain = "########^^^^################################
 #bopbopbopboo##pbopbobboooop##boopbbpbbpbop#
 #pbopbppbobbo##bpboppopbbpbo##oobopbopbbpbo#
-#opooppoobopb##bo#bopooobopp##bo####ooobopb#
+#opooppoobopb##bo#bopooobopp##bo####o2obopb#
 #bb###pbopbop##pb#pbbpbopbpp##bbppbopbopbob#
 #pb###opbopbopbpp#bpbbpoopbo##opbpboppbopoo#
-#obbopboobopbopbopbopppppopb##bopoppbobbobb#
+#obbopboobopbopbopboppPppopb##bopoppbobbobb#
 #bopooppppbopboppopoopbbpbopboobobbobbobbop#
 #pbppboo##ppo##bbpopboppoobopoopbppboppopoo#
 #opbopbo##ppb##bopbop#####pbbpbppb##bopbopb#
@@ -22,18 +22,18 @@ terrain = "########^^^^################################
 #opoooopppopb##bobbopoobboob##boppopbppbopp#
 #####opb############obb#############pboo####
 <####bop############bop#############opbo####
-<oppppbopbopb##booboppoppopb##bopbopbopbopb#
+<oppPpbopbopb##booboppoppopb##bopbopbopbopb#
 <bopooppopbop##obppbopoopoop##pbopbopbopbop#
 #pb###oopopbo##obbopbopbopbb##op###bobbobbo#
-#poboobbobopboppo##opbopbbob##bobbbpbbpbppb>
-#bopbppbopbbpbopb##bopbppbopbopbopbopb#oobp>
+#poboobbobopboppo##opbopbbob##bobBbpbbpbppb>
+#bopbpp1opbbpbopb##bopbppbopbopbopbopb#oobp>
 #pbopbbbbobboboop##pbopbopbopbopboppop#ppbo>
 #opoopbbpbopp##oo##oppopbobpopbopbpobb#oopb#
-#boopopooopbo##pb##bopboppob##pbopbooo#pbop#
+#boopopooopbo##pb##bopboppob##pbopboOo#pbop#
 #pbopbopb##bp##opbopbo####bo##bpbopbopboppo#
 #opbopbop##pb##boobopbppbopb##bopoopbopbobb#
 #bopbopbopbob##pbobbopbopbbp##bbopbbpboboop#
-#pbbooopoopbo##bpbopbopbopbo##obbopbopbopbb#
+#pbboOopoopbo##bpbopbopbopbo##obbopbopbopbb#
 ####################vvvv####################"
 spawn = Vector2i(5, 21)
 exit_cell = Vector2i(39, 5)

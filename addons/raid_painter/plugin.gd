@@ -32,11 +32,11 @@ class RoomInspector extends EditorInspectorPlugin:
 
 
 class Brush extends VBoxContainer:
-	const KEYS := ["b", "o", "p", "#", "v", "^", "<", ">", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
-	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "引力 · 向下", "引力 · 向上", "引力 · 向左", "引力 · 向右", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
-	const MARKS := ["", "", "", "", "", "", "", "", "我", "撤", "箱", "近", "弩"]
-	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039"), "v": Color("1d4650"), "^": Color("1d4650"), "<": Color("1d4650"), ">": Color("1d4650")}
-	const TERRAIN_TOOLS := 8
+	const KEYS := ["b", "o", "p", "#", "v", "^", "<", ">", "B", "O", "P", "1", "2", "3", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
+	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "引力 · 向下", "引力 · 向上", "引力 · 向左", "引力 · 向右", "污染 · 蓝", "污染 · 橙", "污染 · 紫", "门 · 蓝", "门 · 橙", "门 · 紫", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
+	const MARKS := ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "我", "撤", "箱", "近", "弩"]
+	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039"), "v": Color("1d4650"), "^": Color("1d4650"), "<": Color("1d4650"), ">": Color("1d4650"), "B": Color("7a3a49"), "O": Color("8a4a33"), "P": Color("7d456b"), "1": Color("2a6b7a"), "2": Color("2a6b7a"), "3": Color("2a6b7a")}
+	const TERRAIN_TOOLS := 14
 	var room: RaidRoom
 	var history: EditorUndoRedoManager
 	var select := OptionButton.new()
@@ -102,6 +102,12 @@ class Brush extends VBoxContainer:
 				if RaidRoom.GRAVITY.has(tile):
 					var arrow: String = {"v": "↓", "^": "↑", "<": "←", ">": "→"}.get(tile, "")
 					board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.75), arrow, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.65), 8, 19), Color(0.80, 0.98, 1.0))
+				if RaidRoom.PENALTY_SYMBOLS.contains(tile):
+					board.draw_rect(rect.grow(-1), Color(1.0, 0.36, 0.22, 0.95), false, 1.5)
+					board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.75), "!", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.65), 8, 19), Color(1.0, 0.55, 0.35))
+				elif RaidRoom.PORTAL_SYMBOLS.contains(tile):
+					var pc: Vector2 = rect.position + rect.size * 0.5
+					board.draw_arc(pc, rect.size.x * 0.36, 0.0, TAU, 14, Color(0.55, 0.92, 1.0, 0.95), 1.5)
 				if room.regions.has(cell):
 					board.draw_rect(rect, Color.YELLOW, false, 2)
 				if room.points.has(cell):

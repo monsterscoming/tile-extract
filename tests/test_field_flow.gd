@@ -111,7 +111,8 @@ func _run() -> void:
 	while not current_scene.get_node("%ChestGrid").is_visible_in_tree() and Time.get_ticks_msec() < deadline:
 		await process_frame
 	var cid := BattleModel.CHEST_CONTAINER_BASE
-	_check(m.turn == 6 and loot.get_loot(cid).size() == 1, "two automatic search steps")
+	# 北岭开局四连会清掉 (4,6) 的污染色块 → 挂「滞重」2 次行动：前两步各多耗 1 回合（4 步共 6 回合），搜索 2 步 → 8
+	_check(m.turn == 8 and loot.get_loot(cid).size() == 1, "two automatic search steps")
 	var grid := current_scene.get_node("%ChestGrid") as GridGridView
 	var payload := grid.payload_at(Vector2(12, 12))
 	if payload != null:
@@ -125,7 +126,7 @@ func _run() -> void:
 	_check(m.player_pos == m.exit_cell, "walk to extraction")
 	for i: int in range(3):
 		await _key(KEY_F)
-	_check(m.phase == "extracted" and m.turn == 19, "successful extraction")
+	_check(m.phase == "extracted" and m.turn == 21, "successful extraction")
 	_check(m.report.get("value", 0) > 0 and _ui.stack_size() == 1, "report and loot")
 	if _ui.stack_size() > 0:
 		_press(_ui.get_top(), "Accept")

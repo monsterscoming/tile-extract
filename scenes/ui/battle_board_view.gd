@@ -205,17 +205,25 @@ func _draw_preview() -> void:
 		for x: int in range(rows[y].length()):
 			var cell := Vector2i(x, y)
 			var key: String = rows[y][x]
+			var glyph_color: String = BattleCatalog.tile_color_for(key)
 			if tile_size < 12:
 				if key == "#":
 					draw_rect(_cell_rect(origin, cell, 0), Color("1b2b34"))
 				elif RaidRoom.GRAVITY.has(key):
 					draw_rect(_cell_rect(origin, cell, 0), Color("27505c"))
 				else:
-					draw_rect(_cell_rect(origin, cell, 0), BattleCatalog.color_of(String(color_keys.get(key, "blue"))).darkened(0.46))
+					var preview_color: String = glyph_color if glyph_color != "" else String(color_keys.get(key, "blue"))
+					draw_rect(_cell_rect(origin, cell, 0), BattleCatalog.color_of(preview_color).darkened(0.46))
 			elif key == "#":
 				_paint_wall(_cell_rect(origin, cell, 2))
 			elif RaidRoom.GRAVITY.has(key):
 				_paint_gravity_wall(origin, cell, key)
+			elif glyph_color != "":
+				_draw_color_tile(origin, cell, glyph_color, 1, 1, 0, 0)
+				if BattleCatalog.is_penalty_glyph(key):
+					_draw_penalty_mark(origin, cell)
+				elif BattleCatalog.is_portal_glyph(key):
+					_draw_portal_mark(origin, cell)
 			else:
 				_draw_color_tile(origin, cell, String(color_keys.get(key, "blue")), 1, 1, 0, 0)
 	_paint_exit(origin, room.exit_cell)
@@ -253,6 +261,52 @@ func _draw_pad(origin: Vector2, cell: Vector2i, kind: String) -> void:
 	var tag := Rect2(rect.end - Vector2(19, 20), Vector2(19, 20))
 	draw_rect(tag, Color("14130f"))
 	draw_string(get_theme_default_font(), tag.position + Vector2(0, 16), str(left), HORIZONTAL_ALIGNMENT_CENTER, 19, 16, c)
+
+
+## 污染（惩罚）色块标记：暗红内框 + 左下角「!」警示徽章（形状 + 文字，不只靠颜色区分）。
+func _draw_penalty_mark(origin: Vector2, pos: Vector2i) -> void:
+	if tile_size < 12:
+		return
+	var rect: Rect2 = _cell_rect(origin, pos, 2.0)
+	draw_rect(rect, Color(0.42, 0.05, 0.04, 0.30), true)
+	draw_rect(rect, Color(1.0, 0.36, 0.22, 0.92), false, maxf(1.5, float(tile_size) / 18.0))
+	var unit: float = float(tile_size) / 32.0
+	var c: Vector2 = rect.position + Vector2(8.0 * unit, rect.size.y - 8.0 * unit)
+	draw_circle(c, 8.0 * unit, Color(0.12, 0.03, 0.03, 0.95))
+	draw_circle(c, 6.6 * unit, Color(1.0, 0.42, 0.24, 0.98))
+	if tile_size >= 16:
+		draw_string(get_theme_default_font(), Vector2(c.x - 6.6 * unit, c.y + 4.0 * unit), "!", HORIZONTAL_ALIGNMENT_CENTER, 13.2 * unit, int(12.0 * unit), Color(0.16, 0.04, 0.02, 0.98))
+
+
+## 未打开的传送门色块：四段断开的青色圆环（「没闭合」= 门还没开）。
+func _draw_portal_mark(origin: Vector2, pos: Vector2i) -> void:
+	if tile_size < 12:
+		return
+	var rect: Rect2 = _cell_rect(origin, pos, 0)
+	var center: Vector2 = rect.position + rect.size * 0.5
+	var r: float = float(tile_size) * 0.33
+	var w: float = maxf(1.5, float(tile_size) / 16.0)
+	for i: int in range(4):
+		var a0: float = float(i) * TAU / 4.0 + 0.28
+		draw_arc(center, r, a0, a0 + TAU / 4.0 - 0.56, 10, Color(0.55, 0.92, 1.0, 0.88), w)
+
+
+## 已打开的传送门：深色底 + 实心圆环（单边打开 = 暗灰；一对门都打开 ready = 亮青呼吸双环 + 中心亮核）。
+func _draw_portal(origin: Vector2, pos: Vector2i, ready: bool) -> void:
+	var rect: Rect2 = _cell_rect(origin, pos, 1.5)
+	var center: Vector2 = rect.position + rect.size * 0.5
+	var pulse: float = 0.5 + 0.5 * sin(_clock * 3.2)
+	var r: float = float(tile_size) * 0.40
+	var w: float = maxf(1.5, float(tile_size) / 14.0)
+	if ready:
+		draw_circle(center, r, Color(0.05, 0.20, 0.24, 0.95))
+		draw_arc(center, r, 0.0, TAU, 28, Color(0.45, 0.95, 1.0, 0.62 + 0.38 * pulse), w)
+		draw_arc(center, r * 0.62, _clock * 1.4, _clock * 1.4 + PI * 1.2, 20, Color(0.80, 0.68, 1.0, 0.75 + 0.25 * pulse), maxf(1.2, w * 0.6))
+		draw_circle(center, r * (0.20 + 0.06 * pulse), Color(0.86, 1.0, 1.0, 0.92))
+	else:
+		draw_circle(center, r, Color(0.07, 0.09, 0.12, 0.92))
+		draw_arc(center, r, 0.0, TAU, 24, Color(0.42, 0.50, 0.58, 0.78), maxf(1.5, w * 0.7))
+		draw_arc(center, r * 0.55, 0.0, TAU, 20, Color(0.34, 0.40, 0.48, 0.62), maxf(1.2, w * 0.5))
 
 
 func _danger(origin: Vector2) -> void:
@@ -454,11 +508,19 @@ func clear_fx() -> void:
 
 
 func _match_banner_lines(event: MatchResolvedEvent) -> Array[String]:
+	var penalty_line: String = ""
+	if not event.penalty_cells.is_empty():
+		var sname: String = String(BattleCatalog.status(BattleModel.PENALTY_STATUS_ID).get("name", "滞重"))
+		penalty_line = "污染色块 ×%d 不给能量 · %s +%d" % [event.penalty_cells.size(), sname, int(event.status_added.get(BattleModel.PENALTY_STATUS_ID, 0))]
 	if _model != null and _model.in_raid():
 		var name_text := String(BattleCatalog.weapon(event.equipped_color).get("name", ""))
 		var result: Array[String] = ["%s   /   %d 能量" % [name_text, event.energy_after]]
 		if event.combo > 1:
 			result[0] += "   ×%d" % event.combo
+		if penalty_line != "":
+			result.append(penalty_line)
+		if not event.portal_cells.is_empty():
+			result.append("传送门色块 ×%d 已开门" % event.portal_cells.size())
 		return result
 	var parts: Array[String] = []
 	for color: String in BattleCatalog.COLOR_ORDER:
@@ -471,6 +533,10 @@ func _match_banner_lines(event: MatchResolvedEvent) -> Array[String]:
 		"%s  %s + 主角" % [title, "、".join(parts)],
 		"装备【%s】　能量 +%d（%d/%d）" % [weapon_name, event.energy_gained, event.energy_after, BattleModel.ENERGY_MAX],
 	]
+	if penalty_line != "":
+		lines.append(penalty_line)
+	if not event.portal_cells.is_empty():
+		lines.append("传送门色块 ×%d 已开门" % event.portal_cells.size())
 	return lines
 
 
@@ -936,9 +1002,18 @@ func _draw() -> void:
 				var empty_rect: Rect2 = _cell_rect(origin, pos, 2.0)
 				draw_rect(empty_rect, Color(0.12, 0.13, 0.17), true)
 				draw_rect(empty_rect, Color(0.21, 0.23, 0.29), false, 1.0)
+				# 门色块被清掉后原地留下的传送门（格子已无色块、可站立）
+				if not has_fx_entry and _model.is_portal_open(pos):
+					_draw_portal(origin, pos, _model.portal_ready(pos))
 				continue
 			if not has_fx_entry:
 				_draw_color_tile(origin, pos, color, 1.0, 1.0, 0.0, 0.0)
+				if _model.is_penalty_tile(pos):
+					_draw_penalty_mark(origin, pos)
+				if _model.is_portal_open(pos):
+					_draw_portal(origin, pos, _model.portal_ready(pos))
+				elif _model.is_portal_tile(pos):
+					_draw_portal_mark(origin, pos)
 				continue
 			var active_entry: Dictionary = active_cells[pos]
 			if fx_phase == "clear":

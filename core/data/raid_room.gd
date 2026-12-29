@@ -8,6 +8,12 @@ const PADS := ["med", "power", "spike", "teeth", "vent", "arc"]
 const OFF := Vector2i(-1, -1)
 ## 地形里的墙字符：`#` 普通墙；`v` / `^` / `<` / `>` 是带吸力的引力墙（同样是墙、不可站立，按箭头方向吸同线色块）。
 const WALL_SYMBOLS := "#v^<>"
+## 污染（惩罚）色块字符：B 蓝 / O 橙 / P 紫（同色块的污染版：照常参与四消，被清掉时不给能量并挂负面状态）。
+const PENALTY_SYMBOLS := "BOP"
+## 传送门色块字符：1 蓝 / 2 橙 / 3 紫（照常参与四消，被清掉后原地开门；按行序两两配成一对）。
+const PORTAL_SYMBOLS := "123"
+## 地形合法字符全集（墙 + 普通色块 + 污染色块 + 传送门色块）。
+const TILE_SYMBOLS := "#bopv^<>BOP123"
 ## 引力墙字符 → 吸力方向（与 BattleModel.GRAVITY_PULL 一致）。
 const GRAVITY := {
 	"v": Vector2i(0, 1),
@@ -109,8 +115,8 @@ func problem() -> String:
 		if line.length() != bounds.size.x:
 			return "各行长度必须相同。"
 		for symbol: String in line:
-			if not "#bopv^<>".contains(symbol):
-				return "地图只支持 # b o p v ^ < >。"
+			if not TILE_SYMBOLS.contains(symbol):
+				return "地图只支持 # b o p v ^ < > B O P 1 2 3。"
 	if exit_turns < 1 or turn_limit < 1:
 		return "撤离和行动回合必须为正数。"
 	var occupied := {}
@@ -126,6 +132,21 @@ func problem() -> String:
 		if not bounds.has_point(cell) or is_wall_symbol(lines[cell.y][cell.x]) or occupied.has(cell):
 			return "点位越界、重叠或占墙：%s" % cell
 		occupied[cell] = true
+	# 特殊色块（污染 B/O/P、传送门 1/2/3）：不能压在出生点 / 撤离点 / 点位上；传送门必须成对
+	var portal_count: int = 0
+	for y: int in range(bounds.size.y):
+		var line: String = lines[y]
+		for x: int in range(bounds.size.x):
+			var sym: String = line[x]
+			if not (PENALTY_SYMBOLS.contains(sym) or PORTAL_SYMBOLS.contains(sym)):
+				continue
+			var special := Vector2i(x, y)
+			if occupied.has(special):
+				return "污染/传送门色块不能压在出生点、撤离点或点位上：%s" % special
+			if PORTAL_SYMBOLS.contains(sym):
+				portal_count += 1
+	if portal_count % 2 != 0:
+		return "传送门色块必须成对出现（当前 %d 个）。" % portal_count
 	for key: Variant in regions:
 		if not key is Vector2i or not bounds.has_point(key) or str(regions[key]).is_empty():
 			return "区域中心或名称无效。"

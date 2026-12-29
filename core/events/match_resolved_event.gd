@@ -24,3 +24,9 @@ var after_colors: Dictionary = {}
 ## 引力滑落的色块去向：[{from: Vector2i 原格, to: Vector2i 落点, color: String}]，
 ## 表现层据此把 to 格的新色块从 from 位置滑过来（没有引力墙或没滑动时为空）。
 var moves: Array[Dictionary] = []
+## 这一步被清掉的污染（惩罚）色块位置（这些格子不给能量，并给玩家挂上负面状态）。
+var penalty_cells: Array[Vector2i] = []
+## 这一步被清掉、因而原地开门的传送门色块位置。
+var portal_cells: Array[Vector2i] = []
+## 这一步实际挂上的负面状态回合数：{状态 id: 本次新增回合}（例如 {"drag": 2}）。
+var status_added: Dictionary = {}
