@@ -1,20 +1,20 @@
 [gd_resource type="Theme" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/art/ui/panel_window.png" id="t_panel"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_normal.png" id="t_btn_normal"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_hover.png" id="t_btn_hover"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_pressed.png" id="t_btn_pressed"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_disabled.png" id="t_btn_disabled"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_focus.png" id="t_btn_focus"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_action_normal.png" id="t_action_normal"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_action_hover.png" id="t_action_hover"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_action_pressed.png" id="t_action_pressed"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/btn_action_disabled.png" id="t_action_disabled"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/tab_hover.png" id="t_tab_hover"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/tab_selected.png" id="t_tab_selected"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/arrow_down.png" id="t_arrow_down"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/progress_bg.png" id="t_prog_bg"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/progress_fill.png" id="t_prog_fill"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/panel_window.png" id="t_panel"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_normal.png" id="t_btn_normal"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_hover.png" id="t_btn_hover"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_pressed.png" id="t_btn_pressed"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_disabled.png" id="t_btn_disabled"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_focus.png" id="t_btn_focus"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_action_normal.png" id="t_action_normal"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_action_hover.png" id="t_action_hover"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_action_pressed.png" id="t_action_pressed"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/btn_action_disabled.png" id="t_action_disabled"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/tab_hover.png" id="t_tab_hover"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/tab_selected.png" id="t_tab_selected"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/arrow_down.png" id="t_arrow_down"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/progress_bg.png" id="t_prog_bg"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/enamel/progress_fill.png" id="t_prog_fill"]
 
 [sub_resource type="SystemFont" id="UI"]
 font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "SimHei", "Arial")
@@ -249,10 +249,17 @@ Accent/font_sizes/font_size = 14
 Accent/colors/font_color = Color(1, 0.922, 0.627, 1)
 Caption/base_type = &"Label"
 Caption/font_sizes/font_size = 14
-Caption/colors/font_color = Color(0.722, 0.663, 0.549, 1)
+Caption/colors/font_color = Color(0.72, 0.79, 0.82, 1)
 Muted/base_type = &"Label"
-Muted/font_sizes/font_size = 12
-Muted/colors/font_color = Color(0.49, 0.443, 0.349, 1)
+Muted/font_sizes/font_size = 13
+Muted/colors/font_color = Color(0.58, 0.65, 0.69, 1)
+LineEdit/colors/font_color = Color(0.945, 0.898, 0.808, 1)
+LineEdit/colors/font_placeholder_color = Color(0.64, 0.72, 0.76, 1)
+LineEdit/colors/caret_color = Color(1, 0.84, 0.55, 1)
+LineEdit/colors/selection_color = Color(0.38, 0.28, 0.16, 1)
+TextEdit/colors/font_color = Color(0.945, 0.898, 0.808, 1)
+TextEdit/colors/caret_color = Color(1, 0.84, 0.55, 1)
+TextEdit/colors/selection_color = Color(0.38, 0.28, 0.16, 1)
 OptionButton/styles/normal = SubResource("BtnNormal")
 OptionButton/styles/hover = SubResource("BtnHover")
 OptionButton/styles/pressed = SubResource("BtnPressed")

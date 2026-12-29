@@ -35,7 +35,7 @@ func _on_execute() -> void:
 		return
 	var intent: Dictionary = enemy.get("intent", {})
 	var kind: String = String(intent.get("kind", "wait"))
-	var edef: Dictionary = BattleCatalog.enemy(String(enemy.get("type", "")))
+	var edef: Dictionary = BattleCatalog.unit_def(String(enemy.get("type", "")))
 	var enemy_name: String = String(edef.get("name", "敌人"))
 	if kind == "move":
 		var dir: Vector2i = intent.get("dir", Vector2i.ZERO)
@@ -47,14 +47,16 @@ func _on_execute() -> void:
 	elif kind == "attack":
 		_resolve_attack(model, system, enemy, enemy_name, intent)
 	elif kind == "wait" or kind == "dormant":
-		# 硬直待机 / 还没发现玩家的休眠敌人：什么都不做
-		pass
+		# 硬直待机 / 还没发现玩家的休眠敌人 / 烟雾弹休眠（v1.3）：什么都不做；烟雾的 sleep 回合在这里递减
+		if int(enemy.get("sleep", 0)) > 0:
+			model.set_enemy_field(_enemy_id, "sleep", int(enemy.get("sleep", 0)) - 1)
 	model.mark_acted(_enemy_id)
 	if model.in_raid():
 		if model.player_hp <= 0:
 			send_command(FinishRaidCommand.new())
 		elif model.all_acted():
 			model.clear_acted()
+			_emit_calmed(system.tick_neutral_tempers(model))
 			system.compute_intents(model)
 			model.set_phase("player")
 			send_command(FinishRaidCommand.new())
@@ -70,6 +72,7 @@ func _on_execute() -> void:
 		return
 	if model.all_acted():
 		model.clear_acted()
+		_emit_calmed(system.tick_neutral_tempers(model))
 		system.compute_intents(model)
 		model.set_phase("player")
 
@@ -81,6 +84,13 @@ func _grant_reward(model: BattleModel, system: BattleSystem) -> void:
 	var reward_id: String = system.grant_victory_reward(model, backpack, loot_model, inventory)
 	if reward_id != "":
 		send_event(BattleLogEvent.create("战斗奖励：获得【%s】。" % String(LootCatalog.item_def(reward_id).get("name", reward_id)), "reward"))
+
+
+## 被激怒的中立者冷静回和平：逐个提示（盘面上 token 由红变回黄，玩家知道它不再追了）。
+func _emit_calmed(calmed: Array[Dictionary]) -> void:
+	for entry: Dictionary in calmed:
+		var def: Dictionary = NeutralCatalog.neutral(String(entry.get("type", "")))
+		send_event(BattleLogEvent.create("%s 冷静下来了（回到和平状态）。" % String(def.get("name", "中立者")), "calm"))
 
 
 func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary, enemy_name: String, intent: Dictionary) -> void:
@@ -99,9 +109,17 @@ func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary
 			step = _window_move
 			var new_pos: Vector2i = start_pos + step
 			if system.is_free_cell(model, new_pos):
+				var picked: String = model.pickup_at(new_pos)
+				var stepped_swamp: bool = model.is_swamp(new_pos)
 				model.set_player_pos(new_pos)
 				# 借步也是玩家"往这个方向移动"：朝向跟着转过去（箭头/下次攻击方向都看 facing）
 				model.set_facing(step)
+				# 借步踩到延时罐：同样由 set_player_pos 加行动时限，这里补一条拾取日志
+				if picked != "" and not model.has_pickup_at(new_pos):
+					send_event(BattleLogEvent.create("借步" + PickupCatalog.pickup_text(picked), "pickup"))
+				# 借步踩进沼泽：同样挂「滞重」（借步本身不耗回合，水域的涉水税不适用于借步）
+				if stepped_swamp:
+					send_event(BattleLogEvent.create("借步踏入沼泽：滞重 +%d 回合。" % BattleModel.PENALTY_STATUS_TURNS, "swamp"))
 	if model.player_hp <= 0:
 		return
 	var end_pos: Vector2i = model.player_pos
@@ -113,6 +131,8 @@ func _resolve_attack(model: BattleModel, system: BattleSystem, enemy: Dictionary
 			var killed: bool = model.damage_enemy(_enemy_id, damage)
 			if killed:
 				send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害，直接击杀！" % [enemy_name, damage], "parry"))
+			elif system.check_neutral_flee(model, _enemy_id):
+				send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害，%s 逃走了。" % [enemy_name, damage, enemy_name], "parry"))
 			else:
 				model.set_enemy_staggered(_enemy_id, true)
 				send_event(BattleLogEvent.create("弹反 %s：反弹 %d 伤害并使其硬直（跳过下次行动）。" % [enemy_name, damage], "parry"))

@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scenes/ui/grid_view.gd" id="3_grid"]
 [ext_resource type="Script" path="res://scenes/ui/field_chart.gd" id="chart"]
 [ext_resource type="Script" path="res://core/data/raid_room.gd" id="data"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/operator.png" id="portrait"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/chen_mo_full.png" id="portrait"]
 [ext_resource type="Resource" path="res://core/data/basin.tres" id="basin"]
 [ext_resource type="Resource" path="res://core/data/tidal.tres" id="tidal"]
 [ext_resource type="Resource" path="res://core/data/relay.tres" id="relay"]
@@ -15,7 +15,9 @@
 
 [ext_resource type="Script" path="res://scenes/ui/operations_panel.gd" id="operations"]
 [ext_resource type="Script" path="res://scenes/ui/pixel_label.gd" id="pixel_label"]
-[ext_resource type="Texture2D" path="res://assets/art/lobby/safehouse.png" id="safehouse"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/hub.png" id="safehouse"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/chen_mo_idle.png" id="operator_idle"]
+[ext_resource type="Script" path="res://scenes/ui/hub_stage.gd" id="hub_stage"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -40,7 +42,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture_filter = 2
+texture_filter = 1
 texture = ExtResource("safehouse")
 expand_mode = 1
 stretch_mode = 6
@@ -68,120 +70,6 @@ offset_right = 640.0
 offset_bottom = 360.0
 mouse_filter = 2
 
-[node name="Header" type="Panel" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 0.0
-offset_top = 0.0
-offset_right = 1280.0
-offset_bottom = 78.0
-
-
-[node name="Brand" type="Label" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 32.0
-offset_top = 10.0
-offset_right = 222.0
-offset_bottom = 43.0
-text = "第 六 区"
-mouse_filter = 2
-autowrap_mode = 3
-theme_type_variation = &"BrandTitle"
-
-
-[node name="Terminal" type="Label" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 34.0
-offset_top = 45.0
-offset_right = 284.0
-offset_bottom = 65.0
-text = "S E C T O R   0 6  /  指挥终端"
-mouse_filter = 2
-autowrap_mode = 3
-theme_type_variation = &"Muted"
-
-
-[node name="HomeTab" type="Button" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 300.0
-offset_top = 17.0
-offset_right = 420.0
-offset_bottom = 61.0
-text = "开始游戏"
-theme_type_variation = &"Nav"
-
-
-[node name="StashTab" type="Button" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 428.0
-offset_top = 17.0
-offset_right = 548.0
-offset_bottom = 61.0
-text = "仓库"
-theme_type_variation = &"Nav"
-
-
-[node name="TasksTab" type="Button" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 556.0
-offset_top = 17.0
-offset_right = 676.0
-offset_bottom = 61.0
-text = "部门"
-theme_type_variation = &"Nav"
-
-
-[node name="BaseTab" type="Button" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 684.0
-offset_top = 17.0
-offset_right = 804.0
-offset_bottom = 61.0
-text = "特勤处"
-theme_type_variation = &"Nav"
-
-
-[node name="TasksDot" type="ColorRect" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 659.0
-offset_top = 21.0
-offset_right = 667.0
-offset_bottom = 29.0
-mouse_filter = 2
-color = Color(1, 0.922, 0.627, 1)
-
-
-[node name="Credits" type="Control" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 950.0
-offset_top = 22.0
-offset_right = 1110.0
-offset_bottom = 56.0
-mouse_filter = 2
-script = ExtResource("pixel_label")
-unit = 2
-pixel_text = "1200"
-show_diamond = true
-
-
-[node name="MenuButton" type="Button" parent="Root/Content"]
-unique_name_in_owner = true
-layout_mode = 1
-offset_left = 1138.0
-offset_top = 19.0
-offset_right = 1248.0
-offset_bottom = 59.0
-text = "菜单  Esc"
-
-
 [node name="HubPage" type="Control" parent="Root/Content"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -192,54 +80,98 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="HubEyebrow" type="Label" parent="Root/Content/HubPage"]
-unique_name_in_owner = true
+[node name="HubStage" type="Control" parent="Root/Content/HubPage"]
 layout_mode = 1
-offset_left = 34.0
-offset_top = 112.0
-offset_right = 344.0
-offset_bottom = 138.0
-text = "前沿据点  /  RELAY 06"
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-autowrap_mode = 3
-theme_type_variation = &"Eyebrow"
+script = ExtResource("hub_stage")
+backdrop = ExtResource("safehouse")
+operator_sheet = ExtResource("operator_idle")
 
-
-[node name="HubTitle" type="Label" parent="Root/Content/HubPage"]
+[node name="HubPhoneCard" type="Panel" parent="Root/Content/HubPage"]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 32.0
-offset_top = 152.0
-offset_right = 362.0
-offset_bottom = 254.0
-text = "归来，
-为了再次出发。"
+offset_top = 104.0
+offset_right = 352.0
+offset_bottom = 330.0
+
+[node name="PhoneCardTop" type="Label" parent="Root/Content/HubPage/HubPhoneCard"]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 306.0
+offset_bottom = 34.0
 mouse_filter = 2
-autowrap_mode = 3
-theme_type_variation = &"Hero"
+text = "桌上那部电话  /  能帮人接话"
+theme_type_variation = &"Eyebrow"
 
+[node name="PhoneCardDot" type="ColorRect" parent="Root/Content/HubPage/HubPhoneCard"]
+layout_mode = 1
+offset_left = 288.0
+offset_top = 18.0
+offset_right = 300.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.45, 0.85, 0.62, 1)
 
-[node name="HubSubtitle" type="Label" parent="Root/Content/HubPage"]
+[node name="PhoneCardStatus" type="Label" parent="Root/Content/HubPage/HubPhoneCard"]
 unique_name_in_owner = true
 layout_mode = 1
-offset_left = 34.0
-offset_top = 271.0
-offset_right = 344.0
-offset_bottom = 331.0
-text = "整理装备，接受委托。
-封锁区的下一条路线由你决定。"
+offset_left = 16.0
+offset_top = 38.0
+offset_right = 304.0
+offset_bottom = 70.0
+mouse_filter = 2
+text = "桌上的电话 · 通着线"
+theme_type_variation = &"PanelTitle"
+
+[node name="PhoneCardDesc" type="Label" parent="Root/Content/HubPage/HubPhoneCard"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 16.0
+offset_top = 74.0
+offset_right = 304.0
+offset_bottom = 136.0
 mouse_filter = 2
 autowrap_mode = 3
+text = "别人的难处，能搭把手就搭把手。"
 theme_type_variation = &"Caption"
+
+[node name="PhoneCardBadge" type="Label" parent="Root/Content/HubPage/HubPhoneCard"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 16.0
+offset_top = 138.0
+offset_right = 304.0
+offset_bottom = 164.0
+mouse_filter = 2
+autowrap_mode = 3
+text = "按 C 打开通讯录 · 通话不占回合"
+theme_type_variation = &"Muted"
+
+[node name="PhoneCardAction" type="Button" parent="Root/Content/HubPage/HubPhoneCard"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 16.0
+offset_top = 170.0
+offset_right = 304.0
+offset_bottom = 212.0
+text = "打开电话  /  C"
+theme_type_variation = &"Action"
 
 
 [node name="TrackedCard" type="Panel" parent="Root/Content/HubPage"]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 32.0
-offset_top = 376.0
-offset_right = 328.0
-offset_bottom = 530.0
+offset_top = 420.0
+offset_right = 352.0
+offset_bottom = 604.0
 
 
 [node name="TrackedCaption" type="Label" parent="Root/Content/HubPage/TrackedCard"]
@@ -259,12 +191,13 @@ theme_type_variation = &"Eyebrow"
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 18.0
-offset_top = 42.0
-offset_right = 278.0
-offset_bottom = 72.0
-text = "重新建立联系"
+offset_top = 38.0
+offset_right = 302.0
+offset_bottom = 70.0
+text = "去北岭接通老电话"
 mouse_filter = 2
-autowrap_mode = 3
+text_overrun_behavior = 3
+max_lines_visible = 1
 theme_type_variation = &"Title"
 
 
@@ -272,23 +205,25 @@ theme_type_variation = &"Title"
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 18.0
-offset_top = 80.0
-offset_right = 278.0
-offset_bottom = 106.0
+offset_top = 74.0
+offset_right = 302.0
+offset_bottom = 125.0
 text = "成功撤离一次  ·  0 / 1"
-mouse_filter = 2
+mouse_filter = 1
 autowrap_mode = 3
+text_overrun_behavior = 3
+max_lines_visible = 2
 theme_type_variation = &"Caption"
 
 
 [node name="OpenTasks" type="Button" parent="Root/Content/HubPage/TrackedCard"]
 unique_name_in_owner = true
 layout_mode = 1
-offset_left = 14.0
-offset_top = 114.0
-offset_right = 282.0
-offset_bottom = 146.0
-text = "查看任务档案"
+offset_left = 16.0
+offset_top = 132.0
+offset_right = 304.0
+offset_bottom = 172.0
+text = "查看工单"
 
 
 [node name="OperatorName" type="Label" parent="Root/Content/HubPage"]
@@ -298,7 +233,7 @@ offset_left = 480.0
 offset_top = 588.0
 offset_right = 740.0
 offset_bottom = 630.0
-text = "渡鸦"
+text = "陈默"
 mouse_filter = 2
 autowrap_mode = 3
 horizontal_alignment = 1
@@ -311,7 +246,7 @@ offset_left = 440.0
 offset_top = 630.0
 offset_right = 780.0
 offset_bottom = 656.0
-text = "第 06 勘探队  /  外勤干员"
+text = "综合服务站  /  机电维修"
 mouse_filter = 2
 autowrap_mode = 3
 horizontal_alignment = 1
@@ -420,7 +355,7 @@ offset_top = 252.0
 offset_right = 328.0
 offset_bottom = 295.0
 autowrap_mode = 3
-text = "选择你的探索路线"
+text = ""
 theme_type_variation = &"Caption"
 
 [node name="BattleButton" type="Button" parent="Root/Content/HubPage/Mission"]
@@ -464,7 +399,7 @@ offset_bottom = 456.0
 mouse_filter = 2
 texture = ExtResource("portrait")
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 5
 
 [node name="WeaponSlot" type="Panel" parent="Root/Content/WarehousePage/Operator"]
 unique_name_in_owner = true
@@ -613,6 +548,55 @@ horizontal_alignment = 1
 text = "空槽"
 theme_type_variation = &"Caption"
 
+[node name="PackSlot" type="Panel" parent="Root/Content/WarehousePage/Operator"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 14.0
+offset_top = 40.0
+offset_right = 124.0
+offset_bottom = 173.0
+
+
+[node name="PackLabel" type="Label" parent="Root/Content/WarehousePage/Operator/PackSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 4.0
+offset_right = 110.0
+offset_bottom = 28.0
+mouse_filter = 2
+horizontal_alignment = 1
+text = "背包"
+theme_type_variation = &"Eyebrow"
+
+[node name="PackSocket" type="Control" parent="Root/Content/WarehousePage/Operator/PackSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 17.0
+offset_top = 28.0
+offset_right = 93.0
+offset_bottom = 104.0
+script = ExtResource("3_grid")
+source = "pack"
+grid_width = 1
+grid_height = 1
+cell_size = 72
+padding = 2.0
+art = ExtResource("skin")
+preview_items = false
+
+[node name="PackSpec" type="Label" parent="Root/Content/WarehousePage/Operator/PackSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 103.0
+offset_right = 110.0
+offset_bottom = 126.0
+mouse_filter = 2
+horizontal_alignment = 1
+text = "空槽"
+theme_type_variation = &"Caption"
+
 [node name="QuickBar" type="Control" parent="Root/Content/WarehousePage/Operator"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -632,7 +616,7 @@ offset_right = 448.0
 offset_bottom = 490.0
 mouse_filter = 2
 horizontal_alignment = 1
-text = "渡鸦   /   第 06 勘探队"
+text = "陈默   /   云岭综合服务站"
 theme_type_variation = &"Title"
 
 [node name="GearName" type="Label" parent="Root/Content/WarehousePage/Operator"]
@@ -746,7 +730,7 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "背包全部入库"
 
-[node name="PackNotice" type="Panel" parent="Root/Content/WarehousePage"]
+[node name="VaultWindow" type="PanelContainer" parent="Root/Content/WarehousePage"]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 510.0
@@ -755,43 +739,51 @@ offset_right = 860.0
 offset_bottom = 656.0
 
 
-[node name="PackNoticeTitle" type="Label" parent="Root/Content/WarehousePage/PackNotice"]
+[node name="VaultBox" type="VBoxContainer" parent="Root/Content/WarehousePage/VaultWindow"]
 unique_name_in_owner = true
-layout_mode = 1
-offset_left = 20.0
-offset_top = 18.0
-offset_right = 330.0
-offset_bottom = 48.0
-text = "出击前检查"
-mouse_filter = 2
-autowrap_mode = 3
-theme_type_variation = &"Title"
+layout_mode = 2
+theme_override_constants/separation = 5
 
 
-[node name="PackNoticeBody" type="Label" parent="Root/Content/WarehousePage/PackNotice"]
+[node name="VaultLine" type="HBoxContainer" parent="Root/Content/WarehousePage/VaultWindow/VaultBox"]
 unique_name_in_owner = true
-layout_mode = 1
-offset_left = 20.0
-offset_top = 58.0
-offset_right = 330.0
-offset_bottom = 142.0
-text = "装备拖入角色对应槽位。
-双击物资可在背包与仓库间转移。
-仓库内物品不会带入封锁区。"
-mouse_filter = 2
-autowrap_mode = 3
+layout_mode = 2
+
+
+[node name="VaultTitle" type="Label" parent="Root/Content/WarehousePage/VaultWindow/VaultBox/VaultLine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "保险箱"
+theme_type_variation = &"PanelTitle"
+
+
+[node name="VaultSummary" type="Label" parent="Root/Content/WarehousePage/VaultWindow/VaultBox/VaultLine"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0 / 2  ·  绿阶"
 theme_type_variation = &"Caption"
 
 
-[node name="BackToDeploy" type="Button" parent="Root/Content/WarehousePage/PackNotice"]
+[node name="VaultGrid" type="Control" parent="Root/Content/WarehousePage/VaultWindow/VaultBox"]
 unique_name_in_owner = true
-layout_mode = 1
-offset_left = 16.0
-offset_top = 157.0
-offset_right = 334.0
-offset_bottom = 197.0
-text = "返回行动部署"
-theme_type_variation = &"Action"
+layout_mode = 2
+size_flags_horizontal = 4
+script = ExtResource("3_grid")
+source = "vault"
+grid_width = 1
+grid_height = 2
+cell_size = 40
+accept_sources = PackedStringArray("backpack", "stash")
+art = ExtResource("skin")
+preview_items = false
+
+
+[node name="VaultHint" type="Label" parent="Root/Content/WarehousePage/VaultWindow/VaultBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "倒下也保留箱内物资 · 双击取回"
+theme_type_variation = &"Caption"
 
 
 [node name="TasksPage" type="Control" parent="Root/Content"]
@@ -820,18 +812,142 @@ mouse_filter = 2
 script = ExtResource("operations")
 page = "facilities"
 
+[node name="Header" type="Panel" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 1280.0
+offset_bottom = 78.0
+
+
+[node name="Brand" type="Label" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 32.0
+offset_top = 10.0
+offset_right = 222.0
+offset_bottom = 43.0
+text = "云岭矿区"
+mouse_filter = 2
+autowrap_mode = 3
+theme_type_variation = &"BrandTitle"
+
+
+[node name="Terminal" type="Label" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 34.0
+offset_top = 45.0
+offset_right = 284.0
+offset_bottom = 65.0
+text = "一九九三  /  综合服务站"
+mouse_filter = 2
+autowrap_mode = 3
+theme_type_variation = &"Muted"
+
+
+[node name="HomeTab" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 300.0
+offset_top = 17.0
+offset_right = 420.0
+offset_bottom = 61.0
+text = "开始游戏"
+theme_type_variation = &"Nav"
+
+
+[node name="StashTab" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 428.0
+offset_top = 17.0
+offset_right = 548.0
+offset_bottom = 61.0
+text = "仓库"
+theme_type_variation = &"Nav"
+
+
+[node name="TasksTab" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 556.0
+offset_top = 17.0
+offset_right = 676.0
+offset_bottom = 61.0
+text = "委托板"
+theme_type_variation = &"Nav"
+
+
+[node name="BaseTab" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 684.0
+offset_top = 17.0
+offset_right = 804.0
+offset_bottom = 61.0
+text = "驻地工坊"
+theme_type_variation = &"Nav"
+
+
+[node name="TasksDot" type="ColorRect" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 659.0
+offset_top = 21.0
+offset_right = 667.0
+offset_bottom = 29.0
+mouse_filter = 2
+color = Color(1, 0.922, 0.627, 1)
+
+
+[node name="Credits" type="Control" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 950.0
+offset_top = 22.0
+offset_right = 1110.0
+offset_bottom = 56.0
+mouse_filter = 2
+script = ExtResource("pixel_label")
+unit = 2
+pixel_text = "1200"
+show_diamond = true
+
+
+[node name="MenuButton" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 1138.0
+offset_top = 19.0
+offset_right = 1248.0
+offset_bottom = 59.0
+text = "菜单  Esc"
+
+
 [node name="LogLabel" type="Label" parent="Root/Content"]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 32.0
 offset_top = 682.0
-offset_right = 1067.0
+offset_right = 962.0
 offset_bottom = 708.0
-text = "据点通讯在线  /  选择行动地点，准备出击。"
+text = "准备就绪"
 mouse_filter = 2
 autowrap_mode = 3
 theme_type_variation = &"Muted"
 
+[node name="QuestEditor" type="Button" parent="Root/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_left = 984.0
+offset_top = 679.0
+offset_right = 1112.0
+offset_bottom = 709.0
+text = "任务工坊"
+tooltip_text = "设计任务阶段，在底图上添加或屏蔽物件"
 
 [node name="EditorButton" type="Button" parent="Root/Content"]
 unique_name_in_owner = true

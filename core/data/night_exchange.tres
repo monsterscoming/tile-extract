@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="RaidRoom" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/data/raid_room.gd" id="1_room"]
+
+[resource]
+script = ExtResource("1_room")
+title = "旧总机房"
+brief = "接线架还亮着一排指示灯。沿右侧楼梯返回北岭。"
+terrain = "############
+#bobppbboop#
+#opp#bpb#po#
+#boo#opp#bp#
+#ppo#bbo#oo#
+#bbpobpoopp#
+#ooopbbbobo#
+############"
+spawn = Vector2i(1, 6)
+exit_cell = Vector2i(10, 1)
+cache_cell = Vector2i(-1, -1)
+melee = Vector2i(-1, -1)
+crossbow = Vector2i(-1, -1)
+turn_limit = 32
+exit_turns = 1
+turn_pickups = 0
+regions = {Vector2i(2, 5): "接线架", Vector2i(9, 1): "值班室"}
+points = {Vector2i(2, 1): "green", Vector2i(3, 6): "power", Vector2i(6, 3): "arc", Vector2i(7, 6): "melee", Vector2i(9, 3): "white"}

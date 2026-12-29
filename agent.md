@@ -226,6 +226,16 @@ release 构建直接跳过检查。看到 `GxWriteGuard: ... ran outside a sanct
 **不准**出现 `GameFlow.go(` 或 `current_phase()`；`tests/test_project_core.gd` 有断言盯着。
 把规则塞进某个场景脚本，换场景后规则就失效，而且项目层测试覆盖不到。
 
+### 4.9 电话是 0 回合叙事器官，入口放左上卡片不进顶栏
+
+- 电话走独立的 `PhoneModel` / `PhoneSystem` / 5 个电话命令与 `PhoneLayer`（不复用依赖局内 `neutral` 的面对面 `Dialogue`）：**不得改 `BattleModel.turn`、不得调用 `AdvanceRaidCommand` 或进入敌方阶段**；接通态与通讯录态必须在 `battle.gd` 停掉宝箱搜索与自动撤离计时器。
+- **叙事已拍板红线**（正文唯一权威文档 `docs/design/salvation_narrative_design.md`，暂不同步 Notion）：
+  - 世界观为 **1993 年中国云岭矿区**，主角陈默，主题为「拯救 / 解忧」；正式剧本按起承转合 + `beat`/`value_shift` 写；
+  - **主角具体遗憾一律不明写**，不许出现具体亲属称谓或死因，只允许物件/旧号码/小调的轻暗示；
+  - 结局走 `EndingOverlay` **开放式过场**（没解决遗憾、生活继续），挂断后回大厅，**不得改成通关结算或揭晓真相**；
+  - **双轨制**：主要任务（`kind == "主线"`）由大厅马站长派活电话接取，委托板主线按钮只作提示，不新增 `phone` 类撤离 metric。
+- 大厅电话入口只放首页左上 `HubPhoneCard`（快捷键 `C`），**不要加回顶部导航栏**；通话界面统一从屏幕左侧滑出（邮电话务台风配色与文案）。
+
 ---
 
 ## 5. 不准往 gd-common 里塞的东西
@@ -351,3 +361,24 @@ docs: 文档        test: 测试        chore: 依赖 / submodule 指针
 - 需求落点有变化 → 同步 `ARCHITECTURE.md` 第 1 节决策表（只加索引，不复制正文）。
 - 验证标准有变化 → 同步 `scripts/verify.sh`，别只改文档。
 - 本文与代码不一致 → 以代码为事实，立刻修本文。
+
+---
+
+## 9. 本机像素美术工具链（Aseprite + MCP）
+
+像素素材可经本机 MCP 调用 Aseprite 生成/处理（headless 磁盘工作流，不连接 GUI 窗口）。
+
+| 组件 | 位置 |
+|---|---|
+| Aseprite 1.3.18.7 可执行文件 | `D:\SoftWare\Aseprite\app\aseprite.exe`（`app\data` 需同目录） |
+| 源码 / 构建目录 | `D:\SoftWare\Aseprite\src\aseprite`（`build\bin\aseprite.exe`） |
+| MCP 服务器（diivi/aseprite-mcp，145 工具） | `C:\Users\hexinguan\.workbuddy\mcp-servers\aseprite-mcp`（venv 内 `python -m aseprite_mcp`） |
+| MCP 配置 | `C:\Users\hexinguan\.workbuddy\mcp.json` 的 `aseprite` 条目（`ASEPRITE_PATH` 已指向 `app\aseprite.exe`） |
+| 端到端冒烟脚本 | `D:\SoftWare\Aseprite\smoke_test.py` |
+
+使用注意：
+
+- 工作流是磁盘文件：AI 读写 `.aseprite` 并导出 PNG/JSON；Aseprite GUI 里未保存的改动不会被读取，先保存。
+- 常用入口：`create_canvas` → `add_layer` → `draw_rows` / `draw_rectangle_at` → `export_sprite` / `export_spritesheet` → `view_sprite` 回读预览；批量改用 `batch_operations`；导出游戏资产用 `export_asset_pack`。
+- 生成素材放 `assets/`，`.aseprite` 源文件与导出 PNG 一并保留。
+- 环境重建方式见 `D:\SoftWare\Aseprite\deps\configure_aseprite.bat` 与 `build_aseprite.bat`（手动设置 MSVC + Windows SDK 10.0.22621 环境变量，不依赖 VsDevCmd）。

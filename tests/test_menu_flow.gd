@@ -166,15 +166,19 @@ func _t_settings_has_four_supply_keys() -> int:
 			return _fail("SettingsModel.KEYS should contain '%s'" % action)
 		if int(SettingsModel.KEYS[action]) != KEY_1 + i:
 			return _fail("default key for '%s' should be %s" % [action, OS.get_keycode_string(KEY_1 + i)])
-	var old_controls := {}
-	for action: String in ["上", "下", "左", "右", "搜索", "撤离", "地图", "补给一", "补给二", "补给三", "弹反"]:
-		old_controls[action] = SettingsModel.KEYS[action]
+	# 旧版配置：只有 v1.1 的 10 个键位（含已废弃的「搜索」，缺「背包」「补给四」）→ 缺的回落默认，废弃键不生效
+	var old_controls := {"上": KEY_W, "下": KEY_S, "左": KEY_A, "右": KEY_D, "搜索": KEY_E, "地图": KEY_M,
+		"补给一": KEY_1, "补给二": KEY_2, "补给三": KEY_3, "弹反": KEY_SPACE}
 	GxWriteGuard.begin()
 	model.set_options(SettingsModel.DEFAULTS.duplicate(), old_controls)
 	GxWriteGuard.end()
 	for action: String in SettingsModel.SUPPLY_ACTIONS:
 		if model.bindings.get(action, KEY_NONE) != SettingsModel.KEYS[action]:
 			return _fail("missing '%s' in old config should fall back to default, got %s" % [action, str(model.bindings.get(action, KEY_NONE))])
+	if model.bindings.get("交互", KEY_NONE) != KEY_F or model.bindings.get("背包", KEY_NONE) != KEY_TAB:
+		return _fail("v1.2 keys 交互=F / 背包=Tab should fall back to default for old configs")
+	if model.bindings.values().has(KEY_E):
+		return _fail("legacy 搜索 binding should no longer be saved")
 	return 0
 
 

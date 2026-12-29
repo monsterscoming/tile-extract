@@ -19,6 +19,9 @@ func _on_execute() -> void:
 		"accept":
 			if base.status(_id) != "可接取":
 				return
+			var order := OperationsCatalog.task(_id)
+			if order.get("metric") == "stages" and not QuestLibrary.validate(order).is_empty():
+				return
 			base.accepted.append(_id)
 			base.tracked = _id
 		"track":
@@ -45,6 +48,9 @@ func _on_execute() -> void:
 				var stash := get_model(StashModel) as StashModel
 				stash.height = GridModel.DEFAULT_HEIGHT + level * 2
 				stash.revision.set_value(int(stash.revision.get_value()) + 1)
+			elif _id == "vault":
+				var vault := get_model(VaultModel) as VaultModel
+				vault.apply_level(level + 1)
 		_:
 			return
 	base.notify_changed()

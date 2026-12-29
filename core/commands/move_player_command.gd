@@ -1,7 +1,14 @@
 class_name MovePlayerCommand
 extends GxCommand
 ## 意图：玩家朝 dir 走 1 格（玩家回合算 1 回合；全灭后的 win 阶段也能走，用来走到宝箱旁边，不耗回合不进敌方阶段）。
-## 墙/死亡宝箱/越界 → 无效且不消耗回合（死亡宝箱是障碍物，挡路；按 E 在相邻格搜索）。
+## 墙/死亡宝箱/和平中立者/越界 → 走不过去，但**原地转向到 dir**（不消耗回合、不触发敌方阶段、不结算四消）：
+##   站在障碍物或中立者旁边的玩家可以按方向键面向它（朝向箭头 / 下次攻击方向都看 facing）。
+##   死亡宝箱是障碍物，挡路；按 E 在相邻格搜索。
+## 回合道具（延时罐，v0.9）：目标格上有延时罐时，走上去那一步由 BattleModel.set_player_pos 直接拾取
+##   （行动时限 turn_limit += 5，HUD 剩余回合同步变多），并在这里发一条 kind="pickup" 的日志；撞向延时罐所在格不会被挡。
+## 特殊地形（v1.0；v1.3 改）：水域不可走（冻成冰面才能过去），撞上原地转向、不耗回合（原「涉水 +1 回合」已删）；
+##   沼泽可走，踩上去由 BattleModel.set_player_pos 挂「滞重」2 回合（本步不加价，后续移动变慢）；
+##   岩浆不可走（登记为题名墙，走不进去也不触发四消）；冰面可走、无额外回合税。沼泽发日志 kind = "swamp"。
 ## 自动攻击：目标格里有敌人时，这一下不是"撞墙"而是"朝敌人方向移动 = 主动攻击"——
 ## 转向 dir 后转交 AttackCommand(dir)（没装备 / 能量不足由它拒绝，同样不消耗回合）。
 ## 敌人触发范围：走完这一步立刻检测有没有休眠敌人被走进触发范围（BattleSystem.update_alerts）——
@@ -42,11 +49,20 @@ func _on_execute() -> void:
 		send_command(AttackCommand.new(_dir))
 		return
 	if not system.is_free_cell(model, target):
+		# 撞墙 / 死亡宝箱 / 和平中立者 / 地图边界：原地转向到按键方向（不耗回合、不进敌方阶段、不结算四消）
+		if model.facing != _dir:
+			model.set_facing(_dir)
 		return
-	# 移动开始时生效的负面状态决定本步额外耗几回合（本步刚被污染挂上的状态不算进这一步）
+	# 移动开始时生效的负面状态决定本步额外耗几回合（本步刚被污染/沼泽挂上的状态不算进这一步）
 	var extra_turns: int = system.move_turn_extra(model)
+	var picked: String = model.pickup_at(target)
+	var stepped_swamp: bool = model.is_swamp(target)
 	model.set_player_pos(target)
 	model.set_facing(_dir)
+	if picked != "" and not model.has_pickup_at(target):
+		send_event(BattleLogEvent.create(PickupCatalog.pickup_text(picked), "pickup"))
+	if stepped_swamp:
+		send_event(BattleLogEvent.create("踏入沼泽：滞重 +%d 回合。" % BattleModel.PENALTY_STATUS_TURNS, "swamp"))
 	if model.player_hp <= 0 and model.in_raid():
 		model.set_turn(model.turn + 1)
 		model.tick_statuses()
@@ -73,7 +89,7 @@ func _on_execute() -> void:
 ## 本次行动新发现玩家的敌人 → 各发一条 BattleLogEvent(kind="alert")，表现层据此提示「被发现！」。
 func _emit_alert_logs(woken: Array[Dictionary]) -> void:
 	for entry: Dictionary in woken:
-		var def: Dictionary = BattleCatalog.enemy(String(entry.get("type", "")))
+		var def: Dictionary = BattleCatalog.unit_def(String(entry.get("type", "")))
 		send_event(BattleLogEvent.create("%s 发现了你！" % String(def.get("name", "敌人")), "alert"))
 
 

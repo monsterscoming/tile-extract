@@ -8,8 +8,8 @@ terrain = "############
 #bobpopboop#
 #opbpoopbpo>
 <bopob##po2>
-<pobpobopbo#
-#bbbopobPbo#
+<pobpob%pLo#
+#bbbop~bPbo#
 #oooOpbo3bo#
 ##vvvv######"
 spawn = Vector2i(1, 6)
@@ -19,5 +19,6 @@ melee = Vector2i(9, 2)
 crossbow = Vector2i(10, 5)
 turn_limit = 55
 exit_turns = 3
+turn_pickups = 1
 cache_tier = "white"
 title = "北岭中继站"

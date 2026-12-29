@@ -1,27 +1,11 @@
 @tool
 class_name BattleBoardView
 extends Control
-## 战斗棋盘绘制（只画，不改状态）：满盘色块（淡色，不抢路线/单位视觉）、墙、死亡宝箱、玩家、敌人、
-## 意图红区、借步窗口倒数、移动/攻击范围预览、四消预览（金框标出一步可四消的格子）、
-## 受击反馈（震屏 + 浮动伤害数字）。
-## 尺寸由场景里的 custom_minimum_size / tile_size 决定；tile_size 默认 48，换 32×32 像素贴图时可调回 32。
-##
-## 表现层动效（都只读 Model / 事件，不写回架构）：
-## 1) 四消动画：收到 MatchResolvedEvent 后把"旧块闪白放大碎掉（+粒子飞散）→ 被引力带动/滑落的色块从原格滑到落点"
-##    排队回放；清掉的格子留在原地变成空白格（不再有新色块补进来）。连击的每一步依次播；
-##    结算后的色块在动画播完前不会提前显示。
-## 2) 单位 token：主角 / 敌人（以及数据表里标了 important 的重要单位）都画成比格子更大的圆形 token
-##    （半径 0.56~0.68 格，带投影、描边、高光、外发光），刻意压出格子边界、凸显在棋盘之上；
-##    敌人 token 顶部压黑底红条 + 白字数值显示当前生命；主角则是顶部青绿金边生命条（数值）+ 底部独立能量条
-##    （当前武器色填充 + 当前/上限数值），与敌人一眼区分且两条不重合。
-## 3) 攻击动画（收到 AttackResolvedEvent）：主角 token 朝朝向突进出刀 → 扇形刀光 → 命中格闪白/扩散光环/放射线，
-##    被命中的敌人受击后仰 + 提亮；击杀再加一圈红环；同时弹出大号伤害数字（击杀附"击杀！"，挥空弹"挥空"）。
-## 4) 死亡宝箱（敌人倒下后留在原地的容器）：画成比格子更大的木箱 token（压出格子边界）；
-##    主角站在旁边时箱体发金光并浮出「E」提示徽章，表示可以按 E 搜索。
-## 5) 弹窗文字：浮动文字（spawn_popup，伤害/能量数字）+ 顶部横幅（spawn_banner，四消效果说明）。
-##
-## 玩家/敌人的视觉位置是对 model 里的格子坐标做指数平滑（_process 里逼近），不是瞬间跳格；
-## 这些纯属表现层插值状态，不读写架构，regular `set_state()` 之外不碰 Model。
+## 云岭夜班。只读取战局：湿地与四消 → 物件 → 人物 → 意图、状态 → 雾幕。
+## 插值、假血与回放队列只存在于视图。交互键统一由 HUD 根据改键设置展示。
+const Marks := preload("res://scenes/ui/field_marks.gd")
+const NIGHT := Color("091421")
+const AMBER := Color("ffcf69")
 
 @export_group("关卡与贴图")
 @export var room: RaidRoom:
@@ -71,6 +55,22 @@ func apply_options(options: Dictionary) -> void:
 	_layout_changed()
 
 var selected_chest := -1
+## 仅决定撤离门挂锁和灯色。
+var exit_blocked := false
+## 元素选格模式（v1.3，battle.gd 写入）：合法目标格 / 光标格 / 道具 id（冷凝罐蓝白、燃素罐橙红）；只读，不写状态。
+var _targeting := false
+var _target_tool := ""
+var _target_cells: Array[Vector2i] = []
+var _target_cursor := Vector2i.ZERO
+## 雾天圆形视野遮罩（v1.3 修订）：径向渐变贴图缓存（按可见半径 + 屏幕覆盖半径生成，只在变化时重建）。
+var _fog_tex: GradientTexture2D = null
+var _fog_key := ""
+## 假血（v1.3）：任何有血条的单位（主角 / 敌人 / 和平中立者）受伤后，血条先保留一段亮色「滞留血量」，
+## 等待 GHOST_HOLD 秒后以 max_hp / GHOST_DRAIN_TIME 的速度向左排空到真实血量；回血 / 重开立即贴合。
+## key: "player" / 敌人 int id / "n%d" 中立者 id；值 {"value": float, "last": int, "delay": float}。纯表现层，不改模型。
+const GHOST_HOLD := 0.35
+const GHOST_DRAIN_TIME := 0.9
+var _hp_fx: Dictionary = {}
 
 const SMOOTH_SPEED := 14.0
 const POPUP_DURATION := 0.6
@@ -83,25 +83,25 @@ const FX_REFILL_TIME := 0.28
 const ATTACK_FX_TIME := 0.42
 ## 主角突进距离（×格子）：出刀瞬间 token 朝朝向冲出这么远再收回。
 const ATTACK_LUNGE_CELLS := 0.50
-## 单位 token 半径（×格子）：全部大于 0.5，刻意超出格子边界。
+## 保留旧皮肤的公开参数；新人物使用 32 像素透明轮廓，不再需要底托。
 const UNIT_RADIUS_IMPORTANT := 0.68
-## 色块透明度：做得淡一些，避免抢走路线规划（金框预览/红区/单位）的视觉。消除动画里 flash 仍用高亮白。
 const TILE_FILL_ALPHA := 0.13
 const TILE_BORDER_ALPHA := 0.40
 const TILE_GLYPH_ALPHA := 0.52
-## 主角朝向箭头（11×11 像素）相对所在格左上角的锚点（vpx），挂在状态牌外侧、不压血条/能量条/角色。
-## 取值见 docs/design/ui/battle_hud_review.md §5「玩家朝向标」。
 const FACING_ANCHOR := {
 	"down": Vector2(10, 40), "up": Vector2(10, -19),
 	"left": Vector2(-12, 10), "right": Vector2(33, 10),
 }
 
+var _pool_light: GradientTexture2D
 var _model: BattleModel = null
 var _move_hints: Array[Vector2i] = []
 var _attack_hints: Array[Vector2i] = []
 var _match_previews: Dictionary = {}
 var _window_cells: Array[Vector2i] = []
 var _window_remaining: float = 0.0
+## 窗口总时长（倒计时进度条的分母；set_window 时记下，update_window 不改）
+var _window_total: float = 0.0
 var _window_move: Vector2i = Vector2i.ZERO
 var _window_parry: bool = false
 var _window_active: bool = false
@@ -128,11 +128,11 @@ var _particles: Array[Dictionary] = []
 # 攻击动画（AttackResolvedEvent）：突进 + 刀光 + 命中爆点；伤害弹窗直接复用 _popups
 var _attack_fx: Dictionary = {}
 var _attack_time: float = 0.0
-# 表现层计时（死亡宝箱的金光呼吸、徽章浮动）
 var _clock: float = 0.0
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	resized.connect(_layout_changed)
 	_layout_changed()
 	set_process(not Engine.is_editor_hint())
@@ -160,167 +160,171 @@ func _get_configuration_warnings() -> PackedStringArray:
 	return [room.problem()] if not room.problem().is_empty() else []
 
 
-func _paint_wall(rect: Rect2) -> void:
-	if art != null and art.wall != null:
-		draw_texture_rect(art.wall, rect, false)
-	else:
-		draw_rect(rect, Color("26343e"))
+## 统一按 32px 源格绘制；资源槽清空时用简明几何色块兜底。
+func _stamp(key: String, rect: Rect2, tint := Color.WHITE, fallback := Color.TRANSPARENT) -> void:
+	var sprite: Texture2D
+	if art != null:
+		if key in FieldArt.DETAIL_CELLS:
+			sprite = art.detail(key)
+		elif key in art:
+			sprite = art.get(key) as Texture2D
+	if sprite != null:
+		draw_texture_rect(sprite, rect, false, tint)
+	elif fallback.a > 0.0:
+		draw_rect(rect, fallback * tint)
 
 
-## 引力墙：底色同墙，再叠双线浮雕青色切角框（四角铆钉）+ 指向吸力方向的 16×16 像素箭头
-## （v 向下 / ^ 向上 / < 向左 / > 向右，见 PixelUI.draw_gravity_arrow）。
-func _paint_gravity_wall(origin: Vector2, pos: Vector2i, kind: String) -> void:
-	var rect: Rect2 = _cell_rect(origin, pos, 0)
-	if art != null and art.wall != null:
-		draw_texture_rect(art.wall, rect, false)
-	else:
-		draw_rect(rect, Color("26343e"))
-	if tile_size < 12:
+## 灯位固定在世界格，不随摄像机或重绘抖动。自定义整墙时不夹入默认砖墙。
+func _wall_key(pos: Vector2i) -> String:
+	if art == null or not art.wall is AtlasTexture or (art.wall as AtlasTexture).atlas != art.night_sheet:
+		return "wall"
+	match posmod(pos.x + pos.y * 7 + pos.y % 3, 11):
+		1, 2: return "window"
+		6: return "lamp"
+		4: return "pipe"
+		9: return "ivy"
+	return "wall"
+
+
+func _wall(rect: Rect2, pos: Vector2i, gravity := "") -> void:
+	_stamp(_wall_key(pos) if gravity.is_empty() else "wall", rect, Color.WHITE, Color("101c2a"))
+	if not gravity.is_empty() and tile_size >= 12:
+		PixelUI.draw_gravity_arrow(self, rect.position, tile_size / 32.0, 8, 8, gravity)
+
+
+func _reflect(rect: Rect2, pos: Vector2i) -> void:
+	var above := pos + Vector2i.UP
+	if above.y < 0:
 		return
-	var unit: float = float(tile_size) / 32.0
-	PixelUI.draw_ornate_frame(self, rect.position, unit, 1, 1, 30, 30, PixelUI.CYAN_HI, PixelUI.CYAN_SH, PixelUI.CYAN_SPEC, Color(0.08, 0.22, 0.26, 0.50))
-	if tile_size >= 16:
-		PixelUI.draw_gravity_arrow(self, rect.position, unit, 8, 8, kind)
+	var key := _wall_key(above)
+	if key != "lamp" and key != "window":
+		return
+	if Engine.is_editor_hint():
+		if room.rows()[above.y][above.x] != "#":
+			return
+	elif not _model.known(above) or not _model.is_wall(above) or _model.is_lava(above) or _model.is_gravity_wall(above):
+		return
+	_stamp("warm_pool" if key == "lamp" else "cold_pool", rect)
 
 
-func _paint_exit(origin: Vector2, cell: Vector2i) -> void:
-	var rect := _cell_rect(origin, cell, 1.0)
-	if art != null and art.exit != null:
-		draw_texture_rect(art.exit, rect, false)
+## 反射高光在单格像素层，漫光用共用渐变跨格衰减。逐格裁剪，不照亮未探明区域。
+func _draw_wet_light(origin: Vector2, source: Vector2i, warm: bool) -> void:
+	if _pool_light == null:
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+		grad.colors = PackedColorArray([Color.WHITE, Color("ffffffaa"), Color("ffffff37"), Color("ffffff00")])
+		_pool_light = GradientTexture2D.new()
+		_pool_light.gradient = grad
+		_pool_light.fill = GradientTexture2D.FILL_RADIAL
+		_pool_light.fill_from = Vector2(0.5, 0.5)
+		_pool_light.fill_to = Vector2(1.0, 0.5)
+		_pool_light.width = 96
+		_pool_light.height = 128
+	var tint := Color("ffa25042") if warm else Color("8acbf72e")
+	for y: int in range(-1, 3):
+		for x: int in range(-1, 2):
+			var pos := source + Vector2i(x, y)
+			if not _model.in_bounds(pos) or not _model.known(pos):
+				continue
+			var uv := Rect2((x + 1) * 32, (y + 1) * 32, 32, 32)
+			draw_texture_rect_region(_pool_light, _cell_rect(origin, pos, 0), uv, tint)
+
+
+func _draw_color_tile(origin: Vector2, pos: Vector2i, color: String, alpha: float, scale: float, y_offset: float, flash: float, x_offset: float = 0.0) -> void:
+	var base := _cell_rect(origin, pos, 0)
+	var extent := base.size * scale
+	var rect := Rect2((base.get_center() - extent * 0.5 + Vector2(x_offset, y_offset)).round(), extent)
+	var tint := Color(0.80, 0.85, 0.94, alpha)
+	if color.is_empty():
+		_stamp("spent", rect, tint, Color("162535"))
 	else:
-		draw_rect(rect, Color("164c40"))
-		draw_string(get_theme_default_font(), rect.position + Vector2(0, tile_size * 0.62), "撤", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20)
-	draw_rect(rect, Color("77ffd4"), false, 3.0)
+		_stamp("floor_" + color, rect, tint, NIGHT.lerp(BattleCatalog.color_of(color), 2.0 * TILE_FILL_ALPHA))
+	var grain := posmod(pos.x * 17 + pos.y * 13 + pos.x * pos.y * 3, 29)
+	if grain < 4:
+		_stamp("ripple", rect, tint)
+	elif grain == 8:
+		_stamp("drain", rect, tint)
+	if rect == base:
+		_reflect(rect, pos)
+	if not color.is_empty() and tile_size >= 12:
+		_stamp(color, rect, Color(Color.WHITE, symbol_alpha * alpha * 0.75))
+	if flash > 0 and prefs.flash:
+		draw_rect(rect, Color(1, 1, 1, flash * alpha * 0.65))
 
 
-## 只读取 Resource，不在编辑器创建游戏架构、开局或滚动随机数。
+func _paint_terrain(origin: Vector2, pos: Vector2i, kind: String) -> void:
+	var rect := _cell_rect(origin, pos, 0)
+	_stamp(kind, rect, Color.WHITE, TerrainCatalog.color_of(kind).darkened(0.48))
+	if kind in ["water", "swamp", "ice"]:
+		_reflect(rect, pos)
+
+
+func _badge(rect: Rect2, key: String, x: int, y: int, fallback: Color) -> void:
+	var u := rect.size.x / 32.0
+	_stamp(key, Rect2(rect.position + Vector2(x, y) * u, Vector2.ONE * 10 * u), Color.WHITE, fallback)
+
+
+func _corners(rect: Rect2, color: Color, reach := 0.18) -> void:
+	var w := maxf(1.0, rect.size.x / 25.0)
+	var span := rect.size.x * reach
+	for d: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var p := rect.get_center() + d * (rect.size.x * 0.5 - w)
+		draw_polyline(PackedVector2Array([p - Vector2(span * d.x, 0), p, p - Vector2(0, span * d.y)]), color, w)
+
+
+func _draw_penalty_mark(origin: Vector2, pos: Vector2i) -> void:
+	var rect := _cell_rect(origin, pos, 0)
+	_badge(rect, "hazard", 0, 21, Color.SALMON)
+	draw_rect(Rect2(rect.position + rect.size * Vector2(0, 0.94), rect.size * Vector2(1, 0.06)), Color("d95639"))
+
+
+func _draw_portal_mark(origin: Vector2, pos: Vector2i) -> void:
+	var rect := _cell_rect(origin, pos, 0)
+	for i: int in range(4):
+		var angle := i * PI * 0.5
+		draw_arc(rect.get_center(), tile_size * 0.35, angle + 0.3, angle + 1.27, 8, Color("76c6dc"), maxf(1, tile_size / 24.0))
+
+
+func _draw_portal(origin: Vector2, pos: Vector2i, ready: bool) -> void:
+	_stamp("portal", _cell_rect(origin, pos, 0), Color.WHITE if ready else Color("726f80"), PixelUI.CYAN)
+
+
+## 预览只读 RaidRoom，不创建战局或滚随机数。
 func _draw_preview() -> void:
 	if room == null or not room.problem().is_empty():
 		draw_string(get_theme_default_font(), Vector2(8, 32), "请选择 Room" if room == null else room.problem(), HORIZONTAL_ALIGNMENT_LEFT, size.x, 16, Color.SALMON)
 		return
 	var rows := room.rows()
-	var origin := (size - Vector2(rows[0].length(), rows.size()) * tile_size) * 0.5
-	var color_keys := {"b": "blue", "o": "orange", "p": "purple"}
+	var origin := ((size - Vector2(rows[0].length(), rows.size()) * tile_size) * 0.5).round()
 	for y: int in range(rows.size()):
 		for x: int in range(rows[y].length()):
-			var cell := Vector2i(x, y)
+			var pos := Vector2i(x, y)
 			var key: String = rows[y][x]
-			var glyph_color: String = BattleCatalog.tile_color_for(key)
-			if tile_size < 12:
-				if key == "#":
-					draw_rect(_cell_rect(origin, cell, 0), Color("1b2b34"))
-				elif RaidRoom.GRAVITY.has(key):
-					draw_rect(_cell_rect(origin, cell, 0), Color("27505c"))
-				else:
-					var preview_color: String = glyph_color if glyph_color != "" else String(color_keys.get(key, "blue"))
-					draw_rect(_cell_rect(origin, cell, 0), BattleCatalog.color_of(preview_color).darkened(0.46))
-			elif key == "#":
-				_paint_wall(_cell_rect(origin, cell, 2))
-			elif RaidRoom.GRAVITY.has(key):
-				_paint_gravity_wall(origin, cell, key)
-			elif glyph_color != "":
-				_draw_color_tile(origin, cell, glyph_color, 1, 1, 0, 0)
-				if BattleCatalog.is_penalty_glyph(key):
-					_draw_penalty_mark(origin, cell)
-				elif BattleCatalog.is_portal_glyph(key):
-					_draw_portal_mark(origin, cell)
+			var terrain := TerrainCatalog.by_glyph(key)
+			if terrain != "":
+				_paint_terrain(origin, pos, terrain)
+			elif RaidRoom.is_wall_symbol(key):
+				_wall(_cell_rect(origin, pos, 0), pos, key if key in RaidRoom.GRAVITY else "")
 			else:
-				_draw_color_tile(origin, cell, String(color_keys.get(key, "blue")), 1, 1, 0, 0)
-	_paint_exit(origin, room.exit_cell)
+				_draw_color_tile(origin, pos, BattleCatalog.tile_color_for(key), 1, 1, 0, 0)
+				if BattleCatalog.is_penalty_glyph(key):
+					_draw_penalty_mark(origin, pos)
+				elif BattleCatalog.is_portal_glyph(key):
+					_draw_portal_mark(origin, pos)
 	var features := room.features()
 	features[room.spawn] = "runner"
+	features[room.exit_cell] = "exit"
+	for cell: Vector2i in room.sub_portals:
+		features[cell] = "sub_portal"
 	for cell: Vector2i in features:
-		var key: String = features[cell]
-		var center := origin + (Vector2(cell) + Vector2.ONE * 0.5) * tile_size
-		if key in RaidRoom.PADS:
-			_draw_pad(origin, cell, key)
-		elif key == "runner" or key in RaidRoom.UNITS:
-			if tile_size < 22:
-				draw_circle(center, tile_size * 0.47, Color.WHITE if key == "runner" else Color.SALMON)
-			else:
-				_draw_unit_token(center, tile_size * token_radius, Color("435965"), {"runner":"我", "melee":"近", "crossbow":"弩", "warden":"守"}[key], 16, key == "runner" or key == "warden", key)
-		elif tile_size < 22:
-			draw_circle(center, tile_size * 0.4, Color.GOLD)
+		var kind: String = features[cell]
+		var rect := _cell_rect(origin, cell, 0)
+		if kind in RaidRoom.UNITS or kind in RaidRoom.PADS or kind in ["runner", "scavenger", "exit", "sub_portal"]:
+			_stamp(kind, rect, Color.WHITE, Color.WHITE if kind == "runner" else Color.SALMON)
 		else:
-			_draw_chest_token(origin, cell, false, get_theme_default_font(), 0)
-
-
-func _draw_pad(origin: Vector2, cell: Vector2i, kind: String) -> void:
-	var rect := _cell_rect(origin, cell, 0)
-	var sprite := art.get(kind) as Texture2D if art != null and kind in art else null
-	if sprite != null:
-		draw_texture_rect(sprite, rect, false)
-	else:
-		draw_rect(rect, Color("563726"))
-	if not kind in TurnDevices.RULES or tile_size < 16:
-		return
-	var live := not Engine.is_editor_hint() and _model != null
-	var left := TurnDevices.remaining(kind, _model.turn if live else 0)
-	var c := Color("ff6341") if left == 1 else Color("ffd386")
-	draw_rect(rect.grow(-1), c, false, 2)
-	var tag := Rect2(rect.end - Vector2(19, 20), Vector2(19, 20))
-	draw_rect(tag, Color("14130f"))
-	draw_string(get_theme_default_font(), tag.position + Vector2(0, 16), str(left), HORIZONTAL_ALIGNMENT_CENTER, 19, 16, c)
-
-
-## 污染（惩罚）色块标记：暗红内框 + 左下角「!」警示徽章（形状 + 文字，不只靠颜色区分）。
-func _draw_penalty_mark(origin: Vector2, pos: Vector2i) -> void:
-	if tile_size < 12:
-		return
-	var rect: Rect2 = _cell_rect(origin, pos, 2.0)
-	draw_rect(rect, Color(0.42, 0.05, 0.04, 0.30), true)
-	draw_rect(rect, Color(1.0, 0.36, 0.22, 0.92), false, maxf(1.5, float(tile_size) / 18.0))
-	var unit: float = float(tile_size) / 32.0
-	var c: Vector2 = rect.position + Vector2(8.0 * unit, rect.size.y - 8.0 * unit)
-	draw_circle(c, 8.0 * unit, Color(0.12, 0.03, 0.03, 0.95))
-	draw_circle(c, 6.6 * unit, Color(1.0, 0.42, 0.24, 0.98))
-	if tile_size >= 16:
-		draw_string(get_theme_default_font(), Vector2(c.x - 6.6 * unit, c.y + 4.0 * unit), "!", HORIZONTAL_ALIGNMENT_CENTER, 13.2 * unit, int(12.0 * unit), Color(0.16, 0.04, 0.02, 0.98))
-
-
-## 未打开的传送门色块：四段断开的青色圆环（「没闭合」= 门还没开）。
-func _draw_portal_mark(origin: Vector2, pos: Vector2i) -> void:
-	if tile_size < 12:
-		return
-	var rect: Rect2 = _cell_rect(origin, pos, 0)
-	var center: Vector2 = rect.position + rect.size * 0.5
-	var r: float = float(tile_size) * 0.33
-	var w: float = maxf(1.5, float(tile_size) / 16.0)
-	for i: int in range(4):
-		var a0: float = float(i) * TAU / 4.0 + 0.28
-		draw_arc(center, r, a0, a0 + TAU / 4.0 - 0.56, 10, Color(0.55, 0.92, 1.0, 0.88), w)
-
-
-## 已打开的传送门：深色底 + 实心圆环（单边打开 = 暗灰；一对门都打开 ready = 亮青呼吸双环 + 中心亮核）。
-func _draw_portal(origin: Vector2, pos: Vector2i, ready: bool) -> void:
-	var rect: Rect2 = _cell_rect(origin, pos, 1.5)
-	var center: Vector2 = rect.position + rect.size * 0.5
-	var pulse: float = 0.5 + 0.5 * sin(_clock * 3.2)
-	var r: float = float(tile_size) * 0.40
-	var w: float = maxf(1.5, float(tile_size) / 14.0)
-	if ready:
-		draw_circle(center, r, Color(0.05, 0.20, 0.24, 0.95))
-		draw_arc(center, r, 0.0, TAU, 28, Color(0.45, 0.95, 1.0, 0.62 + 0.38 * pulse), w)
-		draw_arc(center, r * 0.62, _clock * 1.4, _clock * 1.4 + PI * 1.2, 20, Color(0.80, 0.68, 1.0, 0.75 + 0.25 * pulse), maxf(1.2, w * 0.6))
-		draw_circle(center, r * (0.20 + 0.06 * pulse), Color(0.86, 1.0, 1.0, 0.92))
-	else:
-		draw_circle(center, r, Color(0.07, 0.09, 0.12, 0.92))
-		draw_arc(center, r, 0.0, TAU, 24, Color(0.42, 0.50, 0.58, 0.78), maxf(1.5, w * 0.7))
-		draw_arc(center, r * 0.55, 0.0, TAU, 20, Color(0.34, 0.40, 0.48, 0.62), maxf(1.2, w * 0.5))
-
-
-func _danger(origin: Vector2) -> void:
-	for pos: Vector2i in _model.devices:
-		if not _model.known(pos):
-			continue
-		var kind: String = _model.devices[pos]
-		_draw_pad(origin, pos, kind)
-		if prefs.danger and TurnDevices.remaining(kind, _model.turn) == 1:
-			for c: Vector2i in TurnDevices.cells(kind, pos, _model):
-				if _model.known(c):
-					var rect := _cell_rect(origin, c, 2)
-					draw_rect(rect, Color(0.95, 0.14, 0.03, 0.25))
-					draw_rect(rect, Color("ff7145"), false, 2)
+			_stamp("chest", rect, Color.WHITE, AMBER)
+		if kind in TurnDevices.RULES:
+			_countdown(rect, TurnDevices.remaining(kind, 0))
 
 
 func camera_origin() -> Vector2:
@@ -331,7 +335,7 @@ func camera_origin() -> Vector2:
 	var focus := (_visual_cell("player", Vector2(_model.player_pos)) + Vector2.ONE * 0.5) * tile_size
 	for axis: int in [0, 1]:
 		if extent[axis] > size[axis]:
-			var edge := size[axis] * 0.14 if _model.reveal_radius > 0 else 0.0
+			var edge := size[axis] * 0.14 if (_model.reveal_radius > 0 or _model.sight_radius > 0) else 0.0
 			base[axis] = clampf(size[axis] * 0.5 - focus[axis], size[axis] - extent[axis] - edge, edge)
 	return base.round()
 
@@ -339,6 +343,8 @@ func camera_origin() -> Vector2:
 ## move_hints：当前可走的相邻格；attack_hints：当前武器命中预览格；
 ## match_previews：{目标格: 主消颜色}（走上去会触发四消的相邻格，金框提示）。
 func set_state(model: BattleModel, move_hints: Array[Vector2i] = [], attack_hints: Array[Vector2i] = [], match_previews: Dictionary = {}) -> void:
+	if model != _model:
+		_hp_fx.clear()
 	_model = model
 	_move_hints = move_hints
 	_attack_hints = attack_hints
@@ -347,9 +353,19 @@ func set_state(model: BattleModel, move_hints: Array[Vector2i] = [], attack_hint
 	queue_redraw()
 
 
+## 元素选格模式（v1.3）：合法目标格 / 光标格 / 道具 id（空串 = 退出）。
+func set_targeting(active: bool, tool_id: String, cells: Array[Vector2i], cursor: Vector2i) -> void:
+	_targeting = active
+	_target_tool = tool_id
+	_target_cells = cells.duplicate()
+	_target_cursor = cursor
+	queue_redraw()
+
+
 func set_window(cells: Array[Vector2i], remaining: float) -> void:
 	_window_cells = cells
 	_window_remaining = remaining
+	_window_total = maxf(0.01, remaining)
 	_window_move = Vector2i.ZERO
 	_window_parry = false
 	_window_active = true
@@ -605,6 +621,8 @@ func _process(delta: float) -> void:
 		return
 	var moving: bool = false
 	_clock += delta
+	if _update_hp_ghosts(delta):
+		moving = true
 	for token: String in _visual_pos.keys():
 		var target: Vector2 = _visual_pos[token]["target"]
 		var current: Vector2 = _visual_pos[token]["pos"]
@@ -631,7 +649,7 @@ func _process(delta: float) -> void:
 		if _attack_time >= ATTACK_FX_TIME:
 			_attack_fx = {}
 		moving = true
-	if _chest_highlight_id() >= 0:
+	if _targeting or _model.weather in ["rain", "heat", "cold"] or _model.player_hp <= _model.player_max_hp * PixelUI.HP_CRIT_RATIO:
 		moving = true
 	if not _particles.is_empty():
 		_update_particles(delta)
@@ -673,8 +691,8 @@ func _facing_vector() -> Vector2i:
 	return f if f != Vector2i.ZERO else Vector2i(1, 0)
 
 
-## 把 _visual_pos 的 token 集合同步成"玩家 + 当前存活敌人"：新 token 直接定位到目标格
-## （不从远处滑进来），消失的 token（敌人死亡）直接丢弃，避免字典无限增长。
+## 把 _visual_pos 的 token 集合同步成"玩家 + 存活敌人 + 和平中立者"：新 token 直接定位到目标格
+## （不从远处滑进来），消失的 token（敌人死亡 / 中立者被激怒或离开）直接丢弃，避免字典无限增长。
 func _sync_visual_tokens() -> void:
 	if _model == null:
 		return
@@ -683,7 +701,16 @@ func _sync_visual_tokens() -> void:
 	keep["player"] = true
 	for enemy: Dictionary in _model.get_enemies():
 		var token: String = "e%d" % int(enemy.get("id", -1))
+		# 被激怒的中立者：把原和平 token "n<origin>" 的视觉位置继承过来，避免这一拍跳格
+		if bool(enemy.get("neutral", false)) and int(enemy.get("origin_id", -1)) >= 0:
+			var origin_token: String = "n%d" % int(enemy.get("origin_id", -1))
+			if _visual_pos.has(origin_token) and not _visual_pos.has(token):
+				_visual_pos[token] = _visual_pos[origin_token]
 		_set_visual_target(token, Vector2(enemy.get("pos", Vector2i.ZERO)))
+		keep[token] = true
+	for neutral: Dictionary in _model.get_neutrals():
+		var token: String = "n%d" % int(neutral.get("id", -1))
+		_set_visual_target(token, Vector2(neutral.get("pos", Vector2i.ZERO)))
 		keep[token] = true
 	for token: String in _visual_pos.keys():
 		if not keep.has(token):
@@ -711,83 +738,68 @@ func _cell_rect_f(origin: Vector2, pos: Vector2, inset: float) -> Rect2:
 	return Rect2(origin + pos * float(tile_size), Vector2(tile_size, tile_size)).grow(-inset)
 
 
-## 画一块色块；alpha/scale/y_offset/flash 供消除动画缩放淡出、回弹落下使用（静置时是 1/1/0/0）。
-## 静置颜色刻意做淡（填充 0.13 / 描边 0.40 / 字 0.52），把视觉让给单位 token、路线预览与红区。
-func _draw_color_tile(origin: Vector2, pos: Vector2i, color: String, alpha: float, scale: float, y_offset: float, flash: float, x_offset: float = 0.0) -> void:
-	var c: Color = BattleCatalog.color_of(color)
-	var base: Rect2 = _cell_rect(origin, pos, 0)
-	var center: Vector2 = base.position + base.size * 0.5
-	var sz: Vector2 = base.size * scale
-	var rect := Rect2(center - sz * 0.5 + Vector2(x_offset, y_offset), sz)
-	var floor_key := "floor_" + color
-	var plate := art.get(floor_key) as Texture2D if art != null and floor_key in art else null
-	if plate != null:
-		draw_texture_rect(plate, rect, false, Color(1, 1, 1, alpha))
-	else:
-		draw_rect(rect, Color(c.r, c.g, c.b, TILE_FILL_ALPHA * alpha))
-	if flash > 0 and prefs.flash:
-		draw_rect(rect, Color(1, 1, 1, flash * alpha * 0.65))
-	var font: Font = get_theme_default_font()
-	var symbol: Texture2D = art.get(color) as Texture2D if art != null and color in BattleCatalog.COLOR_ORDER else null
-	if symbol != null:
-		draw_texture_rect(symbol, rect, false, Color(1, 1, 1, alpha * symbol_alpha))
+## 假血追踪（v1.3，纯表现层）：读模型当前血量，维护每个有血条单位的滞留血量与延迟。
+## 返回这一帧是否仍有假血在显示 / 排空（用于触发重绘）。
+func _update_hp_ghosts(delta: float) -> bool:
+	var was_active := false
+	for k: Variant in _hp_fx.keys():
+		if float(_hp_fx[k]["value"]) > float(_hp_fx[k]["last"]) + 0.4:
+			was_active = true
+			break
+	var seen := {}
+	_track_hp_ghost("player", _model.player_hp, _model.player_max_hp, delta, seen)
+	for enemy: Dictionary in _model.get_enemies():
+		_track_hp_ghost(int(enemy.get("id", -1)), int(enemy.get("hp", 0)), int(enemy.get("max_hp", 1)), delta, seen)
+	for neutral: Dictionary in _model.get_neutrals():
+		_track_hp_ghost("n%d" % int(neutral.get("id", -1)), int(neutral.get("hp", 0)), int(neutral.get("max_hp", 1)), delta, seen)
+	for k: Variant in _hp_fx.keys():
+		if not seen.has(k):
+			_hp_fx.erase(k)
+	var active := false
+	for k: Variant in _hp_fx.keys():
+		if float(_hp_fx[k]["value"]) > float(_hp_fx[k]["last"]) + 0.4:
+			active = true
+			break
+	return active or was_active
+
+
+func _track_hp_ghost(key: Variant, hp: int, max_hp: int, delta: float, seen: Dictionary) -> void:
+	seen[key] = true
+	if not _hp_fx.has(key):
+		_hp_fx[key] = {"value": float(hp), "last": hp, "delay": 0.0}
 		return
-	var wname: String = String(BattleCatalog.weapon(color).get("name", "?"))
-	var font_size: int = int(round(15.0 * scale))
-	draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + float(font_size) * 0.35), wname.substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, Color(c.r, c.g, c.b, TILE_GLYPH_ALPHA * alpha))
-
-
-## 画单位 token：比格子更大的圆（带投影/深色底圈/高光/描边），important 时再加金色外发光。
-func _draw_unit_token(center: Vector2, radius: float, fill: Color, glyph: String, glyph_size: int, important: bool = false, kind: String = "") -> void:
-	var font: Font = get_theme_default_font()
-	var portrait := art.get(kind) as Texture2D if art != null and kind in art else null
-	if portrait != null:
-		var rect := Rect2((center - Vector2.ONE * tile_size * 0.5).round(), Vector2.ONE * tile_size)
-		draw_rect(rect.grow(-1), Color("13120ef0"))
-		if important:
-			draw_rect(rect, Color("f8ce75"), false, 2)
-		draw_texture_rect(portrait, rect, false)
+	var fx: Dictionary = _hp_fx[key]
+	var prev_last: int = int(fx["last"])
+	var ghost: float = float(fx["value"])
+	if hp > prev_last or ghost < float(hp) - 0.4:
+		# 回血 / 重开 / 新关卡：假血直接贴回真实血量
+		fx["value"] = float(hp)
+		fx["last"] = hp
+		fx["delay"] = 0.0
 		return
-	draw_circle(center, radius, fill)
-	var glyph_text: String = glyph.substr(0, 1)
-	var text_size: Vector2 = font.get_string_size(glyph_text, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size)
-	var baseline: Vector2 = center + Vector2(-text_size.x * 0.5, float(glyph_size) * 0.36)
-	draw_string(font, baseline + Vector2(1.5, 1.5), glyph_text, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, Color(0.0, 0.0, 0.0, 0.60))
-	draw_string(font, baseline, glyph_text, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, Color(1.0, 1.0, 1.0, 0.98))
+	if hp < prev_last:
+		# 新受伤：从上一帧血量起保留滞留块，并重置等待时间
+		ghost = maxf(ghost, float(prev_last))
+		fx["value"] = ghost
+		fx["delay"] = GHOST_HOLD
+	fx["last"] = hp
+	if float(fx["delay"]) > 0.0:
+		fx["delay"] = maxf(0.0, float(fx["delay"]) - delta)
+	elif ghost > float(hp):
+		var drain: float = maxf(1.0, float(max_hp) / GHOST_DRAIN_TIME) * delta
+		fx["value"] = maxf(float(hp), ghost - drain)
 
 
-## 敌人血条：26×8 像素宝石槽（黑描边 + 深色空槽 + 红色宝石切面填充）+ 3×5 像素数字居中，
-## 压在 token 顶部边缘；dim = true（休眠未警觉）时整体压暗至 60%，数字仍清晰。
-func _draw_unit_hp_bar(center: Vector2, radius: float, hp: int, max_hp: int, _font: Font, dim: bool = false) -> void:
-	var unit: float = float(tile_size) / 32.0
-	var w: float = 26.0 * unit
-	var h: float = 8.0 * unit
-	var top_left := Vector2(center.x - w * 0.5, center.y - radius * 0.78 - h * 0.5)
-	PixelUI.drop_shadow(self, top_left, unit, 0, 0, 26, 8)
-	PixelUI.draw_enemy_plate(self, top_left, unit, 0, 0, hp, max_hp, dim)
+## 某单位当前应显示的假血血量（int）；没有滞留时等于真实血量。
+func _ghost_of(key: Variant, hp: int, max_hp: int) -> int:
+	if not _hp_fx.has(key):
+		return hp
+	var g: float = float(_hp_fx[key].get("value", hp))
+	if g <= float(hp) + 0.4:
+		return hp
+	return clampi(int(round(g)), hp, max_hp)
 
 
-## 主角专属状态（与敌人区分开）：32×7 像素宝石血条挂在格子正上方（不遮脸，濒危时外描边 0.4s 呼吸闪烁）+
-## 32×6 能量宝石槽挂在格子正下方（当前武器色填充，prefs.arcs 关闭时隐藏；无武器用中性灰）+
-## 11×11 像素朝向箭头挂在状态牌外侧（FACING_ANCHOR，四向不压血条/能量条/角色）。
-## cell_origin = 角色所在格左上角屏幕坐标（不含突进/震屏视觉偏移，状态牌钉在格子栅格上不跟着角色抖）。
-func _draw_player_status(cell_origin: Vector2, hp: int, max_hp: int, energy: int, energy_max: int, weapon_color: String, facing: Vector2i) -> void:
-	var unit: float = float(tile_size) / 32.0
-	var hp_ratio: float = clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0)
-	var blink: float = -1.0
-	if hp_ratio <= PixelUI.HP_CRIT_RATIO:
-		blink = 0.5 + 0.5 * sin(_clock * TAU / PixelUI.CRIT_BLINK_PERIOD)
-	PixelUI.drop_shadow(self, cell_origin, unit, 0, -8, 32, 7)
-	PixelUI.draw_hp_plate(self, cell_origin, unit, 0, -8, hp_ratio, blink)
-	if bool(prefs.get("arcs", true)):
-		PixelUI.drop_shadow(self, cell_origin, unit, 0, 35, 32, 6)
-		PixelUI.draw_energy_plate(self, cell_origin, unit, 0, 35, energy, energy_max, weapon_color)
-	var dir_name: String = PixelUI.dir4_name(facing)
-	var anchor: Vector2 = FACING_ANCHOR.get(dir_name, FACING_ANCHOR["right"])
-	PixelUI.draw_facing_arrow(self, cell_origin, unit, int(anchor.x), int(anchor.y), dir_name)
-
-
-## 当前可以按 E 交互的死亡宝箱 id（主角站在箱子上或旁边、且处于玩家回合 / 胜利阶段）；没有返回 -1。
 func _chest_highlight_id() -> int:
 	if _model == null:
 		return -1
@@ -801,50 +813,7 @@ func _chest_highlight_id() -> int:
 	return int(chest.get("id", -1))
 
 
-## 画死亡宝箱 token：木箱 + 金色包边 + 锁孔，尺寸约 1.18×0.92 格（压出格子边界）。
-## highlighted 时加金色呼吸光环；上方浮出「E」提示徽章（主角站在旁边可搜索）。
-func _draw_chest_token(origin: Vector2, pos: Vector2i, highlighted: bool, font: Font, pulse: float) -> void:
-	if not Engine.is_editor_hint() and (_model == null or not _model.in_bounds(pos)):
-		return
-	var s: float = float(tile_size)
-	var center: Vector2 = origin + (Vector2(pos) + Vector2(0.5, 0.5)) * s
-	center.y += sin(pulse * 2.2 + float(pos.x) * 0.9) * 1.2
-	if highlighted:
-		var glow: float = 0.5 + 0.5 * sin(pulse * 4.0)
-		draw_arc(center, s * 0.72, 0.0, TAU, 32, Color(1.0, 0.84, 0.40, 0.28 + 0.22 * glow), 8.0)
-		draw_arc(center, s * 0.78, 0.0, TAU, 32, Color(1.0, 0.90, 0.55, 0.85), 2.0)
-	var w: float = s * 1.18
-	var h: float = s * 0.92
-	var body := Rect2(center - Vector2(w * 0.5, h * 0.5 - s * 0.04), Vector2(w, h))
-	# 地面投影
-	draw_circle(center + Vector2(0.0, h * 0.46), w * 0.42, Color(0.0, 0.0, 0.0, 0.42))
-	if art != null and art.chest != null:
-		draw_texture_rect(art.chest, _cell_rect(origin, pos, 0), false)
-	else:
-		# 箱体
-		draw_rect(body.grow(3.0), Color(0.05, 0.035, 0.025, 0.98), true)
-		draw_rect(body, Color(0.50, 0.33, 0.17, 0.98), true)
-		var lid := Rect2(body.position, Vector2(body.size.x, body.size.y * 0.36))
-		draw_rect(lid, Color(0.63, 0.42, 0.21, 0.98), true)
-		draw_rect(Rect2(lid.position + Vector2(2.0, 2.0), Vector2(lid.size.x - 4.0, 2.0)), Color(1.0, 0.86, 0.58, 0.45), true)
-		# 金色包边 / 中缝 / 锁扣
-		draw_rect(Rect2(body.position + Vector2(0.0, body.size.y * 0.36 - 1.5), Vector2(body.size.x, 3.0)), Color(0.90, 0.72, 0.32, 0.95), true)
-		draw_rect(Rect2(body.position + Vector2(body.size.x * 0.5 - 3.0, body.size.y * 0.36 - 3.0), Vector2(6.0, body.size.y * 0.52)), Color(0.92, 0.76, 0.36, 0.95), true)
-		draw_rect(body, Color(1.0, 0.86, 0.45, 0.88), false, 2.0)
-		draw_circle(center + Vector2(0.0, body.size.y * 0.10), 3.4, Color(0.14, 0.09, 0.03, 0.95))
-		# 字样
-		draw_string(font, Vector2(body.position.x, body.position.y + body.size.y * 0.82), "宝", HORIZONTAL_ALIGNMENT_CENTER, body.size.x, 14, Color(1.0, 0.95, 0.82, 0.92))
-	# 可交互提示：上方浮一个「E」徽章
-	if highlighted:
-		var badge: Vector2 = center + Vector2(0.0, -h * 0.5 - 15.0 - 2.0 * sin(pulse * 4.0))
-		draw_circle(badge + Vector2(0.0, 1.5), 11.0, Color(0.0, 0.0, 0.0, 0.55))
-		draw_circle(badge, 10.5, Color(0.07, 0.06, 0.04, 0.96))
-		draw_arc(badge, 10.5, 0.0, TAU, 20, Color(1.0, 0.86, 0.45, 0.98), 2.0)
-		draw_string(font, Vector2(badge.x - 10.5, badge.y + 5.0), str(prefs.get("search_key", "E")), HORIZONTAL_ALIGNMENT_CENTER, 21.0, 14, Color(1.0, 0.92, 0.55, 0.98))
-
-
-## 休眠敌人（还没发现玩家）的触发范围边界：曼哈顿距离恰好 == aggro_range 的格子画淡琥珀细框
-## （墙/宝箱格不画）。玩家走进这个范围，敌人才会警觉启动。
+## 休眠敌人的触发边界只标短线，不在每个格子上再套一重框。
 func _draw_aggro_range(origin: Vector2, enemy_pos: Vector2i, aggro_range: int) -> void:
 	if _model == null or aggro_range <= 0:
 		return
@@ -855,8 +824,8 @@ func _draw_aggro_range(origin: Vector2, enemy_pos: Vector2i, aggro_range: int) -
 			var pos := Vector2i(x, y)
 			if not _model.known(pos) or _model.is_wall(pos) or _model.has_chest_at(pos):
 				continue
-			var rect: Rect2 = _cell_rect(origin, pos, 8.0)
-			draw_rect(rect, Color(1.0, 0.72, 0.34, 0.22), false, 1.5)
+			var rect := _cell_rect(origin, pos, 0)
+			draw_rect(Rect2(rect.position + rect.size * Vector2(0.39, 0.83), rect.size * Vector2(0.22, 0.045)), Color("dfab5e99"))
 
 
 ## 攻击突进量（0..1）：前 32% 时间朝朝向冲出，之后收回原位。
@@ -947,6 +916,214 @@ func _draw_attack_fx(origin: Vector2, _font: Font) -> void:
 			draw_line(c + rd * r0, c + rd * r1, Color(1.0, 0.96, 0.78, 0.95 * fade2), 2.6)
 
 
+func _draw_objects(origin: Vector2, items: Dictionary) -> void:
+	if _model.in_raid() and _model.known(_model.exit_cell):
+		_stamp("exit", _cell_rect(origin, _model.exit_cell, 0), Color("ffb487") if exit_blocked else Color.WHITE, Color("478061"))
+	for group: Dictionary in [_model.pads, _model.devices]:
+		for pos: Vector2i in group:
+			if _model.known(pos):
+				_stamp(group[pos], _cell_rect(origin, pos, 0), Color.WHITE, Color("765347"))
+	for pos: Vector2i in _model.pickups:
+		if _model.known(pos):
+			_stamp("time_can", _cell_rect(origin, pos, 0), Color.WHITE, AMBER)
+	for pos: Vector2i in _model.sub_portals:
+		if _model.known(pos):
+			_stamp("sub_portal", _cell_rect(origin, pos, 0), Color.WHITE, Color("967ec4"))
+	var selected := _chest_highlight_id()
+	for chest: Dictionary in _model.get_chests():
+		if _model.known(chest.pos):
+			var rect := _cell_rect(origin, chest.pos, 0)
+			_stamp("chest", rect, Color.WHITE, Color("97603b"))
+			if chest.id == selected:
+				_corners(rect, AMBER)
+	for pos: Vector2i in items:
+		var rect := _cell_rect(origin, pos, 0)
+		if art != null and art.quest_item != null:
+			_stamp("quest_item", rect)
+		else:
+			var paper := rect.grow(-tile_size * 0.2)
+			paper = paper.grow_individual(0, -tile_size * 0.1, 0, -tile_size * 0.1)
+			draw_rect(paper, AMBER)
+			draw_polyline(PackedVector2Array([paper.position, paper.get_center(), Vector2(paper.end.x, paper.position.y)]), NIGHT, 2.0)
+
+
+func _draw_hints(origin: Vector2) -> void:
+	var u := tile_size / 32.0
+	for pos: Vector2i in _move_hints:
+		if _model.known(pos) and not _match_previews.has(pos):
+			var at := _cell_rect(origin, pos, 0).position
+			draw_rect(Rect2(at + Vector2(13, 27) * u, Vector2(6, 2) * u), PixelUI.MOVE_HI)
+	for pos: Vector2i in _attack_hints:
+		if _model.known(pos) and not _match_previews.has(pos):
+			_corners(_cell_rect(origin, pos, u), PixelUI.ATTACK_HI, 0.13)
+	for pos: Vector2i in _match_previews:
+		if _model.known(pos):
+			var rect := _cell_rect(origin, pos, 0)
+			_corners(rect, AMBER, 0.31)
+			var chip := Rect2(rect.position + Vector2(11, 26) * u, Vector2(10, 3) * u)
+			draw_rect(chip.grow(u), AMBER)
+			draw_rect(chip, BattleCatalog.color_of(_match_previews[pos]))
+
+
+func _actor_rect(origin: Vector2, actor: Dictionary, neutral: bool) -> Rect2:
+	var key := ("n%d" if neutral else "e%d") % int(actor.id)
+	var cell := _visual_cell(key, Vector2(actor.pos))
+	return Rect2((origin + cell * tile_size).round(), Vector2.ONE * tile_size)
+
+
+func _draw_person(rect: Rect2, kind: String, tint: Color) -> void:
+	if art != null and kind in art and art.get(kind) is Texture2D:
+		_stamp(kind, rect, tint)
+	else:
+		var col := AMBER if kind == "runner" else Color("a8cf9f") if NeutralCatalog.is_neutral(kind) else Color.SALMON
+		draw_circle(rect.get_center(), minf(token_radius, 0.42) * tile_size, col * tint)
+
+
+func _draw_people(origin: Vector2, enemies: Array[Dictionary], neutrals: Array[Dictionary]) -> void:
+	for npc: Dictionary in neutrals:
+		if _model.known(npc.pos):
+			_draw_person(_actor_rect(origin, npc, true), npc.type, Color.WHITE if npc.traded < npc.stock else Color("a7acb9"))
+	for enemy: Dictionary in enemies:
+		if not _model.known(enemy.pos):
+			continue
+		var rect := _actor_rect(origin, enemy, false)
+		var kick := _enemy_hit_kick(enemy.id)
+		rect.position += kick.round()
+		var tint := Color.WHITE if enemy.alerted else Color("c3cbd9")
+		_draw_person(rect, enemy.type, tint * (1.0 + kick.length() * 0.07))
+	var rect := _player_rect(origin)
+	if not _attack_fx.is_empty():
+		var dir: Vector2i = _attack_fx.facing
+		rect.position += (Vector2(dir) * _attack_lunge() * tile_size * ATTACK_LUNGE_CELLS).round()
+	_draw_person(rect, "runner", Color.WHITE)
+
+
+func _player_rect(origin: Vector2) -> Rect2:
+	var cell := _visual_cell("player", Vector2(_model.player_pos))
+	return Rect2((origin + cell * tile_size).round(), Vector2.ONE * tile_size)
+
+
+func _warn(origin: Vector2, pos: Vector2i, col: Color) -> void:
+	if not _model.in_bounds(pos) or not _model.known(pos):
+		return
+	var u := tile_size / 32.0
+	var rect := _cell_rect(origin, pos, u)
+	draw_rect(rect, Color(col, 0.13))
+	draw_rect(rect, col, false, u * 1.5)
+	for x: int in [3, 8, 19, 24]:
+		var start := rect.position + Vector2(x, 29) * u
+		draw_line(start, start + Vector2(3, -3) * u, col, u * 1.5)
+
+
+func _draw_intents(origin: Vector2, enemies: Array[Dictionary]) -> void:
+	if prefs.danger:
+		for pos: Vector2i in _model.devices:
+			var kind: String = _model.devices[pos]
+			if _model.known(pos) and TurnDevices.remaining(kind, _model.turn) == 1:
+				for cell: Vector2i in TurnDevices.cells(kind, pos, _model):
+					_warn(origin, cell, Color("ff764a"))
+	for enemy: Dictionary in enemies:
+		if not _model.known(enemy.pos):
+			continue
+		var intent: Dictionary = enemy.intent
+		if intent.get("kind") == "move":
+			var dir: Vector2i = intent.get("dir", Vector2i.ZERO)
+			if dir != Vector2i.ZERO and _model.known(enemy.pos + dir):
+				var corner := _cell_rect(origin, enemy.pos, 0).position
+				PixelUI.draw_intent_arrow(self, corner, tile_size / 32.0, 11 + dir.x * 17, 11 + dir.y * 17, PixelUI.dir4_name(dir))
+		elif intent.get("kind") == "attack":
+			for cell: Vector2i in intent.get("cells", []):
+				_warn(origin, cell, Color("ff594b"))
+	if _window_active:
+		for pos: Vector2i in _window_cells:
+			_warn(origin, pos, AMBER)
+
+
+func _countdown(rect: Rect2, count: int, left := false) -> void:
+	if count <= 0 or tile_size < 16:
+		return
+	var u := rect.size.x / 32.0
+	var text := str(count)
+	var width := text.length() * 4 + 3
+	var at := rect.position + Vector2(0 if left else 32 - width, 22) * u
+	draw_rect(Rect2(at, Vector2(width, 8) * u), Color("a22821") if count == 1 else NIGHT)
+	PixelUI.draw_pixel_digits(self, at, u, 2, 1, text, Color.WHITE if count == 1 else AMBER)
+
+
+func _actor_status(origin: Vector2, actor: Dictionary, neutral: bool) -> void:
+	if not _model.known(actor.pos):
+		return
+	var rect := _actor_rect(origin, actor, neutral)
+	var u := tile_size / 32.0
+	var key: Variant = "n%d" % int(actor.id) if neutral else actor.id
+	var ghost := _ghost_of(key, actor.hp, actor.max_hp)
+	var y := 0 if actor.pos == _model.player_pos + Vector2i.DOWN else -4
+	if neutral:
+		PixelUI.draw_player_plate(self, rect.position, u, 3, y, actor.hp, actor.max_hp, [Color("d1d5a0"), Color("939d6c"), Color("505f47")], "", -1, ghost)
+		_badge(rect, "talk" if actor.traded < actor.stock else "sold", 0, 21, AMBER)
+		return
+	PixelUI.draw_enemy_plate(self, rect.position, u, 3, y, actor.hp, actor.max_hp, not actor.alerted, ghost)
+	if actor.get("neutral", false):
+		_badge(rect, "anger", 0, 21, Color.SALMON)
+	if actor.staggered:
+		_badge(rect, "stagger", 22, 21, AMBER)
+	elif int(actor.get("sleep", 0)) > 0:
+		_badge(rect, "sleep", 22, 21, PixelUI.CYAN)
+	elif not actor.alerted:
+		_badge(rect, "idle", 22, 21, Color.GRAY)
+
+
+func _draw_player_status(cell_origin: Vector2, hp: int, max_hp: int, energy: int, energy_max: int, weapon_color: String, facing: Vector2i) -> void:
+	var u := tile_size / 32.0
+	var ratio := clampf(float(hp) / maxi(1, max_hp), 0.0, 1.0)
+	var blink := -1.0
+	if ratio <= PixelUI.HP_CRIT_RATIO:
+		blink = 0.5 + 0.5 * sin(_clock * TAU / PixelUI.CRIT_BLINK_PERIOD)
+	PixelUI.draw_player_plate(self, cell_origin, u, 3, -5, hp, max_hp, PixelUI.hp_palette(ratio), "", blink, _ghost_of("player", hp, max_hp))
+	if prefs.arcs:
+		var below := _model.player_pos + Vector2i.DOWN
+		var packed := not _model.enemy_at(below).is_empty() or _model.has_neutral_at(below)
+		PixelUI.draw_player_plate(self, cell_origin, u, 3, 24 if packed else 30, energy, energy_max, PixelUI.energy_palette(weapon_color))
+	var dir := Vector2(facing if facing != Vector2i.ZERO else Vector2i.RIGHT)
+	# 纵向朝向标靠左侧，避开上下相邻角色的生命条和顶部交锋计时条。
+	var tip := cell_origin + (Vector2(16, 16) + dir * 20) * u
+	if dir.y != 0:
+		tip = cell_origin + Vector2(3, 5 if dir.y < 0 else 23) * u
+	var back := tip - dir * 4 * u
+	var wing := dir.orthogonal() * 3 * u
+	var arrow := PackedVector2Array([back + wing, tip, back - wing])
+	draw_polyline(arrow, NIGHT, u * 4)
+	draw_polyline(arrow, AMBER, u * 2)
+
+
+func _draw_status(origin: Vector2, enemies: Array[Dictionary], neutrals: Array[Dictionary], goals: Dictionary) -> void:
+	for npc: Dictionary in neutrals:
+		_actor_status(origin, npc, true)
+	for enemy: Dictionary in enemies:
+		_actor_status(origin, enemy, false)
+	_draw_player_status(_player_rect(origin).position, _model.player_hp, _model.player_max_hp, _model.energy, BattleModel.ENERGY_MAX, _model.equipped_color, _model.facing)
+	if exit_blocked and _model.in_raid() and _model.known(_model.exit_cell):
+		_badge(_cell_rect(origin, _model.exit_cell, 0), "lock", 1, 19, AMBER)
+	for pos: Vector2i in _model.devices:
+		if _model.known(pos):
+			_countdown(_cell_rect(origin, pos, 0), TurnDevices.remaining(_model.devices[pos], _model.turn), true)
+	var turns := _model.get_terrain_turns()
+	for pos: Vector2i in turns:
+		if _model.known(pos):
+			_countdown(_cell_rect(origin, pos, 0), turns[pos])
+	for pos: Vector2i in goals:
+		var rect := _cell_rect(origin, pos, 0)
+		if pos == _model.player_pos + Vector2i.DOWN and prefs.arcs:
+			rect.position.y += tile_size * 0.25
+		elif pos == _model.player_pos or _model.has_neutral_at(pos) or not _model.enemy_at(pos).is_empty():
+			rect.position.y += tile_size * 0.125
+		if art != null and art.quest_target != null:
+			_stamp("quest_target", rect)
+		else:
+			var p := rect.position + Vector2(tile_size, 0)
+			draw_colored_polygon(PackedVector2Array([p, p + Vector2.LEFT * tile_size * 0.3, p + Vector2.DOWN * tile_size * 0.3]), AMBER)
+
+
 func _draw() -> void:
 	if Engine.is_editor_hint():
 		_draw_preview()
@@ -957,6 +1134,11 @@ func _draw() -> void:
 	var origin := camera_origin()
 	if _shake_time > 0.0 and _shake_magnitude > 0.0:
 		origin += Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake_magnitude
+	origin = origin.round()
+	# 暗街景只透出棋盘外，未探索格依旧不透明；避免在整屏大图上重复绘制暗幕。
+	var playfield := Rect2(origin, Vector2(_model.width, _model.height) * tile_size)
+	draw_rect(playfield.grow(5), Color("070d14de"))
+	draw_rect(playfield.grow(1), NIGHT)
 	# 当前消除动画覆盖的格子与阶段（clear = 旧块碎掉，refill = 新块落下）
 	var active_cells: Dictionary = {}
 	var fx_phase: String = ""
@@ -980,14 +1162,17 @@ func _draw() -> void:
 	for y: int in range(first.y, last.y):
 		for x: int in range(first.x, last.x):
 			var pos := Vector2i(x, y)
-			if not _model.known(pos):
+			if not _draw_cell_visible(pos):
 				continue
 			if _model.is_gravity_wall(pos):
-				_paint_gravity_wall(origin, pos, _model.gravity_kind(pos))
+				_wall(_cell_rect(origin, pos, 0), pos, _model.gravity_kind(pos))
+				continue
+			var terrain := _model.terrain_at(pos)
+			if terrain != "":
+				_paint_terrain(origin, pos, terrain)
 				continue
 			if _model.is_wall(pos):
-				var wall_rect: Rect2 = _cell_rect(origin, pos, 0)
-				_paint_wall(wall_rect)
+				_wall(_cell_rect(origin, pos, 0), pos)
 				continue
 			var color: String = ""
 			var has_fx_entry: bool = active_cells.has(pos)
@@ -999,15 +1184,14 @@ func _draw() -> void:
 			else:
 				color = _model.tile_color(pos)
 			if color == "":
-				var empty_rect: Rect2 = _cell_rect(origin, pos, 2.0)
-				draw_rect(empty_rect, Color(0.12, 0.13, 0.17), true)
-				draw_rect(empty_rect, Color(0.21, 0.23, 0.29), false, 1.0)
-				# 门色块被清掉后原地留下的传送门（格子已无色块、可站立）
-				if not has_fx_entry and _model.is_portal_open(pos):
+				_draw_color_tile(origin, pos, "", 1, 1, 0, 0)
+				if not has_fx_entry and _model.known(pos) and _model.is_portal_open(pos):
 					_draw_portal(origin, pos, _model.portal_ready(pos))
 				continue
 			if not has_fx_entry:
-				_draw_color_tile(origin, pos, color, 1.0, 1.0, 0.0, 0.0)
+				_draw_color_tile(origin, pos, color, 1, 1, 0, 0)
+				if not _model.known(pos):
+					continue
 				if _model.is_penalty_tile(pos):
 					_draw_penalty_mark(origin, pos)
 				if _model.is_portal_open(pos):
@@ -1050,159 +1234,44 @@ func _draw() -> void:
 				var drop_y: float = -14.0 * (1.0 - fx_t) * (1.0 - fx_t)
 				var refill_flash: float = (1.0 - clampf(fx_t / 0.30, 0.0, 1.0)) * 0.55
 				_draw_color_tile(origin, pos, color, refill_alpha, refill_scale, drop_y, refill_flash)
-	if _model.in_raid() and _model.known(_model.exit_cell):
-		_paint_exit(origin, _model.exit_cell)
-	_danger(origin)
-	for pad: Vector2i in _model.pads:
-		if _model.known(pad):
-			_draw_pad(origin, pad, _model.pads[pad])
-	if _model.reveal_radius > 0:
-		for y: int in range(first.y, last.y):
-			for x: int in range(first.x, last.x):
-				var pos := Vector2i(x, y)
-				var fog := smoothstep(4.0, 9.8, Vector2(pos).distance_to(_visual_cell("player", Vector2(_model.player_pos))))
-				if fog > 0.0:
-					draw_rect(_cell_rect(origin, pos, 0), Color(0.04, 0.036, 0.022, fog * 0.88))
+	# 镜头外两格的光也会落进视区，避免灯刚出屏时反光突然消失。
+	for y: int in range(maxi(0, first.y - 2), mini(_model.height, last.y + 1)):
+		for x: int in range(maxi(0, first.x - 1), mini(_model.width, last.x + 1)):
+			var source := Vector2i(x, y)
+			if not _model.is_wall(source) or not _model.known(source) or _model.is_gravity_wall(source) or _model.is_lava(source):
+				continue
+			var fixture := _wall_key(source)
+			if fixture == "lamp" or fixture == "window":
+				_draw_wet_light(origin, source, fixture == "lamp")
 	# 1.5) 消除粒子
 	for p: Dictionary in _particles:
 		var life_ratio: float = clampf(float(p.get("life", 0.0)) / maxf(0.001, float(p.get("max_life", 1.0))), 0.0, 1.0)
 		var pcol: Color = p.get("color", Color(1, 1, 1))
 		pcol.a = life_ratio
 		draw_circle(origin + (p.get("pos", Vector2.ZERO) as Vector2), float(p.get("radius", 2.0)) * (0.5 + 0.5 * life_ratio), pcol)
-	# 2) 移动/攻击范围预览（只在玩家回合画，按键按下去的瞬间状态立刻过时，纯提示用）
-	var hint_unit: float = float(tile_size) / 32.0
-	for cell: Vector2i in _move_hints:
-		var mrect: Rect2 = _cell_rect(origin, cell, 0)
-		PixelUI.draw_corner_brackets(self, mrect.position, hint_unit, PixelUI.MOVE_HI, PixelUI.MOVE_SH)
-	for key: Variant in _match_previews.keys():
-		if not (key is Vector2i):
-			continue
-		var cell: Vector2i = key as Vector2i
-		var mprect: Rect2 = _cell_rect(origin, cell, 0)
-		PixelUI.draw_match_frame(self, mprect.position, hint_unit, String(_match_previews[key]))
-	for cell: Vector2i in _attack_hints:
-		var arect: Rect2 = _cell_rect(origin, cell, 0)
-		PixelUI.draw_corner_brackets(self, arect.position, hint_unit, PixelUI.ATTACK_HI, PixelUI.ATTACK_SH)
-	# 3) 敌人意图红区 + 休眠敌人的触发范围边界
-	for enemy: Dictionary in _model.get_enemies():
-		if not _model.known(enemy["pos"]):
-			continue
-		if not bool(enemy.get("alerted", false)):
-			var edef_r: Dictionary = BattleCatalog.enemy(String(enemy.get("type", "")))
-			_draw_aggro_range(origin, enemy.get("pos", Vector2i.ZERO), int(edef_r.get("aggro_range", 0)))
-		var intent: Dictionary = enemy.get("intent", {})
-		if intent.get("kind", "") == "move":
-			var direction: Vector2i = intent.get("dir", Vector2i.ZERO)
-			if direction != Vector2i.ZERO:
-				# 9×9 空心折角箭头，贴在朝目标格移动方向的格边（marker 逻辑与旧折线版一致，仅改画法）。
-				var icell_origin: Vector2 = _cell_rect(origin, enemy["pos"], 0).position
-				var ix: int = int(round(16.0 + float(direction.x) * 24.3 - 4.5))
-				var iy: int = int(round(16.0 + float(direction.y) * 24.3 - 4.5))
-				PixelUI.draw_intent_arrow(self, icell_origin, hint_unit, ix, iy, PixelUI.dir4_name(direction))
-		if String(intent.get("kind", "")) != "attack":
-			continue
-		var cells_raw: Variant = intent.get("cells", null)
-		if not (cells_raw is Array):
-			continue
-		var cells: Array = cells_raw
-		for c_raw: Variant in cells:
-			var cell: Vector2i = c_raw
-			if not _model.in_bounds(cell):
-				continue
-			var rect: Rect2 = _cell_rect(origin, cell, 5.0)
-			draw_rect(rect, Color(1.0, 0.25, 0.25, 0.28), true)
-			draw_rect(rect, Color(1.0, 0.35, 0.35, 0.85), false, 2.0)
-	# 4) 交锋窗口：红区高亮 + 顶部提示（空格弹反 / 方向键借步）
-	if _window_active:
-		for cell: Vector2i in _window_cells:
-			if not _model.in_bounds(cell):
-				continue
-			var rect: Rect2 = _cell_rect(origin, cell, 7.0)
-			draw_rect(rect, Color(1.0, 0.75, 0.3, 0.25), true)
-			draw_rect(rect, Color(1.0, 0.82, 0.42, 0.95), false, 2.5)
-		var can_parry: bool = _model.energy >= BattleModel.PARRY_COST and _window_cells.has(_model.player_pos)
-		var text: String = "方向键闪避    %.2f s" % maxf(_window_remaining, 0.0)
-		if can_parry:
-			text = "%s 弹反 · 方向键闪避    %.2f s" % [prefs.get("parry_key", "Space"), maxf(_window_remaining, 0.0)]
-		if _window_parry:
-			text = "准备弹反    %.2f s" % maxf(_window_remaining, 0.0)
-		elif _window_move != Vector2i.ZERO:
-			text += " ｜ 已选 %s" % _dir_arrow(_window_move)
-		draw_rect(Rect2(size.x * 0.5 - 210, 108, 420, 34), Color(0.02, 0.06, 0.08, 0.92))
-		draw_string(font, Vector2(10.0, 132.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 15, Color(1.0, 0.86, 0.48))
-	# 4.5) 死亡宝箱：敌人倒下后留在原地的容器 token（压出格子边界；主角在旁边时金光呼吸 + E 提示徽章）
-	var highlight_chest_id: int = _chest_highlight_id()
-	for chest: Dictionary in _model.get_chests():
-		if not _model.known(chest["pos"]):
-			continue
-		var highlighted: bool = int(chest.get("id", -2)) == highlight_chest_id
-		_draw_chest_token(origin, chest.get("pos", Vector2i.ZERO), highlighted, font, _clock)
-	# 5) 敌人：大号 token（压出格子边界），带投影/描边/血条/血量数字/硬直徽章；休眠（未发现玩家）时压暗 + 「?」徽章
-	for enemy: Dictionary in _model.get_enemies():
-		var eid: int = int(enemy.get("id", -1))
-		var epos_logical: Vector2i = enemy.get("pos", Vector2i.ZERO)
-		if not _model.known(epos_logical):
-			continue
-		var epos: Vector2 = _visual_cell("e%d" % eid, Vector2(epos_logical))
-		var edef: Dictionary = BattleCatalog.enemy(String(enemy.get("type", "")))
-		var ecol: Color = edef.get("color", Color(0.9, 0.4, 0.4))
-		var ename: String = String(edef.get("name", "敌"))
-		var important: bool = bool(edef.get("important", false))
-		var alerted: bool = bool(enemy.get("alerted", false))
-		if not alerted:
-			# 休眠：还没发现玩家 → 压暗去饱和（和已警觉的亮色 token 一眼区分）
-			ecol = ecol.lerp(Color(0.52, 0.55, 0.63), 0.62).darkened(0.10)
-			important = false
-		var radius: float = float(tile_size) * (UNIT_RADIUS_IMPORTANT if important else token_radius * 0.94)
-		var center: Vector2 = origin + (epos + Vector2(0.5, 0.5)) * float(tile_size)
-		# 攻击命中时：敌人朝攻击方向后仰 + 提亮作为受击反馈
-		var kick: Vector2 = _enemy_hit_kick(eid)
-		if kick.length() > 0.001:
-			center += kick
-			ecol = ecol.lightened(0.38 * clampf(kick.length() / 7.0, 0.0, 1.0))
-		_draw_unit_token(center, radius, ecol, ename.substr(0, 1), int(radius * 0.80), important, String(enemy.get("type", "")))
-		# 血条：压在 token 顶部边缘（参考图样式：黑底红条 + 白字数值），休眠时压暗
-		_draw_unit_hp_bar(center, radius, int(enemy.get("hp", 0)), int(enemy.get("max_hp", 1)), font, not alerted)
-		if not alerted:
-			var q_c: Vector2 = center + Vector2(radius * 0.76, radius * 0.76)
-			draw_circle(q_c, 10.0, Color(0.06, 0.07, 0.10, 0.95))
-			draw_circle(q_c, 8.6, Color(0.56, 0.61, 0.71, 0.98))
-			draw_string(font, Vector2(q_c.x - 8.6, q_c.y + 4.5), "?", HORIZONTAL_ALIGNMENT_CENTER, 17.2, 11, Color(0.08, 0.10, 0.14, 0.98))
-		if bool(enemy.get("staggered", false)):
-			var badge_c: Vector2 = center + Vector2(radius * 0.76, radius * 0.76)
-			draw_circle(badge_c, 10.5, Color(0.08, 0.07, 0.02, 0.95))
-			draw_circle(badge_c, 9.0, Color(1.0, 0.85, 0.35, 0.98))
-			draw_string(font, Vector2(badge_c.x - 9.0, badge_c.y + 4.5), "晕", HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(0.15, 0.10, 0.02, 0.95))
-	# 6) 玩家：大号圆形 token（压出格子边界）+ 外侧朝向箭头；攻击时朝朝向突进出刀
-	var ppos: Vector2 = _visual_cell("player", Vector2(_model.player_pos))
-	var pcenter: Vector2 = origin + (ppos + Vector2(0.5, 0.5)) * float(tile_size)
-	var lunge: float = _attack_lunge()
-	if lunge > 0.0 and not _attack_fx.is_empty():
-		var afacing: Vector2i = _attack_fx.get("facing", _model.facing)
-		if afacing == Vector2i.ZERO:
-			afacing = Vector2i(1, 0)
-		pcenter += Vector2(afacing) * lunge * float(tile_size) * ATTACK_LUNGE_CELLS
-	var pradius: float = float(tile_size) * token_radius * (1.0 + 0.08 * lunge)
-	_draw_unit_token(pcenter, pradius, Color(0.72, 0.45, 1.0), "我", int(pradius * 0.82), true, "runner")
-	# 主角状态（与敌人区分）：血条/能量条/朝向箭头钉在格子栅格原点上（不用 pcenter，避免攻击突进时状态牌跟着抖）。
-	var pcell_origin: Vector2 = origin + ppos * float(tile_size)
-	_draw_player_status(pcell_origin, _model.player_hp, _model.player_max_hp, _model.energy, BattleModel.ENERGY_MAX, _model.equipped_color, _model.facing)
-	# 单位踩在周期机关上时重绘倒计时，防止被角色贴图盖住。
-	for cell: Vector2i in _model.devices:
-		if not _model.known(cell) or (cell != _model.player_pos and _model.enemy_at(cell).is_empty()):
-			continue
-		var left := TurnDevices.remaining(_model.devices[cell], _model.turn)
-		var badge := _cell_rect(origin, cell, 0).position
-		draw_rect(Rect2(badge, Vector2(19,20)), Color("b03121") if left == 1 else Color("4f371e"))
-		draw_string(font, badge + Vector2(0,16), str(left), HORIZONTAL_ALIGNMENT_CENTER, 19,16,Color.WHITE)
-	# 6.5) 攻击动效：刀光 + 命中爆点（画在单位之上、弹窗之下）
+	var enemies := _model.get_enemies()
+	var neutrals := _model.get_neutrals()
+	for enemy: Dictionary in enemies:
+		if not enemy.alerted and _model.known(enemy.pos):
+			var entry := BattleCatalog.unit_def(enemy.type)
+			_draw_aggro_range(origin, enemy.pos, int(entry.get("aggro_range", 0)))
+	_draw_weather(origin)
+	_draw_objects(origin, Marks.items(_model, true))
+	_draw_hints(origin)
+	_draw_people(origin, enemies, neutrals)
 	_draw_attack_fx(origin, font)
+	_draw_targeting(origin)
+	_draw_intents(origin, enemies)
+	_draw_status(origin, enemies, neutrals, Marks.targets(_model, true))
+	_draw_window_bar(origin)
 	# 7) 浮动数字（伤害/治疗/能量）
 	for popup: Dictionary in _popups:
 		var duration: float = maxf(0.001, float(popup.get("duration", POPUP_DURATION)))
 		var t: float = float(popup["t"])
 		var fade: float = 1.0 - clampf(t / duration, 0.0, 1.0)
 		var cell: Vector2 = popup["cell"]
+		if not _model.known(Vector2i(cell)):
+			continue
 		var popup_offset: Vector2 = popup.get("offset", Vector2.ZERO)
 		var base: Vector2 = origin + (cell + Vector2(0.5, 0.2)) * float(tile_size) + popup_offset
 		var rise: Vector2 = Vector2(0.0, -POPUP_RISE_PX * (t / duration))
@@ -1214,11 +1283,170 @@ func _draw() -> void:
 		var pos: Vector2 = base + rise + Vector2(-tw * 0.5, 0.0)
 		draw_string(font, pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.0, 0.0, 0.0, 0.75 * fade))
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
+	if _model.reveal_radius > 0 and _model.sight_radius <= 0:
+		for y: int in range(first.y, last.y):
+			for x: int in range(first.x, last.x):
+				var pos := Vector2i(x, y)
+				var fog := smoothstep(4.0, 9.8, Vector2(pos).distance_to(_visual_cell("player", Vector2(_model.player_pos))))
+				if fog > 0.0:
+					draw_rect(_cell_rect(origin, pos, 0), Color(NIGHT, fog * 0.88))
+	_draw_fog_veil(origin)
 	# 8) 顶部效果横幅弹窗（四消后说明获得了什么效果）
 	if not _banner.is_empty():
 		if not _window_active:
 			# 让开顶部回合 HUD 面板（约 0..102）。
 			_draw_banner(Vector2(0, 132), size, font)
+
+
+## 交锋窗口倒计时（v1.3 修订）：玩家 token 头顶（**在血条 / 能量条之上**）一条很细但亮眼的进度条
+## （暗底轨道 + 光晕 + 高亮芯 + 白色前沿），从满格随剩余时间向左收缩；只在窗口激活期间绘制（窗口外不显示）。
+## 已做出选择（弹反 / 借步）时转为金色定格。绘制顺序上放在所有 token / 状态牌 / 特效之后，保证不被遮挡。
+func _draw_window_bar(origin: Vector2) -> void:
+	if _model == null or not _window_active:
+		return
+	var tile: float = float(tile_size)
+	var unit: float = tile / 32.0
+	var pv: Vector2 = _visual_cell("player", Vector2(_model.player_pos))
+	var w: float = tile * 0.92
+	var h: float = clampf(tile * 0.066, 2.5, 4.2)
+	var x0: float = origin.x + (pv.x + 0.5) * tile - w * 0.5
+	var plate_top := origin.y + pv.y * tile - 5.0 * unit
+	var y0: float = plate_top - maxf(6.0, 4.0 * unit) - h
+	var frac: float = clampf(_window_remaining / maxf(_window_total, 0.001), 0.0, 1.0)
+	var chosen: bool = _window_parry or _window_move != Vector2i.ZERO
+	var core: Color = Color(1.0, 0.88, 0.48) if chosen else Color(0.76, 0.97, 1.0)
+	var glow: Color = Color(1.0, 0.80, 0.30) if chosen else Color(0.42, 0.84, 1.0)
+	var pulse: float = 0.5 + 0.5 * sin(_clock * 22.0)
+	# 暗底轨道（保证在任何背景上都读得清）
+	draw_rect(Rect2(x0 - 1.5, y0 - 1.5, w + 3.0, h + 3.0), Color(0.015, 0.02, 0.03, 0.88), true)
+	# 外发光（很淡的宽垫层 + 随剩余时间脉动）
+	draw_rect(Rect2(x0 - 2.5, y0 - 2.5, w + 5.0, h + 5.0), Color(glow.r, glow.g, glow.b, 0.18 + 0.10 * pulse), true)
+	# 剩余时间填充条（左端固定，右端随倒计时向左收）
+	var fill_w: float = w * frac
+	if fill_w > 0.0:
+		draw_rect(Rect2(x0, y0, fill_w, h), core, true)
+		# 芯线上沿一条更白的高光
+		draw_rect(Rect2(x0, y0, fill_w, maxf(1.0, h * 0.36)), Color(1.0, 1.0, 1.0, 0.72), true)
+		# 右端白色前沿（最亮的一点，指示剩余时间）
+		draw_rect(Rect2(x0 + fill_w - maxf(1.8, h * 0.55), y0 - 0.8, maxf(1.8, h * 0.55), h + 1.6), Color(1.0, 1.0, 1.0, 0.96), true)
+		draw_circle(Vector2(x0 + fill_w, y0 + h * 0.5), h * 0.95, Color(glow.r, glow.g, glow.b, 0.35))
+
+
+## 元素选格（v1.3）：合法目标格脉冲描边（冷凝罐蓝白 / 燃素罐橙红）+ 玩家→光标投掷线 + 光标格白框。
+func _draw_targeting(origin: Vector2) -> void:
+	if not _targeting or _model == null:
+		return
+	var col: Color = TerrainCatalog.color_of("ice") if _target_tool == "cryo_vial" else TerrainCatalog.color_of("fire")
+	var pulse: float = 0.5 + 0.5 * sin(_clock * 4.0)
+	for cell: Vector2i in _target_cells:
+		if not _model.known(cell):
+			continue
+		var rect: Rect2 = _cell_rect(origin, cell, 2.0)
+		draw_rect(rect, Color(col.r, col.g, col.b, 0.16 + 0.08 * pulse), true)
+		draw_rect(rect, Color(col.r, col.g, col.b, 0.72 + 0.20 * pulse), false, 1.6)
+	if not _model.known(_target_cursor):
+		return
+	var a: Vector2 = origin + (Vector2(_model.player_pos) + Vector2.ONE * 0.5) * float(tile_size)
+	var b: Vector2 = origin + (Vector2(_target_cursor) + Vector2.ONE * 0.5) * float(tile_size)
+	var valid_cursor: bool = _target_cells.has(_target_cursor)
+	draw_line(a, b, Color(col.r, col.g, col.b, 0.55 if valid_cursor else 0.20), maxf(1.5, float(tile_size) / 22.0))
+	draw_rect(_cell_rect(origin, _target_cursor, 5.0), Color(col.r, col.g, col.b, 0.30 if valid_cursor else 0.20), true)
+	draw_rect(_cell_rect(origin, _target_cursor, 1.0), Color(1.0, 1.0, 1.0, 0.95 if valid_cursor else 0.45), false, 3.0)
+
+
+## 棋盘格子这一帧要不要画（v1.3 修订）：`known()` 是规则层的可见判定（雾天严格 4 格圆内）；
+## 渲染层再往外多画 2 格"半可见"做柔边，交给 `_draw_fog_veil` 的径向渐变把它们逐渐压暗，避免格子硬切边。
+func _draw_cell_visible(pos: Vector2i) -> bool:
+	if _model.known(pos):
+		return true
+	if _model.sight_radius <= 0:
+		return false
+	var r: int = _model.sight_radius + 2
+	return pos.distance_squared_to(_model.player_pos) <= r * r
+
+
+## 雾天圆形视野遮罩（v1.3 修订，照《卡片魔王：只剩个头！》的可见度变低）：
+## 以玩家为中心的径向渐变贴图盖住整个棋盘区域——中心（可见半径内）全透明，向外平滑减淡到深雾，
+## 没有硬边圆圈；外圈黑雾颜色贴近背景。
+func _draw_fog_veil(origin: Vector2) -> void:
+	if _model == null or _model.sight_radius <= 0:
+		return
+	var sr: float = float(_model.sight_radius)
+	var tile: float = float(tile_size)
+	var center: Vector2 = origin + (Vector2(_model.player_pos) + Vector2.ONE * 0.5) * tile
+	var reach: float = 0.0
+	for c: Vector2 in [Vector2.ZERO, Vector2(size.x, 0.0), Vector2(0.0, size.y), size]:
+		reach = maxf(reach, center.distance_to(c))
+	var radius: float = maxf(reach + tile, tile * (sr + 3.0))
+	var key: String = "%d:%.1f:%.1f" % [_model.sight_radius, radius, tile]
+	if _fog_tex == null or _fog_key != key:
+		_fog_key = key
+		var clear_r: float = sr * tile
+		var fade_r: float = (sr + 2.6) * tile
+		var t0: float = clampf(clear_r / radius, 0.0, 0.94)
+		var t1: float = clampf(fade_r / radius, t0 + 0.02, 0.995)
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, t0, lerpf(t0, t1, 0.35), lerpf(t0, t1, 0.7), t1, 1.0])
+		var fog := Color(0.018, 0.02, 0.028, 1.0)
+		grad.colors = PackedColorArray([
+			Color(fog.r, fog.g, fog.b, 0.0),
+			Color(fog.r, fog.g, fog.b, 0.0),
+			Color(fog.r, fog.g, fog.b, 0.14),
+			Color(fog.r, fog.g, fog.b, 0.52),
+			Color(fog.r, fog.g, fog.b, 0.93),
+			Color(fog.r, fog.g, fog.b, 0.96),
+		])
+		var tex := GradientTexture2D.new()
+		tex.gradient = grad
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 512
+		tex.height = 512
+		_fog_tex = tex
+	draw_texture_rect(_fog_tex, Rect2(center - Vector2(radius, radius), Vector2(radius * 2.0, radius * 2.0)), false)
+
+
+## 天气叠层（v1.3）：只画在棋盘范围上的低透明度动效；不读写模型状态。
+func _draw_weather(origin: Vector2) -> void:
+	if _model == null:
+		return
+	var w: String = _model.weather
+	if w == WeatherCatalog.DEFAULT_ID:
+		return
+	var board_rect := Rect2(origin, Vector2(_model.width, _model.height) * float(tile_size))
+	match w:
+		"rain":
+			var visible := board_rect.intersection(Rect2(Vector2.ZERO, size))
+			if not visible.has_area():
+				return
+			var drops := int(visible.get_area() / 5800.0)
+			for i: int in range(drops):
+				var speed := 105.0 + float(i % 5) * 21.0
+				var x := fposmod(i * 137.3 - _clock * speed * 0.16, visible.size.x)
+				var y := fposmod(i * 71.7 + _clock * speed, visible.size.y)
+				var start := (visible.position + Vector2(x, y)).round()
+				var pos := Vector2i(((start - origin) / tile_size).floor())
+				if _model.known(pos):
+					draw_line(start, start + Vector2(-2, 8 + i % 6), Color("adcfe02c"), 1.0)
+		"fog":
+			# 雾天的主体表现在 _draw_fog_veil（圆形径向减淡视野）；这里不再额外叠层
+			pass
+		"heat":
+			draw_rect(board_rect, Color(0.95, 0.50, 0.20, 0.10), true)
+			for i: int in range(3):
+				var rx: float = board_rect.position.x + board_rect.size.x * (0.2 + 0.3 * float(i)) + sin(_clock * 1.3 + float(i)) * 10.0
+				draw_line(Vector2(rx, board_rect.position.y + board_rect.size.y * 0.15), Vector2(rx + 4.0, board_rect.position.y + board_rect.size.y * 0.85), Color(1.0, 0.72, 0.42, 0.10), 2.0)
+		"cold":
+			draw_rect(board_rect, Color(0.55, 0.74, 0.95, 0.10), true)
+			var step2: float = float(tile_size) * 2.3
+			var yy: float = board_rect.position.y + step2 * 0.5
+			while yy < board_rect.end.y:
+				var xx: float = board_rect.position.x + step2 * 0.5
+				while xx < board_rect.end.x:
+					draw_circle(Vector2(xx + sin(_clock * 0.8 + xx * 0.02) * 3.0, yy), 1.6, Color(0.92, 0.96, 1.0, 0.35))
+					xx += step2
+				yy += step2
 
 
 func _draw_banner(origin: Vector2, board_px: Vector2, font: Font) -> void:

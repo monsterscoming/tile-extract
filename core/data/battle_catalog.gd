@@ -104,6 +104,14 @@ static func enemy(kind: String) -> Dictionary:
 	return {}
 
 
+## 单位定义查找：先查敌人表，再查中立者表（被激怒的中立者以敌人身份行动时也走这里）。
+static func unit_def(kind: String) -> Dictionary:
+	var def: Dictionary = enemy(kind)
+	if def.is_empty():
+		def = NeutralCatalog.neutral(kind)
+	return def
+
+
 static func level(level_id: String) -> Dictionary:
 	var def: Variant = LEVELS.get(level_id, null)
 	if def is Dictionary:

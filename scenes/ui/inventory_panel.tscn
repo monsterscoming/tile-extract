@@ -1,0 +1,293 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/inventory_panel.gd" id="1_panel"]
+[ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://scenes/ui/grid_view.gd" id="3_grid"]
+[ext_resource type="Resource" path="res://assets/art/field.tres" id="4_skin"]
+[ext_resource type="Script" path="res://scenes/ui/quick_bar.gd" id="5_quickbar"]
+
+[node name="InventoryPanel" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_panel")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.039, 0.035, 0.027, 0.86)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="Center"]
+layout_mode = 2
+
+[node name="Padding" type="MarginContainer" parent="Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
+
+[node name="Body" type="VBoxContainer" parent="Center/Card/Padding"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Center/Card/Padding/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Center/Card/Padding/Body/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Section"
+text = "局内背包"
+
+[node name="InvCloseButton" type="Button" parent="Center/Card/Padding/Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "关闭（Tab）"
+
+[node name="Columns" type="HBoxContainer" parent="Center/Card/Padding/Body"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="Equip" type="VBoxContainer" parent="Center/Card/Padding/Body/Columns"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EquipTitle" type="Label" parent="Center/Card/Padding/Body/Columns/Equip"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "装备"
+
+[node name="WeaponRow" type="HBoxContainer" parent="Center/Card/Padding/Body/Columns/Equip"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/WeaponRow"]
+custom_minimum_size = Vector2(58, 0)
+layout_mode = 2
+text = "主武器"
+theme_type_variation = &"Caption"
+vertical_alignment = 1
+
+[node name="InvWeaponSocket" type="Control" parent="Center/Card/Padding/Body/Columns/Equip/WeaponRow"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "weapon"
+grid_width = 1
+grid_height = 1
+cell_size = 48
+padding = 4.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvWeaponSpec" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/WeaponRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "空槽"
+theme_type_variation = &"Caption"
+autowrap_mode = 3
+vertical_alignment = 1
+
+[node name="ArmorRow" type="HBoxContainer" parent="Center/Card/Padding/Body/Columns/Equip"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/ArmorRow"]
+custom_minimum_size = Vector2(58, 0)
+layout_mode = 2
+text = "护具"
+theme_type_variation = &"Caption"
+vertical_alignment = 1
+
+[node name="InvArmorSocket" type="Control" parent="Center/Card/Padding/Body/Columns/Equip/ArmorRow"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "armor"
+grid_width = 1
+grid_height = 1
+cell_size = 48
+padding = 4.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvArmorSpec" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/ArmorRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "空槽"
+theme_type_variation = &"Caption"
+autowrap_mode = 3
+vertical_alignment = 1
+
+[node name="CoreRow" type="HBoxContainer" parent="Center/Card/Padding/Body/Columns/Equip"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/CoreRow"]
+custom_minimum_size = Vector2(58, 0)
+layout_mode = 2
+text = "核心"
+theme_type_variation = &"Caption"
+vertical_alignment = 1
+
+[node name="InvCoreSocket" type="Control" parent="Center/Card/Padding/Body/Columns/Equip/CoreRow"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "core"
+grid_width = 1
+grid_height = 1
+cell_size = 48
+padding = 4.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvCoreSpec" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/CoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "空槽"
+theme_type_variation = &"Caption"
+autowrap_mode = 3
+vertical_alignment = 1
+
+[node name="PackRow" type="HBoxContainer" parent="Center/Card/Padding/Body/Columns/Equip"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/PackRow"]
+custom_minimum_size = Vector2(58, 0)
+layout_mode = 2
+text = "背包"
+theme_type_variation = &"Caption"
+vertical_alignment = 1
+
+[node name="InvPackSocket" type="Control" parent="Center/Card/Padding/Body/Columns/Equip/PackRow"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "pack"
+grid_width = 1
+grid_height = 1
+cell_size = 48
+padding = 4.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvPackSpec" type="Label" parent="Center/Card/Padding/Body/Columns/Equip/PackRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "空槽"
+theme_type_variation = &"Caption"
+autowrap_mode = 3
+vertical_alignment = 1
+
+[node name="PackCol" type="VBoxContainer" parent="Center/Card/Padding/Body/Columns"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InvPackTitle" type="Label" parent="Center/Card/Padding/Body/Columns/PackCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "背包"
+
+[node name="InvBackpackGrid" type="Control" parent="Center/Card/Padding/Body/Columns/PackCol"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "backpack"
+cell_size = 48
+padding = 6.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvPackSummary" type="Label" parent="Center/Card/Padding/Body/Columns/PackCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "已用 0 / 24 格"
+theme_type_variation = &"Caption"
+
+[node name="VaultCol" type="VBoxContainer" parent="Center/Card/Padding/Body/Columns"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InvVaultTitle" type="Label" parent="Center/Card/Padding/Body/Columns/VaultCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "保险箱"
+
+[node name="InvVaultGrid" type="Control" parent="Center/Card/Padding/Body/Columns/VaultCol"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_grid")
+source = "vault"
+grid_width = 1
+grid_height = 2
+cell_size = 48
+padding = 6.0
+art = ExtResource("4_skin")
+preview_items = false
+
+[node name="InvVaultSummary" type="Label" parent="Center/Card/Padding/Body/Columns/VaultCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "已用 0 / 2 格"
+theme_type_variation = &"Caption"
+
+[node name="InvStats" type="Label" parent="Center/Card/Padding/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "生命上限 100 · 初始能量 4"
+theme_type_variation = &"Caption"
+autowrap_mode = 3
+
+[node name="QuickRow" type="HBoxContainer" parent="Center/Card/Padding/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="QuickTitle" type="Label" parent="Center/Card/Padding/Body/QuickRow"]
+layout_mode = 2
+text = "快捷补给"
+theme_type_variation = &"Caption"
+vertical_alignment = 1
+
+[node name="InvQuickBar" type="Control" parent="Center/Card/Padding/Body/QuickRow"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("5_quickbar")
+art = ExtResource("4_skin")
+
+[node name="Hint" type="Label" parent="Center/Card/Padding/Body"]
+layout_mode = 2
+text = "拖到槽位穿戴 · 拖消耗品到快捷栏 · 双击消耗品装卸 · R 旋转"
+theme_type_variation = &"Muted"
+autowrap_mode = 3

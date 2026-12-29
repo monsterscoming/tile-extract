@@ -122,37 +122,68 @@ func plan_repack(grid: GridModel, extra_item: Dictionary) -> Dictionary:
 		if item_size.x <= 0 or item_size.y <= 0:
 			continue
 		entries.append({"uid": int(item.get("uid", 0)), "def_id": item_def, "is_new": false})
-	entries.append({"uid": int(extra_item.get("uid", 0)), "def_id": extra_def, "is_new": true})
+	var marked: Dictionary = extra_item.duplicate()
+	marked["is_new"] = true
+	entries.append(marked)
+	var packed: Dictionary = repack_all(entries, grid.width, grid.height)
+	if not bool(packed.get("ok", false)):
+		return {}
+	var placed: Array = packed.get("placements", [])
+	var placements: Array[Dictionary] = []
+	var new_place: Dictionary = {}
+	for p: Dictionary in placed:
+		var entry: Dictionary = {"uid": int(p.get("uid", 0)), "def_id": String(p.get("def_id", "")), "x": int(p.get("x", 0)), "y": int(p.get("y", 0)), "rotated": bool(p.get("rotated", false))}
+		if bool(p.get("is_new", false)):
+			new_place = entry
+		else:
+			placements.append(entry)
+	if new_place.is_empty():
+		return {}
+	return {"placements": placements, "new": new_place}
+
+
+## 重排规划（通用）：把 items 全部重新摆进 w×h 网格（可旋转、可整批重排）。
+## 返回 {"ok": bool, "placements": [{uid, def_id, x, y, rotated, is_new}]}；ok=false 表示无解。
+## 用于换背包时校验新规格能否装下现有全部物品（空物品集 ok=true、placements 空）。
+func repack_all(items: Array[Dictionary], w: int, h: int) -> Dictionary:
+	if w <= 0 or h <= 0:
+		return {"ok": false, "placements": []}
+	var area: int = 0
+	var entries: Array[Dictionary] = []
+	for item: Dictionary in items:
+		var def_id: String = String(item.get("def_id", ""))
+		var item_size: Vector2i = LootCatalog.item_size(def_id, false)
+		if item_size.x <= 0 or item_size.y <= 0:
+			return {"ok": false, "placements": []}
+		area += item_size.x * item_size.y
+		entries.append({"uid": int(item.get("uid", 0)), "def_id": def_id, "is_new": bool(item.get("is_new", false))})
+	if area > w * h:
+		return {"ok": false, "placements": []}
+	if entries.is_empty():
+		return {"ok": true, "placements": []}
 	# 大件先试：回溯按面积降序尝试，剪枝更快，排出来的布局也更紧凑
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var sa: Vector2i = LootCatalog.item_size(String(a.get("def_id", "")), false)
 		var sb: Vector2i = LootCatalog.item_size(String(b.get("def_id", "")), false)
 		return sa.x * sa.y > sb.x * sb.y)
 	var occ: Array[int] = []
-	occ.resize(grid.width * grid.height)
+	occ.resize(w * h)
 	occ.fill(0)
 	var used: Array[bool] = []
 	used.resize(entries.size())
 	used.fill(false)
 	var state: Dictionary = {"occ": occ, "placements": [], "nodes": 0, "limit": 50000}
-	if not _repack_search(grid.width, grid.height, entries, used, state):
-		return {}
+	if not _repack_search(w, h, entries, used, state):
+		return {"ok": false, "placements": []}
 	var placements: Array[Dictionary] = []
-	var new_place: Dictionary = {}
 	var placed_raw: Variant = state.get("placements", [])
 	if placed_raw is Array:
 		for raw: Variant in placed_raw:
 			if not (raw is Dictionary):
 				continue
 			var p: Dictionary = raw
-			var entry: Dictionary = {"uid": int(p.get("uid", 0)), "def_id": String(p.get("def_id", "")), "x": int(p.get("x", 0)), "y": int(p.get("y", 0)), "rotated": bool(p.get("rotated", false))}
-			if bool(p.get("is_new", false)):
-				new_place = entry
-			else:
-				placements.append(entry)
-	if new_place.is_empty():
-		return {}
-	return {"placements": placements, "new": new_place}
+			placements.append({"uid": int(p.get("uid", 0)), "def_id": String(p.get("def_id", "")), "x": int(p.get("x", 0)), "y": int(p.get("y", 0)), "rotated": bool(p.get("rotated", false)), "is_new": bool(p.get("is_new", false))})
+	return {"ok": true, "placements": placements}
 
 
 ## 回溯：每次取"按行优先第一个空格"，该格必须由某件尚未摆放的物品覆盖（所以物品左上角只能落在这格）；
@@ -162,6 +193,14 @@ func _repack_search(w: int, h: int, entries: Array[Dictionary], used: Array[bool
 	if nodes > int(state.get("limit", 50000)):
 		return false
 	state["nodes"] = nodes
+	# 所有物品都摆放完毕即成功（剩余空格允许留空——换背包重排时盘面通常不是满的）
+	var all_used := true
+	for u: bool in used:
+		if not u:
+			all_used = false
+			break
+	if all_used:
+		return true
 	var occ: Array = state.get("occ", [])
 	var first_empty: int = -1
 	for idx: int in range(occ.size()):

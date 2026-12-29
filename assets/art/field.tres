@@ -1,71 +1,167 @@
 [gd_resource type="Resource" script_class="FieldArt" format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/field_art.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/wall.png" id="tex_wall"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/blue.png" id="tex_blue"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/orange.png" id="tex_orange"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/purple.png" id="tex_purple"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/exit.png" id="tex_exit"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/runner.png" id="tex_runner"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/melee.png" id="tex_melee"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/crossbow.png" id="tex_crossbow"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/chest.png" id="tex_chest"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/cell.png" id="tex_cell"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/afterimage_chip.png" id="tex_afterimage_chip"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/ap_mag.png" id="tex_ap_mag"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/big_pack.png" id="tex_big_pack"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/black_floppy.png" id="tex_black_floppy"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/bolt.png" id="tex_bolt"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/cloth.png" id="tex_cloth"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/copper_wire.png" id="tex_copper_wire"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/drill_bit.png" id="tex_drill_bit"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/fuse.png" id="tex_fuse"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/gear.png" id="tex_gear"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kings_crown.png" id="tex_kings_crown"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/molotov.png" id="tex_molotov"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/old_battery.png" id="tex_old_battery"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/precision_disk.png" id="tex_precision_disk"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/ration.png" id="tex_ration"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/saw_disk.png" id="tex_saw_disk"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/scope_lens.png" id="tex_scope_lens"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/spring.png" id="tex_spring"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/tactical_grip.png" id="tex_tactical_grip"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/tape.png" id="tex_tape"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/vault_ext.png" id="tex_vault_ext"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/warden.png" id="tex_warden"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/field/night.png" id="night"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/cell.png" id="tex_cell"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/afterimage_chip.png" id="tex_afterimage_chip"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/ap_mag.png" id="tex_ap_mag"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/big_pack.png" id="tex_big_pack"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/black_floppy.png" id="tex_black_floppy"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/bolt.png" id="tex_bolt"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/cloth.png" id="tex_cloth"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/copper_wire.png" id="tex_copper_wire"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/drill_bit.png" id="tex_drill_bit"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/fuse.png" id="tex_fuse"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/gear.png" id="tex_gear"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kings_crown.png" id="tex_kings_crown"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/molotov.png" id="tex_molotov"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/old_battery.png" id="tex_old_battery"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/precision_disk.png" id="tex_precision_disk"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/ration.png" id="tex_ration"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/saw_disk.png" id="tex_saw_disk"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/scope_lens.png" id="tex_scope_lens"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/spring.png" id="tex_spring"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/tactical_grip.png" id="tex_tactical_grip"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/tape.png" id="tex_tape"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/vault_ext.png" id="tex_vault_ext"]
 
-[ext_resource type="Texture2D" path="res://assets/art/sector32/floor_blue.png" id="tex_floor_blue"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/floor_orange.png" id="tex_floor_orange"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/floor_purple.png" id="tex_floor_purple"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/med.png" id="tex_med"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/power.png" id="tex_power"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/spike.png" id="tex_spike"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/teeth.png" id="tex_teeth"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/vent.png" id="tex_vent"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/arc.png" id="tex_arc"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_blue.png" id="tex_kit_blue"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_orange.png" id="tex_kit_orange"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_purple.png" id="tex_kit_purple"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_plate.png" id="tex_kit_plate"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_coil.png" id="tex_kit_coil"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_dash.png" id="tex_kit_dash"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_resonance.png" id="tex_kit_resonance"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_flow.png" id="tex_kit_flow"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_reverse.png" id="tex_kit_reverse"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_pack_light.png" id="tex_kit_pack_light"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_pack_std.png" id="tex_kit_pack_std"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/kit_pack_heavy.png" id="tex_kit_pack_heavy"]
 
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_blue.png" id="tex_kit_blue"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_orange.png" id="tex_kit_orange"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_purple.png" id="tex_kit_purple"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_plate.png" id="tex_kit_plate"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_coil.png" id="tex_kit_coil"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_dash.png" id="tex_kit_dash"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_resonance.png" id="tex_kit_resonance"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_flow.png" id="tex_kit_flow"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/kit_reverse.png" id="tex_kit_reverse"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/cryo_vial.png" id="tex_cryo_vial"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/ignite_vial.png" id="tex_ignite_vial"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/medkit.png" id="tex_medkit"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/inventory/smoke_pod.png" id="tex_smoke_pod"]
+
+[sub_resource type="AtlasTexture" id="floor_blue"]
+atlas = ExtResource("night")
+region = Rect2(0, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="floor_orange"]
+atlas = ExtResource("night")
+region = Rect2(32, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="floor_purple"]
+atlas = ExtResource("night")
+region = Rect2(64, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="blue"]
+atlas = ExtResource("night")
+region = Rect2(128, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="orange"]
+atlas = ExtResource("night")
+region = Rect2(160, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="purple"]
+atlas = ExtResource("night")
+region = Rect2(192, 0, 32, 32)
+
+[sub_resource type="AtlasTexture" id="wall"]
+atlas = ExtResource("night")
+region = Rect2(0, 32, 32, 32)
+
+[sub_resource type="AtlasTexture" id="runner"]
+atlas = ExtResource("night")
+region = Rect2(0, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="melee"]
+atlas = ExtResource("night")
+region = Rect2(32, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="crossbow"]
+atlas = ExtResource("night")
+region = Rect2(64, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="warden"]
+atlas = ExtResource("night")
+region = Rect2(96, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="scavenger"]
+atlas = ExtResource("night")
+region = Rect2(128, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="chest"]
+atlas = ExtResource("night")
+region = Rect2(160, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="power"]
+atlas = ExtResource("night")
+region = Rect2(192, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="med"]
+atlas = ExtResource("night")
+region = Rect2(224, 64, 32, 32)
+
+[sub_resource type="AtlasTexture" id="spike"]
+atlas = ExtResource("night")
+region = Rect2(0, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="teeth"]
+atlas = ExtResource("night")
+region = Rect2(32, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="vent"]
+atlas = ExtResource("night")
+region = Rect2(64, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="arc"]
+atlas = ExtResource("night")
+region = Rect2(96, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="exit"]
+atlas = ExtResource("night")
+region = Rect2(128, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="sub_portal"]
+atlas = ExtResource("night")
+region = Rect2(160, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="portal"]
+atlas = ExtResource("night")
+region = Rect2(192, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="time_can"]
+atlas = ExtResource("night")
+region = Rect2(224, 96, 32, 32)
+
+[sub_resource type="AtlasTexture" id="quest_item"]
+atlas = ExtResource("night")
+region = Rect2(192, 128, 32, 32)
+
+[sub_resource type="AtlasTexture" id="quest_target"]
+atlas = ExtResource("night")
+region = Rect2(224, 128, 32, 32)
 
 [resource]
 script = ExtResource("1")
-warden = ExtResource("tex_warden")
-wall = ExtResource("tex_wall")
-blue = ExtResource("tex_blue")
-orange = ExtResource("tex_orange")
-purple = ExtResource("tex_purple")
-exit = ExtResource("tex_exit")
-runner = ExtResource("tex_runner")
-melee = ExtResource("tex_melee")
-crossbow = ExtResource("tex_crossbow")
-chest = ExtResource("tex_chest")
+night_sheet = ExtResource("night")
+scavenger = SubResource("scavenger")
+sub_portal = SubResource("sub_portal")
+portal = SubResource("portal")
+time_can = SubResource("time_can")
+quest_item = SubResource("quest_item")
+quest_target = SubResource("quest_target")
+warden = SubResource("warden")
+wall = SubResource("wall")
+blue = SubResource("blue")
+orange = SubResource("orange")
+purple = SubResource("purple")
+exit = SubResource("exit")
+runner = SubResource("runner")
+melee = SubResource("melee")
+crossbow = SubResource("crossbow")
+chest = SubResource("chest")
 cell = ExtResource("tex_cell")
 afterimage_chip = ExtResource("tex_afterimage_chip")
 ap_mag = ExtResource("tex_ap_mag")
@@ -74,29 +170,33 @@ black_floppy = ExtResource("tex_black_floppy")
 bolt = ExtResource("tex_bolt")
 cloth = ExtResource("tex_cloth")
 copper_wire = ExtResource("tex_copper_wire")
+cryo_vial = ExtResource("tex_cryo_vial")
 drill_bit = ExtResource("tex_drill_bit")
 fuse = ExtResource("tex_fuse")
 gear = ExtResource("tex_gear")
+ignite_vial = ExtResource("tex_ignite_vial")
 kings_crown = ExtResource("tex_kings_crown")
+medkit = ExtResource("tex_medkit")
 molotov = ExtResource("tex_molotov")
 old_battery = ExtResource("tex_old_battery")
 precision_disk = ExtResource("tex_precision_disk")
 ration = ExtResource("tex_ration")
 saw_disk = ExtResource("tex_saw_disk")
 scope_lens = ExtResource("tex_scope_lens")
+smoke_pod = ExtResource("tex_smoke_pod")
 spring = ExtResource("tex_spring")
 tactical_grip = ExtResource("tex_tactical_grip")
 tape = ExtResource("tex_tape")
 vault_ext = ExtResource("tex_vault_ext")
-floor_blue = ExtResource("tex_floor_blue")
-floor_orange = ExtResource("tex_floor_orange")
-floor_purple = ExtResource("tex_floor_purple")
-med = ExtResource("tex_med")
-power = ExtResource("tex_power")
-spike = ExtResource("tex_spike")
-teeth = ExtResource("tex_teeth")
-vent = ExtResource("tex_vent")
-arc = ExtResource("tex_arc")
+floor_blue = SubResource("floor_blue")
+floor_orange = SubResource("floor_orange")
+floor_purple = SubResource("floor_purple")
+med = SubResource("med")
+power = SubResource("power")
+spike = SubResource("spike")
+teeth = SubResource("teeth")
+vent = SubResource("vent")
+arc = SubResource("arc")
 kit_blue = ExtResource("tex_kit_blue")
 kit_orange = ExtResource("tex_kit_orange")
 kit_purple = ExtResource("tex_kit_purple")
@@ -106,3 +206,6 @@ kit_dash = ExtResource("tex_kit_dash")
 kit_resonance = ExtResource("tex_kit_resonance")
 kit_flow = ExtResource("tex_kit_flow")
 kit_reverse = ExtResource("tex_kit_reverse")
+kit_pack_light = ExtResource("tex_kit_pack_light")
+kit_pack_std = ExtResource("tex_kit_pack_std")
+kit_pack_heavy = ExtResource("tex_kit_pack_heavy")

@@ -10,17 +10,17 @@ extends RefCounted
 ## 即 tile_size / 32.0，三档 zoom 下恒为 1/2/3 的整数），本文件内部按
 ## `origin + Vector2(x, y) * unit` 换算，不在这里重新读 tile_size。
 
-# ---------- 色板 Token（取值与 generate_mockups.py 保持一致） ----------
-const OUTLINE := Color8(10, 9, 7)
-const PANEL_BG := Color8(18, 17, 14)
-const DARKER := Color8(12, 12, 9)
-const SOCKET := Color8(30, 30, 24)
+# 云岭夜班：黑铁蓝灰托底，灯纸与铜只标交互，不与撤离、危险语义共用。
+const OUTLINE := Color8(8, 15, 23)
+const PANEL_BG := Color8(13, 21, 30)
+const DARKER := Color8(11, 18, 27)
+const SOCKET := Color8(27, 41, 52)
 
-const GOLD_SPEC := Color8(255, 255, 238)
-const GOLD_HI := Color8(255, 235, 160)
-const GOLD := Color8(227, 178, 86)
-const GOLD_SH := Color8(130, 92, 42)
-const GOLD_DEEP := Color8(74, 52, 24)
+const GOLD_SPEC := Color8(255, 240, 198)
+const GOLD_HI := Color8(255, 224, 163)
+const GOLD := Color8(240, 187, 112)
+const GOLD_SH := Color8(195, 122, 52)
+const GOLD_DEEP := Color8(70, 83, 102)
 
 const CYAN_SPEC := Color8(235, 255, 253)
 const CYAN_HI := Color8(190, 245, 244)
@@ -56,15 +56,15 @@ const HP_CRIT_RATIO := 0.25
 ## 濒危描边呼吸的闪烁周期（秒）。
 const CRIT_BLINK_PERIOD := 0.4
 
-# ---------- 大厅 / 菜单 UI 令牌（与 assets/art/field_theme.tres、tools/gen_ui_skin.py 同源） ----------
-const TEXT := Color8(240, 230, 210)
-const TEXT_SUB := Color8(184, 169, 140)
-const TEXT_MUTE := Color8(125, 113, 89)
-const PANEL_TOP := Color8(26, 24, 19)
-const PANEL_HOVER := Color8(40, 36, 28)
-const PANEL_PRESS := Color8(14, 13, 10)
-const DISABLED_BG := Color8(21, 20, 17)
-const DISABLED_LINE := Color8(48, 43, 34)
+# 与 assets/art/yunling/enamel/porcelain.aseprite 及 field_theme.tres 共同维护。
+const TEXT := Color8(241, 229, 206)
+const TEXT_SUB := Color8(184, 201, 208)
+const TEXT_MUTE := Color8(148, 166, 174)
+const PANEL_TOP := Color8(24, 37, 47)
+const PANEL_HOVER := Color8(42, 61, 75)
+const PANEL_PRESS := Color8(12, 21, 29)
+const DISABLED_BG := Color8(20, 30, 37)
+const DISABLED_LINE := Color8(53, 67, 77)
 
 ## 能量槽配色（素材低饱和版，按当前武器色索引；""/其他 = 未装备，灰阶）。
 const ENERGY_PAL := {
@@ -175,57 +175,49 @@ static func draw_pixel_digits(canvas: CanvasItem, origin: Vector2, unit: float, 
 
 # ---------- 状态牌：血条 / 能量槽 / 敌人血条 ----------
 
-## 玩家 5 格宝石血条：32x7（黑外描边 + 金属槽齿），每格做浮雕切面，格 = max_hp/5。
-## x/y 是血条左上角相对 origin 的 vpx 偏移；blink_phase ∈ [0,1] 非负时，外描边在
-## OUTLINE 与 HP_CRIT_BASE 间按该相位插值（caller 用 _clock 按 CRIT_BLINK_PERIOD 算好传入）。
-static func draw_hp_plate(canvas: CanvasItem, origin: Vector2, unit: float, x: int, y: int, ratio: float,
-		blink_phase: float = -1.0) -> void:
-	var pal: Array = hp_palette(ratio)
-	var hi: Color = pal[0]
-	var base: Color = pal[1]
-	var sh: Color = pal[2]
+## 玩家血条 / 能量条（v1.0）：与小兵血条同一套像素牌——26×8 黑描边 + 深槽 + 单色浮雕填充 + 居中 3×5 当前数值，
+## 不再用分段宝石切片（分段不够直观、也和小兵长得不一样）。能量与小兵血条一样只显示当前数值（上限=条满）。
+## pal = [高光, 主色, 暗面]：生命传 hp_palette(ratio)（绿→琥珀→红），能量传 energy_palette(weapon_color)。
+## text 为空时居中显示当前数值；blink_phase >= 0 时外描边在 OUTLINE 与 HP_CRIT_BASE 间插值（濒危呼吸）。
+static func draw_player_plate(canvas: CanvasItem, origin: Vector2, unit: float, x: int, y: int,
+		value: int, max_value: int, pal: Array, text: String = "", blink_phase: float = -1.0, ghost_value: int = -1) -> void:
+	var w := 26
+	var h := 8
+	var ratio: float = clampf(float(value) / float(maxi(1, max_value)), 0.0, 1.0)
+	var ghost_ratio: float = clampf(float(maxi(ghost_value, value)) / float(maxi(1, max_value)), 0.0, 1.0)
+	# 玩家配色的原色（嫩绿 / 琥珀 / 浅蓝等）偏亮，白字压不住：统一压暗一档做底，白色 3×5 数字才看得清
+	# （小兵血条用红色威胁色，天然对比度够，所以不压）
+	var hi: Color = (pal[0] as Color).darkened(0.10)
+	var base: Color = (pal[1] as Color).darkened(0.26)
+	var sh: Color = (pal[2] as Color).darkened(0.14)
 	var outline: Color = OUTLINE
 	if blink_phase >= 0.0:
 		outline = OUTLINE.lerp(HP_CRIT_BASE, blink_phase)
-	canvas.draw_rect(Rect2(origin + Vector2(x, y) * unit, Vector2(32, 7) * unit), outline)
-	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 1) * unit, Vector2(30, 1) * unit), DARKER)
-	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 2) * unit, Vector2(30, 4) * unit), SOCKET)
-	for i in range(5):
-		var cx := x + 1 + i * 6
-		canvas.draw_rect(Rect2(origin + Vector2(cx + 5, y + 1) * unit, Vector2(1, 5) * unit), outline)
-		var seg: float = clampf(ratio * 5.0 - float(i), 0.0, 1.0)
-		var n: int = int(round(seg * 5.0))
-		if n > 0:
-			bevel_fill(canvas, origin, unit, cx, y + 1, n, 5, hi, base, sh, HP_SPEC if n >= 4 else Color(0, 0, 0, 0))
-
-
-## 10 格能量宝石槽：32x6，每格做浮雕切面，颜色 = 当前武器色（weapon_color 为 "" 或未知值时用灰阶）。
-static func draw_energy_plate(canvas: CanvasItem, origin: Vector2, unit: float, x: int, y: int,
-		energy: int, energy_max: int, weapon_color: String) -> void:
-	var pal: Array = energy_palette(weapon_color)
-	var hi: Color = pal[0]
-	var base: Color = pal[1]
-	var sh: Color = pal[2]
-	canvas.draw_rect(Rect2(origin + Vector2(x, y) * unit, Vector2(32, 6) * unit), OUTLINE)
-	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 1) * unit, Vector2(30, 1) * unit), DARKER)
-	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 2) * unit, Vector2(30, 3) * unit), SOCKET)
-	var ratio: float = float(energy) / float(maxi(1, energy_max))
-	for i in range(10):
-		var cx := x + 1 + i * 3
-		canvas.draw_rect(Rect2(origin + Vector2(cx + 2, y + 1) * unit, Vector2(1, 4) * unit), OUTLINE)
-		var seg: float = clampf(ratio * 10.0 - float(i), 0.0, 1.0)
-		var n: int = int(round(seg * 2.0))
-		if n > 0:
-			bevel_fill(canvas, origin, unit, cx, y + 1, n, 3, hi, base, sh)
+	canvas.draw_rect(Rect2(origin + Vector2(x, y) * unit, Vector2(w, h) * unit), outline)
+	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 1) * unit, Vector2(w - 2, 1) * unit), DARKER)
+	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 2) * unit, Vector2(w - 2, h - 3) * unit), SOCKET)
+	var fw: int = int(round(float(w - 2) * ratio))
+	var gw: int = int(round(float(w - 2) * ghost_ratio))
+	# 假血（v1.3）：受伤后旧血量先以亮色滞留块显示在真实血量右侧，等待后由 BattleBoardView 排空
+	if ghost_value > value and gw > fw:
+		canvas.draw_rect(Rect2(origin + Vector2(x + 1 + fw, y + 1) * unit, Vector2(gw - fw, h - 2) * unit), Color8(255, 240, 198, 238))
+		canvas.draw_rect(Rect2(origin + Vector2(x + 1 + fw, y + 1) * unit, Vector2(gw - fw, 1) * unit), Color(1, 1, 1, 0.55))
+	if fw > 0:
+		var spec: Color = Color(1, 1, 1, 1) if fw >= w - 4 else Color(0, 0, 0, 0)
+		bevel_fill(canvas, origin, unit, x + 1, y + 1, fw, h - 2, hi, base, sh, spec)
+	var label: String = text if text != "" else str(maxi(0, value))
+	var tw: int = label.length() * 4 - 1
+	draw_pixel_digits(canvas, origin, unit, x + (w - tw) / 2, y + 1, label, Color8(255, 248, 232), OUTLINE)
 
 
 ## 敌人血条：26x8，固定红色宝石槽（威胁色不随血量变化）+ 3x5 像素数字；
 ## dim=true（休眠未警觉）时整体压暗。
 static func draw_enemy_plate(canvas: CanvasItem, origin: Vector2, unit: float, x: int, y: int,
-		hp: int, max_hp: int, dim: bool = false) -> void:
+		hp: int, max_hp: int, dim: bool = false, ghost_hp: int = -1) -> void:
 	var w := 26
 	var h := 8
 	var ratio: float = clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+	var ghost_ratio: float = clampf(float(maxi(ghost_hp, hp)) / float(maxi(1, max_hp)), 0.0, 1.0)
 	var hi: Color = INTENT_HI
 	var base: Color = INTENT_BASE
 	var sh: Color = INTENT_SH
@@ -237,6 +229,12 @@ static func draw_enemy_plate(canvas: CanvasItem, origin: Vector2, unit: float, x
 	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 1) * unit, Vector2(w - 2, 1) * unit), DARKER)
 	canvas.draw_rect(Rect2(origin + Vector2(x + 1, y + 2) * unit, Vector2(w - 2, h - 3) * unit), SOCKET)
 	var fw: int = int(round(float(w - 2) * ratio))
+	var gw: int = int(round(float(w - 2) * ghost_ratio))
+	# 假血（v1.3）：受伤后旧血量先以亮色滞留块显示在真实血量右侧，等待后由 BattleBoardView 排空
+	if ghost_hp > hp and gw > fw:
+		var ghost_col: Color = Color8(255, 236, 184, 238) if not dim else Color8(196, 182, 146, 210)
+		canvas.draw_rect(Rect2(origin + Vector2(x + 1 + fw, y + 1) * unit, Vector2(gw - fw, h - 2) * unit), ghost_col)
+		canvas.draw_rect(Rect2(origin + Vector2(x + 1 + fw, y + 1) * unit, Vector2(gw - fw, 1) * unit), Color(1, 1, 1, 0.45 if not dim else 0.22))
 	if fw > 0:
 		var spec: Color = Color(0, 0, 0, 0)
 		if fw >= w - 4:

@@ -16,6 +16,26 @@ SUITES=(
 	test_raid
 	test_field_flow
 	test_exploration
+	test_biome_npc
+	test_turn_pickup
+	test_terrain
+	test_subroom
+	test_exit
+	test_sector_six
+	test_operations
+	test_vault
+	test_gear_swap
+	test_dialogue
+	test_phone
+	test_elements_weather
+	test_weather
+	test_field_art
+	test_inventory_art
+	test_raid_hud
+	test_night_orders
+	test_quest_workshop
+	test_profile
+	test_profile_flow
 )
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

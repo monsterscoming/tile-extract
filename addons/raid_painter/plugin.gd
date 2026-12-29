@@ -32,11 +32,11 @@ class RoomInspector extends EditorInspectorPlugin:
 
 
 class Brush extends VBoxContainer:
-	const KEYS := ["b", "o", "p", "#", "v", "^", "<", ">", "B", "O", "P", "1", "2", "3", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
-	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "引力 · 向下", "引力 · 向上", "引力 · 向左", "引力 · 向右", "污染 · 蓝", "污染 · 橙", "污染 · 紫", "门 · 蓝", "门 · 橙", "门 · 紫", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
-	const MARKS := ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "我", "撤", "箱", "近", "弩"]
-	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039"), "v": Color("1d4650"), "^": Color("1d4650"), "<": Color("1d4650"), ">": Color("1d4650"), "B": Color("7a3a49"), "O": Color("8a4a33"), "P": Color("7d456b"), "1": Color("2a6b7a"), "2": Color("2a6b7a"), "3": Color("2a6b7a")}
-	const TERRAIN_TOOLS := 14
+	const KEYS := ["b", "o", "p", "#", "v", "^", "<", ">", "B", "O", "P", "1", "2", "3", "~", "%", "L", "spawn", "exit_cell", "cache_cell", "melee", "crossbow"]
+	const LABELS := ["蓝 · 阔剑", "橙 · 战锤", "紫 · 连弩", "墙", "引力 · 向下", "引力 · 向上", "引力 · 向左", "引力 · 向右", "污染 · 蓝", "污染 · 橙", "污染 · 紫", "门 · 蓝", "门 · 橙", "门 · 紫", "水域", "沼泽", "岩浆", "出生点", "撤离点", "物资箱", "近战兵", "弩手"]
+	const MARKS := ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "我", "撤", "箱", "近", "弩"]
+	const COLORS := {"b": Color("3779b1"), "o": Color("c27032"), "p": Color("8854ac"), "#": Color("253039"), "v": Color("1d4650"), "^": Color("1d4650"), "<": Color("1d4650"), ">": Color("1d4650"), "B": Color("7a3a49"), "O": Color("8a4a33"), "P": Color("7d456b"), "1": Color("2a6b7a"), "2": Color("2a6b7a"), "3": Color("2a6b7a"), "~": Color("1d4457"), "%": Color("3f5230"), "L": Color("7a2f1d")}
+	const TERRAIN_TOOLS := 17
 	var room: RaidRoom
 	var history: EditorUndoRedoManager
 	var select := OptionButton.new()
@@ -46,8 +46,8 @@ class Brush extends VBoxContainer:
 	var zoom := HSlider.new()
 	var zone := LineEdit.new()
 	var scroll := ScrollContainer.new()
-	const EXTRA_NAMES := ["追加近战", "追加弩手", "守望者", "普通箱", "军用箱", "精密箱", "加密箱", "首领箱", "医疗站", "蓄能站", "电网", "升降地刺 / 3", "蒸汽阀 / 4", "放电线圈 / 2", "擦除附加点", "区域命名", "擦除区域名"]
-	const SYMBOLS := ["近", "弩", "守", "白", "绿", "蓝", "紫", "金", "+", "能", "!", "刺", "汽", "电"]
+	const EXTRA_NAMES := ["追加近战", "追加弩手", "守望者", "普通箱", "军用箱", "精密箱", "加密箱", "首领箱", "医疗站", "蓄能站", "电网", "升降地刺 / 3", "蒸汽阀 / 4", "放电线圈 / 2", "拾荒客", "擦除附加点", "区域命名", "擦除区域名"]
+	const SYMBOLS := ["近", "弩", "守", "白", "绿", "蓝", "紫", "金", "+", "能", "!", "刺", "汽", "电", "拾"]
 
 	func _ready() -> void:
 		var title := Label.new()
@@ -108,6 +108,11 @@ class Brush extends VBoxContainer:
 				elif RaidRoom.PORTAL_SYMBOLS.contains(tile):
 					var pc: Vector2 = rect.position + rect.size * 0.5
 					board.draw_arc(pc, rect.size.x * 0.36, 0.0, TAU, 14, Color(0.55, 0.92, 1.0, 0.95), 1.5)
+				elif TerrainCatalog.is_terrain_glyph(tile):
+					var tkind: String = TerrainCatalog.by_glyph(tile)
+					var tcol: Color = TerrainCatalog.color_of(tkind)
+					board.draw_rect(rect.grow(-0.8), Color(tcol.r, tcol.g, tcol.b, 0.95), false, 1.5)
+					board.draw_string(get_theme_default_font(), rect.position + Vector2(0, pitch * 0.75), TerrainCatalog.name_of(tkind).substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.65), 8, 19), tcol)
 				if room.regions.has(cell):
 					board.draw_rect(rect, Color.YELLOW, false, 2)
 				if room.points.has(cell):

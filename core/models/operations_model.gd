@@ -3,7 +3,7 @@ extends GxModel
 ## 与现有库存一致，进度在当前游戏会话内保留。
 
 var credits := 1200
-var levels := {"storage": 1, "training": 1, "power": 1}
+var levels := {"storage": 1, "training": 1, "power": 1, "vault": 1}
 var accepted: Array[String] = ["signal"]
 var claimed: Array[String] = []
 var progress: Dictionary = {}

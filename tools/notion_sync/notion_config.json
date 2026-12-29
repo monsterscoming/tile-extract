@@ -48,14 +48,34 @@
       "url": "https://app.notion.com/p/4447db3aad298171b402f1fc37775150"
     },
     "tasks": {
-      "title": "特勤处任务表",
+      "title": "委托板任务表",
       "data_source_id": "4457db3a-ad29-816e-a429-000b6750fd80",
       "url": "https://app.notion.com/p/4457db3aad298173b116e7bd8dc590f8"
     },
     "facilities": {
-      "title": "特勤处设施表",
+      "title": "驻地工坊设施表",
       "data_source_id": "4457db3a-ad29-81ad-85e4-000bf7659af5",
       "url": "https://app.notion.com/p/4457db3aad2981ca8f7cfde87a0b8299"
+    },
+    "biomes": {
+      "title": "群落表",
+      "data_source_id": "4457db3a-ad29-81f4-a7b4-000b19f57364",
+      "url": "https://app.notion.com/p/4457db3aad2981728e30e6a94e5e0411"
+    },
+    "neutrals": {
+      "title": "中立者表",
+      "data_source_id": "4457db3a-ad29-8122-a775-000b041afcd8",
+      "url": "https://app.notion.com/p/4457db3aad298199bf37f5c1cb5df8ef"
+    },
+    "pickups": {
+      "title": "回合道具表",
+      "data_source_id": "4457db3a-ad29-8137-92e5-000bf885188e",
+      "url": "https://app.notion.com/p/4457db3aad2981d68d74d76bdc2cc521"
+    },
+    "terrains": {
+      "title": "特殊地形表",
+      "data_source_id": "4457db3a-ad29-81e4-934b-000b4cd86cfb",
+      "url": "https://app.notion.com/p/4457db3aad2981198188e89ed3b81ac1"
     }
   }
 }

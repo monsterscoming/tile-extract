@@ -24,9 +24,23 @@ var _hum: AudioStreamPlayer
 var _quitting := false
 var _last_window := Vector2i(-1,-1)
 
+const ProfileStore := preload("res://core/utilities/profile_store.gd")
+const ProfileCommand := preload("res://core/commands/profile_command.gd")
+var _profile_enabled := false
+var _profile_opened := false
+var _profile_writable := false
+var _profile_pending := false
+var _profile_error := ""
+var _profile_notice: CanvasLayer
+
 
 func _resolve_architecture() -> GxArchitecture:
-	return GameArchitecture.get_instance()
+	var architecture := GameArchitecture.get_instance()
+	# 只在正常游戏的组合入口使用 GxArchitecture 支持的延迟注册。
+	_profile_enabled = ProfileStore.runtime_allowed()
+	if _profile_enabled:
+		architecture.register_utility(ProfileStore.new())
+	return architecture
 
 
 func _on_controller_ready() -> void:
@@ -63,6 +77,10 @@ func _on_controller_ready() -> void:
 func shutdown() -> void:
 	if _quitting:
 		return
+	var had_error := not _profile_error.is_empty()
+	_flush_profile()
+	if not had_error and not _profile_error.is_empty():
+		return # 首次在关闭窗口时发现写入失败，留出查看提示和重试的机会。
 	_quitting = true
 	if is_instance_valid(_hum):
 		_hum.stop()
@@ -79,8 +97,100 @@ func _exit_tree() -> void:
 		_hum.stop()
 		_hum.stream = null
 		AudioManager.stop_ambient(&"hum", 0.0)
+	if _profile_pending and not _quitting and not _controller.is_disposed():
+		_flush_profile()
 	_machine = null
 	GameArchitecture.reset_instance()
+
+
+func _open_profile() -> void:
+	if _profile_opened or not _profile_enabled:
+		return
+	_profile_opened = true
+	register_event(ProfileCommand.Loaded, _on_profile_loaded)
+	register_event(ProfileCommand.Saved, _on_profile_saved)
+	register_event(RaidFinishedEvent, _on_profile_settled)
+	send_command(ProfileCommand.new(ProfileCommand.Action.OPEN))
+
+
+func _on_profile_loaded(event: ProfileCommand.Loaded) -> void:
+	# 读档和 bind 首次回放均不标脏；新场景随后 bind 也会拿到已恢复的全量值。
+	for script: Script in [BackpackModel, StashModel, VaultModel, RigModel, OperationsModel,
+			PhoneModel, DialogueModel, BattleModel]:
+		var revision: GxBindableProperty = get_model(script).get("revision")
+		if event.restored:
+			revision.notify()
+		if event.writable:
+			bind(revision, _mark_profile_dirty)
+	_profile_writable = event.writable
+	if not event.notice.is_empty():
+		_show_profile_notice(event.notice, not event.writable)
+
+
+func _mark_profile_dirty(_revision: int) -> void:
+	if not _profile_writable or _profile_pending or current_phase() != PHASE_MAIN or _quitting:
+		return
+	# 一条命令可能先移出再放入、先扣款再发奖。只在同步调用链全部结束后取快照。
+	_profile_pending = true
+	_flush_pending_profile.call_deferred()
+
+
+func _flush_pending_profile() -> void:
+	if _profile_pending and current_phase() == PHASE_MAIN:
+		_flush_profile()
+
+
+func _on_profile_settled(_event: RaidFinishedEvent) -> void:
+	# OperationsSystem 在架构初始化时已先订阅，此时奖励/进度和失败清理均已完成。
+	# 必须同步提交：结算面板可原地重开，不一定经过大厅。
+	if current_phase() == PHASE_BATTLE:
+		_flush_profile()
+
+
+func _flush_profile() -> void:
+	_profile_pending = false
+	if not _profile_writable or _quitting:
+		return
+	var battle := get_model(BattleModel) as BattleModel
+	if current_phase() != PHASE_MAIN and not (current_phase() == PHASE_BATTLE and not battle.report.is_empty()):
+		return
+	send_command(ProfileCommand.new(ProfileCommand.Action.SAVE))
+
+
+func _on_profile_saved(event: ProfileCommand.Saved) -> void:
+	if event.error == _profile_error:
+		return
+	_profile_error = event.error
+	if event.error.is_empty():
+		_show_profile_notice("存档已恢复写入。", false)
+	else:
+		_show_profile_notice("保存失败：%s。退出可能丢失进度，请检查后重试。" % event.error, true)
+
+
+func _show_profile_notice(message: String, persistent: bool) -> void:
+	if persistent:
+		push_warning(message)
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if is_instance_valid(_profile_notice):
+		_profile_notice.queue_free()
+	_profile_notice = CanvasLayer.new()
+	_profile_notice.layer = UIManager.get_layer() + 1
+	add_child(_profile_notice)
+	var label := Label.new()
+	label.text = message
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_color", Color.WHEAT)
+	_profile_notice.add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	label.offset_top = 12.0
+	if not persistent:
+		get_tree().create_timer(6.0).timeout.connect(_profile_notice.queue_free)
 
 
 ## 切换到某个阶段。目标等于当前阶段时状态机会告警并忽略。
@@ -88,6 +198,12 @@ func go(phase: StringName) -> void:
 	if _machine == null:
 		push_error("GameFlow.go: flow is not ready yet")
 		return
+	if _profile_opened and phase != current_phase():
+		var battle := get_model(BattleModel) as BattleModel
+		if current_phase() == PHASE_BATTLE and battle.in_raid() and battle.report.is_empty():
+			_show_profile_notice("行动尚未结算，请通过暂停菜单放弃或完成撤离。", false)
+			return
+		_flush_profile()
 	_machine.transition_to(phase)
 
 
@@ -96,6 +212,9 @@ func current_phase() -> StringName:
 
 
 func _on_start_game_requested(_event: StartGameRequestedEvent) -> void:
+	var scene := get_tree().current_scene
+	if current_phase() == PHASE_START and scene != null and scene.scene_file_path == PHASE_SCENES[PHASE_START]:
+		_open_profile()
 	if current_phase() != PHASE_MAIN:
 		go(PHASE_MAIN)
 

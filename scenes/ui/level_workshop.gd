@@ -1,9 +1,9 @@
 extends Control
 ## 大厅内独立关卡工作台。始终编辑副本，存盘后才通知大厅重新选图。
 signal saved(title: String)
-const TOOLS := ["#","b","o","p","v","^","<",">","B","O","P","1","2","3","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","zone","erase"]
-const LABELS := ["墙体","蓝剑","橙锤","紫弩","引力下","引力上","引力左","引力右","污·蓝","污·橙","污·紫","门·蓝","门·橙","门·紫","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","区域名","擦除"]
-const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147","v":"1d4650","^":"1d4650","<":"1d4650",">":"1d4650","B":"4e2733","O":"5c3222","P":"55304a","1":"1c4a55","2":"1c4a55","3":"1c4a55"}
+const TOOLS := ["#","b","o","p","v","^","<",">","B","O","P","1","2","3","~","%","L","spawn","exit","melee","crossbow","warden","white","green","blue","purple","gold","med","power","spike","teeth","vent","arc","scavenger","sub_portal","zone","erase"]
+const LABELS := ["墙体","蓝剑","橙锤","紫弩","引力下","引力上","引力左","引力右","污·蓝","污·橙","污·紫","门·蓝","门·橙","门·紫","水域","沼泽","岩浆","出生","撤离","近战","弩手","守望者","白箱","绿箱","蓝箱","紫箱","金箱","医疗站","蓄能站","电网","地刺 3","蒸汽 4","线圈 2","拾荒客","副本门","区域名","擦除"]
+const COLORS := {"#":"383830","b":"273f46","o":"583821","p":"443147","v":"1d4650","^":"1d4650","<":"1d4650",">":"1d4650","B":"4e2733","O":"5c3222","P":"55304a","1":"1c4a55","2":"1c4a55","3":"1c4a55","~":"1d4457","%":"3f5230","L":"7a2f1d"}
 const ART := preload("res://assets/art/field.tres")
 var library: Array[RaidRoom] = []
 var built_count := 0
@@ -13,10 +13,13 @@ var source_name := ""
 var pick := OptionButton.new()
 var title := LineEdit.new()
 var zone := LineEdit.new()
+## 副本门画笔要写入的「子关卡资源路径」（填入后点画布放置；也可在检查器里直接改 Sub Portals 字典）。
+var sub_target := LineEdit.new()
 var width_edit := SpinBox.new()
 var height_edit := SpinBox.new()
 var turns := SpinBox.new()
 var extract := SpinBox.new()
+var pickups := SpinBox.new()
 var board := Control.new()
 var scroll := ScrollContainer.new()
 var status := Label.new()
@@ -89,27 +92,30 @@ func _ready() -> void:
 	_button("导出资源",870,17,125,_export)
 	_button("保存并选用",1008,17,144,_save).theme_type_variation = &"Action"
 	_button("返回",1166,17,92,_close)
-	_label("名称",24,77,53)
+	_label("名称",24,77,46)
 	title.max_length = 18
-	_place(title,76,74,223,39)
-	_label("回合",318,77,52)
-	_number(turns,374,74,4,3000,100)
-	_label("撤离拍数",495,77,83)
-	_number(extract,584,74,1,10,3)
-	_label("缩放",710,77,54)
+	_place(title,72,74,150,39)
+	_label("回合",230,77,42)
+	_number(turns,274,74,4,3000,100)
+	_label("撤离拍数",384,77,68)
+	_number(extract,456,74,1,10,3)
+	_label("延时罐",566,77,50)
+	_number(pickups,620,74,0,12,3)
+	pickups.tooltip_text = "开局从空地随机散布的回合道具（延时罐）数量：踩到即拾取，行动时限 +5 回合；0 = 不摆。"
+	_label("缩放",730,77,42)
 	var zoom := HSlider.new()
 	zoom.min_value = 10
 	zoom.max_value = 48
 	zoom.step = 2
 	zoom.value = pitch
-	_place(zoom,768,77,160,32)
+	_place(zoom,774,77,96,32)
 	zoom.value_changed.connect(func(v: float) -> void:
 		pitch = int(v)
 		_layout()
 	)
-	_label("新图尺寸",958,77,90)
-	_number(width_edit,1048,74,8,128,28)
-	_number(height_edit,1156,74,6,96,18)
+	_label("新图尺寸",878,77,90)
+	_number(width_edit,968,74,8,128,28)
+	_number(height_edit,1076,74,6,96,18)
 	var mat := ColorRect.new()
 	mat.color = PixelUI.OUTLINE
 	_place(mat,20,132,913,502)
@@ -120,14 +126,18 @@ func _ready() -> void:
 	board.gui_input.connect(_canvas_input)
 	_label("布局画笔",958,137,112)
 	_button("新建空图",1100,132,157,_new_requested)
-	# 工具按钮 4 列 × 8 行（32 个工具：墙 / 色块 / 引力墙 / 污染块 / 传送门块 / 点位 / 区域 / 擦除）
+	# 工具按钮 4 列 × 10 行（37 个工具：墙 / 色块 / 引力墙 / 污染块 / 传送门块 / 特殊地形 / 点位 / 中立者 / 副本门 / 区域 / 擦除）
 	for i: int in range(TOOLS.size()):
-		var btn := _button(LABELS[i], 956 + (i % 4)*77, 172 + floori(i / 4.0)*34, 72, _choose.bind(i), 32)
+		var btn := _button(LABELS[i], 956 + (i % 4)*77, 172 + floori(i / 4.0)*32, 72, _choose.bind(i), 30)
 		buttons.append(btn)
-	zone.placeholder_text = "分区名称"
+	zone.placeholder_text = "分区名"
 	zone.max_length = 12
-	_place(zone,1060,504,197,38)
-	var help := _label("左键连续绘制，右键清除点位、墙或特殊块。\n引力墙 v↓ ^↑ <← >→ 吸彩块（范围 10 格）。\n污·蓝/橙/紫（B O P）：消掉不给能量并挂滞重。\n门·蓝/橙/紫（1 2 3）：消掉开门，按行序两两成对。\n地刺每 3 拍，蒸汽每 4 拍，线圈每 2 拍。\n标记区中心可自定义探索区域。",958,548,304,96)
+	zone.tooltip_text = "分区名称：输入后选「区域名」画笔点地图中心。"
+	_place(zone,953,504,108,38)
+	sub_target.placeholder_text = "副本路径 res://…tres"
+	sub_target.tooltip_text = "副本门目标子关卡路径：填入后选「副本门」画笔点空地放置入口（该格站上去按 E 进入独立限时副本）。"
+	_place(sub_target,1065,504,190,38)
+	var help := _label("左键连续绘制，右键清除点位、墙或特殊块。\n引力墙 v↓ ^↑ <← >→ 吸彩块（10 格）。\n污·蓝/橙/紫（B O P）：消掉不给能量并挂滞重。\n门·蓝/橙/紫（1 2 3）：消掉开门，两两成对。\n水域=过路+1回合；沼泽=滞重2；岩浆=不可走。\n地刺3/蒸汽4/线圈2；延时罐随机；副本门按E。",958,548,304,96)
 	help.theme_type_variation = &"Caption"
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(status,24,649,900,53)
@@ -143,8 +153,10 @@ func _ready() -> void:
 	else:
 		_load(initial)
 	title.text_changed.connect(func(_s: String) -> void: dirty = true)
+	sub_target.text_changed.connect(func(_s: String) -> void: dirty = true)
 	turns.value_changed.connect(func(_n: float) -> void: dirty = true)
 	extract.value_changed.connect(func(_n: float) -> void: dirty = true)
+	pickups.value_changed.connect(func(_n: float) -> void: dirty = true)
 
 
 func _choose(i: int) -> void:
@@ -194,6 +206,7 @@ func _new() -> void:
 	room.melee = RaidRoom.OFF
 	room.crossbow = RaidRoom.OFF
 	room.turn_limit = 3*(w+h)
+	room.turn_pickups = int(pickups.value)
 	var lines := PackedStringArray()
 	for y: int in range(h):
 		var line := ""
@@ -217,6 +230,12 @@ func _load(room: RaidRoom) -> void:
 	title.text = room.title + (" 副本" if index >= 0 and index < built_count else "")
 	turns.value = room.turn_limit
 	extract.value = room.exit_turns
+	pickups.value = room.turn_pickups
+	var first_target := ""
+	for portal_cell: Variant in room.sub_portals:
+		first_target = String(room.sub_portals[portal_cell])
+		break
+	sub_target.text = first_target
 	undo.clear()
 	redo.clear()
 	dirty = false
@@ -300,24 +319,35 @@ func _paint(c: Vector2i, tool: String, lines: PackedStringArray) -> void:
 	if tool == "erase":
 		draft.points.erase(c)
 		draft.regions.erase(c)
-		if RaidRoom.is_wall_symbol(tile) or RaidRoom.PENALTY_SYMBOLS.contains(tile) or RaidRoom.PORTAL_SYMBOLS.contains(tile):
+		draft.region_biomes.erase(c)
+		draft.sub_portals.erase(c)
+		if RaidRoom.is_wall_symbol(tile) or RaidRoom.PENALTY_SYMBOLS.contains(tile) or RaidRoom.PORTAL_SYMBOLS.contains(tile) or TerrainCatalog.is_terrain_glyph(tile):
 			tile = "b"
 	elif tool == "zone":
 		if not zone.text.strip_edges().is_empty():
 			draft.regions[c] = zone.text.strip_edges()
+	elif tool == "sub_portal":
+		# 副本门：入口格必须是空地（非墙 / 非特殊地形 / 非出生撤离 / 不压其它点位），目标路径取「副本路径」输入框
+		if c in [draft.spawn, draft.exit_cell] or RaidRoom.is_wall_symbol(tile) or TerrainCatalog.is_terrain_glyph(tile):
+			return
+		draft.points.erase(c)
+		draft.sub_portals[c] = sub_target.text.strip_edges()
 	elif tool in COLORS:
-		var blocking: bool = tool == "#" or RaidRoom.GRAVITY.has(tool) or RaidRoom.PENALTY_SYMBOLS.contains(tool) or RaidRoom.PORTAL_SYMBOLS.contains(tool)
+		var blocking: bool = tool == "#" or RaidRoom.GRAVITY.has(tool) or RaidRoom.PENALTY_SYMBOLS.contains(tool) or RaidRoom.PORTAL_SYMBOLS.contains(tool) or TerrainCatalog.is_terrain_glyph(tool)
 		if blocking:
 			if c in [draft.spawn, draft.exit_cell]:
 				return
 			draft.points.erase(c)
+			draft.sub_portals.erase(c)
 		tile = tool
-	elif not RaidRoom.is_wall_symbol(tile) and c not in [draft.spawn,draft.exit_cell]:
+	elif not RaidRoom.is_wall_symbol(tile) and not TerrainCatalog.is_terrain_glyph(tile) and c not in [draft.spawn,draft.exit_cell]:
 		if tool in ["spawn", "exit"]:
 			draft.points.erase(c)
+			draft.sub_portals.erase(c)
 			draft.set("spawn" if tool == "spawn" else "exit_cell", c)
 		else:
 			draft.points[c] = tool
+			draft.sub_portals.erase(c)
 	lines[c.y] = lines[c.y].left(c.x) + tile + lines[c.y].substr(c.x + 1)
 
 
@@ -334,8 +364,24 @@ func _draw_grid() -> void:
 			var rect := Rect2(Vector2(c)*pitch, Vector2.ONE*(pitch-1))
 			var tile := rows[y][x]
 			board.draw_rect(rect, Color(COLORS[tile]))
-			var kind: String = all.get(c, "wall" if RaidRoom.is_wall_symbol(tile) else "")
-			if not kind.is_empty():
+			var terrain_kind: String = TerrainCatalog.by_glyph(tile)
+			var kind: String = all.get(c, "")
+			if kind.is_empty() and RaidRoom.is_wall_symbol(tile) and terrain_kind == "":
+				kind = "wall"
+			if terrain_kind != "":
+				# 特殊地形：内框 + 象征字（水 / 沼 / 岩），与局内棋盘同一套辨识
+				var tcol: Color = TerrainCatalog.color_of(terrain_kind)
+				board.draw_rect(rect.grow(-1), Color(tcol.r, tcol.g, tcol.b, 0.95), false, 2)
+				if pitch >= 16:
+					board.draw_string(get_theme_default_font(), Vector2(rect.position.x, rect.position.y + pitch * 0.72), TerrainCatalog.name_of(terrain_kind).substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.62), 8, 16), tcol)
+			elif NeutralCatalog.is_neutral(kind):
+				# 中立者点位：暖黄圆 + 字（与局内棋盘同一套辨识；别落进箱子图标分支）
+				var ndef: Dictionary = NeutralCatalog.neutral(kind)
+				var ncenter: Vector2 = rect.position + rect.size * 0.5
+				board.draw_circle(ncenter, rect.size.x * 0.42, ndef.get("color", Color(0.85, 0.78, 0.55)))
+				if pitch >= 16:
+					board.draw_string(get_theme_default_font(), Vector2(rect.position.x, rect.position.y + pitch * 0.74), String(ndef.get("glyph", "中")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.62), 8, 16), Color(0.12, 0.10, 0.06))
+			elif not kind.is_empty():
 				var icon := ART.get(kind) as Texture2D if kind in ART else ART.chest
 				if icon != null:
 					board.draw_texture_rect(icon, rect, false)
@@ -362,20 +408,29 @@ func _draw_grid() -> void:
 				# 门色块：断开四段的青色圆环（未打开的门）
 				var pcenter: Vector2 = rect.position + rect.size * 0.5
 				board.draw_arc(pcenter, rect.size.x * 0.36, 0.0, TAU, 16, Color(0.55, 0.92, 1.0, 0.95), 2.0)
+			if draft.sub_portals.has(c):
+				var s_center: Vector2 = rect.position + rect.size * 0.5
+				board.draw_circle(s_center, rect.size.x * 0.40, Color(0.10, 0.06, 0.16, 0.92))
+				board.draw_arc(s_center, rect.size.x * 0.40, 0.0, TAU, 18, Color(0.78, 0.56, 1.0, 0.98), 2.0)
+				if pitch >= 16:
+					board.draw_string(get_theme_default_font(), Vector2(rect.position.x, rect.position.y + pitch * 0.72), "入", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, clampi(int(pitch * 0.60), 8, 16), Color(0.96, 0.92, 1.0, 0.98))
 			if draft.regions.has(c):
 				board.draw_rect(rect, Color.GOLD, false, 2)
+				if draft.region_biomes.has(c):
+					board.draw_rect(rect.grow(-3), BiomeCatalog.color_of(String(draft.region_biomes[c])), false, 2)
 
 
 func _validate() -> bool:
 	draft.title = title.text.strip_edges()
 	draft.turn_limit = int(turns.value)
 	draft.exit_turns = int(extract.value)
+	draft.turn_pickups = int(pickups.value)
 	var problem := draft.problem()
 	if draft.title.is_empty():
 		problem = "请填写地图名称。"
 	var rows := draft.rows()
 	status.modulate = PixelUI.GOLD_HI if problem.is_empty() else PixelUI.HP_CRIT_BASE
-	status.text = "%d × %d    /    %d 个点位    /    %s" % [rows[0].length(), rows.size(), draft.points.size(), "路径与点位校验通过" if problem.is_empty() else problem]
+	status.text = "%d × %d    /    %d 个点位    /    %d 个副本门    /    %s" % [rows[0].length(), rows.size(), draft.points.size(), draft.sub_portals.size(), "路径与点位校验通过" if problem.is_empty() else problem]
 	return problem.is_empty()
 
 

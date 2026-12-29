@@ -34,6 +34,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_attack_energy_damage_kill_and_win()
 	failures += _t_attack_event_and_fx_lifecycle()
 	failures += _t_move_into_enemy_auto_attacks()
+	failures += _t_bump_turns_facing_without_turn_cost()
 	failures += _t_board_facing_arrow_follows_model_facing()
 	failures += _t_enemy_aggro_range_wakes_on_approach()
 	failures += _t_death_chest_is_obstacle()
@@ -75,6 +76,8 @@ func _make_architecture() -> GxArchitecture:
 	architecture.register_model(BattleModel.new())
 	architecture.register_model(BackpackModel.new())
 	architecture.register_model(LootModel.new())
+	architecture.register_model(PhoneModel.new())
+	architecture.register_model(OperationsModel.new())
 	architecture.register_system(BattleSystem.new())
 	architecture.register_system(InventorySystem.new())
 	architecture.register_system(LootSystem.new())
@@ -183,10 +186,12 @@ func _t_setup_loads_level() -> int:
 func _t_move_wall_noop_and_turn_flow() -> int:
 	var architecture := _fresh()
 	var model := architecture.get_model(BattleModel) as BattleModel
-	# 撞墙：无效且不消耗回合
+	# 撞墙：无效且不消耗回合，只把朝向转到按键方向
 	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
 	if model.player_pos != Vector2i(1, 6) or model.turn != 0 or model.phase != "player":
 		return _fail("walking into a wall must not consume a turn")
+	if model.facing != Vector2i(-1, 0):
+		return _fail("bumping a wall should turn facing toward it without spending a turn, got %s" % str(model.facing))
 	# 向上走到 (1,5)：算 1 回合 → 敌方阶段，并补满借步额度
 	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
 	if model.player_pos != Vector2i(1, 5) or model.turn != 1 or model.phase != "enemy":
@@ -1726,6 +1731,37 @@ func _t_move_into_enemy_auto_attacks() -> int:
 	return 0
 
 
+## 撞障碍物原地转向（规则书 v0.9）：朝墙 / 死亡宝箱 / 越界按方向键 → 只把朝向转过去，
+## 不移动、不耗回合、不触发敌方阶段、不结算四消。朝中立者的转向在 test_biome_npc 里测。
+func _t_bump_turns_facing_without_turn_cost() -> int:
+	# 1) 撞墙：初始朝右，按左撞墙 → 朝向变左，位置/回合/阶段不变
+	var architecture := _fresh()
+	var model := architecture.get_model(BattleModel) as BattleModel
+	if model.facing != Vector2i(1, 0):
+		return _fail("fresh player should face right, got %s" % str(model.facing))
+	architecture.send_command(MovePlayerCommand.new(Vector2i(-1, 0)))
+	if model.facing != Vector2i(-1, 0):
+		return _fail("bumping a wall should turn facing left, got %s" % str(model.facing))
+	if model.player_pos != Vector2i(1, 6) or model.turn != 0 or model.phase != "player":
+		return _fail("bumping a wall to turn must not move or spend a turn, pos=%s turn=%d phase=%s" % [str(model.player_pos), model.turn, model.phase])
+	# 2) 撞越界（无墙边界的盘面）：按上方超出地图 → 朝向变上，其余不变
+	architecture = _make_architecture()
+	var open_rows: Array[String] = ["bp#", "#op"]
+	model = _load_board(architecture, open_rows, Vector2i(0, 0))
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if model.facing != Vector2i(0, -1) or model.player_pos != Vector2i(0, 0) or model.turn != 0 or model.phase != "player":
+		return _fail("bumping out of bounds should only turn facing up, facing=%s pos=%s turn=%d" % [str(model.facing), str(model.player_pos), model.turn])
+	# 3) 已经朝着那个方向：再按一次不产生变化（不耗回合）
+	architecture.send_command(MovePlayerCommand.new(Vector2i(0, -1)))
+	if model.player_pos != Vector2i(0, 0) or model.turn != 0 or model.phase != "player" or model.facing != Vector2i(0, -1):
+		return _fail("pressing into the same obstacle again must stay a no-op")
+	# 4) 方向合法且目标可走时仍是普通移动（转向由移动本身负责）
+	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
+	if model.player_pos != Vector2i(1, 0) or model.facing != Vector2i(1, 0) or model.turn != 1:
+		return _fail("stepping into a free cell should still move and turn normally, pos=%s facing=%s turn=%d" % [str(model.player_pos), str(model.facing), model.turn])
+	return 0
+
+
 ## 棋盘朝向箭头：_facing_angle 平滑逼近 model.facing 的角度，画出来的箭头方向必须与 facing 一致（四方向）。
 func _t_board_facing_arrow_follows_model_facing() -> int:
 	var view := BattleBoardView.new()
@@ -1849,11 +1885,16 @@ func _t_death_chest_is_obstacle() -> int:
 		return _fail("a death chest cell must not be walkable for the player")
 	if system.is_free_for_enemy(model, Vector2i(9, 2), 2):
 		return _fail("a death chest cell must not be walkable for enemies")
-	# 2) 玩家朝宝箱走：被挡住，原地不动、不耗回合
+	# 2) 玩家朝宝箱走：被挡住，原地不动、不耗回合，只把朝向转过去
+	GxWriteGuard.begin()
+	model.set_facing(Vector2i(-1, 0))
+	GxWriteGuard.end()
 	var turn_before: int = model.turn
 	architecture.send_command(MovePlayerCommand.new(Vector2i(1, 0)))
 	if model.player_pos != Vector2i(8, 2) or model.turn != turn_before or model.phase != "player":
 		return _fail("walking into a death chest cell must be a no-op, got pos=%s turn=%d phase=%s" % [str(model.player_pos), model.turn, model.phase])
+	if model.facing != Vector2i(1, 0):
+		return _fail("bumping a death chest should turn facing toward it without spending a turn, got %s" % str(model.facing))
 	# 3) 站在宝箱旁边仍能交互到它
 	var near_chest: Dictionary = model.chest_near(model.player_pos, 1)
 	if near_chest.is_empty() or near_chest.get("pos", Vector2i.ZERO) != Vector2i(9, 2):

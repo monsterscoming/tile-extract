@@ -187,7 +187,7 @@
       "unit": "格",
       "group": "地图",
       "source": "core/models/battle_model.gd · BattleModel.configure_raid",
-      "desc": "地图宽 > 16 或高 > 10 时开启的圆形探索视野（0 = 不遮罩，全部可见）。",
+      "desc": "地图宽 > 16 或高 > 10 时开启的圆形探索视野（0 = 不遮罩，全部可见）；主图与副本子关卡通用（configure_sub_room 共用同一规则）。",
       "status": "当前"
     },
     {
@@ -242,32 +242,82 @@
     },
     {
       "key": "ops_start_credits",
-      "name": "特勤处：初始信用点",
+      "name": "驻地工坊：初始信用点",
       "value": 1200,
       "unit": "点",
-      "group": "特勤处",
+      "group": "驻地工坊",
       "source": "core/models/operations_model.gd · OperationsModel.credits",
-      "desc": "新档开局时据点持有的信用点（用于设施升级）。",
+      "desc": "新档开局时据点持有的信用点（用于驻地工坊设施升级）。",
       "status": "当前"
     },
     {
       "key": "ops_extraction_pay",
-      "name": "特勤处：成功撤离发放信用",
+      "name": "驻地工坊：成功撤离发放信用",
       "value": 150,
       "unit": "点",
-      "group": "特勤处",
+      "group": "驻地工坊",
       "source": "core/data/operations_catalog.gd · OperationsCatalog.EXTRACTION_PAY",
-      "desc": "每次成功撤离结算时发放的据点信用；任务报酬另计。",
+      "desc": "每次成功撤离结算时发放的据点信用；委托板任务报酬另计。",
       "status": "当前"
     },
     {
       "key": "ops_max_level",
-      "name": "特勤处：设施等级上限",
+      "name": "驻地工坊：设施等级上限",
       "value": 4,
       "unit": "级",
-      "group": "特勤处",
+      "group": "驻地工坊",
       "source": "core/data/operations_catalog.gd · OperationsCatalog.MAX_LEVEL",
-      "desc": "每个设施可升级到的最高等级；每级效果与满级累计费用见「特勤处设施表」。",
+      "desc": "每个设施可升级到的最高阶数（颜色等级：1 绿阶 / 2 蓝阶 / 3 紫阶 / 4 金阶，与物品品质同一套色板）；每阶效果与满阶累计费用见「驻地工坊设施表」。",
+      "status": "当前"
+    },
+    {
+      "key": "delay_tank_turns",
+      "name": "延时罐：行动时限加成",
+      "value": 5,
+      "unit": "回合",
+      "group": "地图",
+      "source": "core/data/pickup_catalog.gd · PickupCatalog.PICKUPS.delay_tank.turns",
+      "desc": "踩到延时罐即拾取：行动时限（turn_limit）+ 该值；每张图按 RaidRoom.turn_pickups 从空地随机散布（每局位置随机）。",
+      "status": "当前"
+    },
+    {
+      "key": "water_move_tax",
+      "name": "水域：涉水额外耗回合",
+      "value": 1,
+      "unit": "回合",
+      "group": "地图",
+      "source": "core/systems/battle_system.gd · BattleSystem.terrain_move_tax",
+      "desc": "踏入水域格（~）那一步额外消耗的回合数（与滞重 move_tax 叠加）；借步不烧回合，不吃涉水税。",
+      "status": "当前"
+    },
+    {
+      "key": "raid_default_turn_pickups",
+      "name": "关卡默认延时罐数量",
+      "value": 3,
+      "unit": "件",
+      "group": "关卡",
+      "source": "core/data/raid_room.gd · RaidRoom.turn_pickups",
+      "desc": "RaidRoom 未在 .tres 覆写时的默认随机散布延时罐数量（0 = 不摆；上限 12）。候选格 = 空地（非墙 / 非特殊地形 / 非污染与传送门色块 / 非出生撤离 / 不压点位与副本入口）。",
+      "status": "当前"
+    },
+    {
+      "key": "sub_entry_turn_cost",
+      "name": "副本：进门耗主图回合",
+      "value": 1,
+      "unit": "回合",
+      "group": "关卡",
+      "source": "core/commands/enter_sub_room_command.gd · EnterSubRoomCommand.ENTRY_TURN_COST",
+      "desc": "站在主图副本入口按 E 进入独立限时副本时扣的主图回合数（不推进主图敌方阶段）；主图时钟随后冻结，副本用自己的时限从 0 计时。",
+      "status": "当前"
+    },
+    {
+      "key": "sub_exit_turn_cost",
+      "name": "副本：离开耗副本回合",
+      "value": 1,
+      "unit": "回合",
+      "group": "关卡",
+      "source": "core/commands/exit_sub_room_command.gd · ExitSubRoomCommand._on_execute",
+      "desc": "站在副本返回信标按 E 离开时扣的副本回合数（按下 E 即成功离开，不触发副本敌方阶段、不因副本耗尽失败）；回主图不再扣主图回合。",
       "status": "当前"
     }
   ],
@@ -727,6 +777,10 @@
       "turn_limit": 55,
       "exit_turns": 3,
       "cache_tier": "white",
+      "turn_pickups": 1,
+      "portals": "—",
+      "biomes": "—",
+      "terrain_summary": "水1 / 沼1 / 岩1",
       "width": 12,
       "height": 8,
       "enemies": 2,
@@ -744,6 +798,10 @@
       "turn_limit": 136,
       "exit_turns": 3,
       "cache_tier": "white",
+      "turn_pickups": 3,
+      "portals": "(6,21)→沉降货舱",
+      "biomes": "矿区: 旧井口、通风站；据点: 高架轨道、升降塔；熔炉: 地下熔炉；湿地: 冷却池",
+      "terrain_summary": "水3 / 沼2 / 岩2",
       "width": 44,
       "height": 28,
       "enemies": 7,
@@ -761,6 +819,10 @@
       "turn_limit": 190,
       "exit_turns": 3,
       "cache_tier": "white",
+      "turn_pickups": 4,
+      "portals": "(7,28)→沉降货舱",
+      "biomes": "湿地: 沉船滩、锈港；熔炉: 泵房、中央船坞；据点: 观潮台、警戒区、信号台；矿区: 起重桥、南岸仓",
+      "terrain_summary": "水3 / 沼3 / 岩2",
       "width": 60,
       "height": 36,
       "enemies": 11,
@@ -770,6 +832,27 @@
       "devices": 11,
       "device_detail": "teeth×4 vent×4 arc×3",
       "threat_per_turn": 148.3
+    },
+    {
+      "key": "sunk_hold",
+      "title": "沉降货舱",
+      "file": "core/data/sunk_hold.tres",
+      "turn_limit": 26,
+      "exit_turns": 1,
+      "cache_tier": "white",
+      "turn_pickups": 1,
+      "portals": "—",
+      "biomes": "—",
+      "terrain_summary": "水4 / 沼3 / 岩2",
+      "width": 14,
+      "height": 10,
+      "enemies": 2,
+      "enemy_detail": "melee×1 crossbow×1",
+      "chests": 2,
+      "pads": 0,
+      "devices": 0,
+      "device_detail": "",
+      "threat_per_turn": 17.5
     }
   ],
   "tasks": [
@@ -777,7 +860,7 @@
       "key": "signal",
       "title": "重新建立联系",
       "kind": "主线",
-      "department": "指挥部",
+      "department": "调度所",
       "objective": "成功撤离一次",
       "metric": "extract",
       "metric_cn": "成功撤离次数",
@@ -789,7 +872,7 @@
       "key": "supply_line",
       "title": "重建补给线",
       "kind": "主线",
-      "department": "指挥部",
+      "department": "调度所",
       "objective": "累计撤离带回 5 件新物资",
       "metric": "items",
       "metric_cn": "撤离带回的新物资件数",
@@ -802,19 +885,19 @@
       "key": "survey",
       "title": "尘封的储藏室",
       "kind": "支线",
-      "department": "勘探部",
+      "department": "勘探组",
       "objective": "成功撤离时累计搜完 3 个容器",
       "metric": "search",
       "metric_cn": "撤离时搜完的容器数",
       "target": 3,
       "reward": 700,
-      "brief": "旧矿区的储物箱仍有回收价值。完成搜索后安全撤离，勘探部会记录你的发现。"
+      "brief": "旧矿区的储物箱仍有回收价值。完成搜索后安全撤离，勘探组会记录你的发现。"
     },
     {
       "key": "routes",
       "title": "熟悉归途",
       "kind": "支线",
-      "department": "勘探部",
+      "department": "勘探组",
       "objective": "累计成功撤离 3 次",
       "metric": "extract",
       "metric_cn": "成功撤离次数",
@@ -826,60 +909,157 @@
       "key": "salvage",
       "title": "回收订单 · 01",
       "kind": "委托",
-      "department": "后勤部",
+      "department": "补给组",
       "objective": "累计撤离带回 3 件新物资",
       "metric": "items",
       "metric_cn": "撤离带回的新物资件数",
       "target": 3,
       "reward": 500,
-      "brief": "后勤部正在补充零件储备。接取订单后带回任意三件新物资，即可领取报酬。"
+      "brief": "补给组正在补充零件储备。接取订单后带回任意三件新物资，即可领取报酬。"
     },
     {
       "key": "valuable",
       "title": "有价值的发现",
       "kind": "委托",
-      "department": "后勤部",
+      "department": "补给组",
       "objective": "累计撤离带回价值 600 的新物资",
       "metric": "value",
       "metric_cn": "撤离带回的新物资总价值",
       "target": 600,
       "reward": 900,
-      "brief": "不是所有遗物都值得冒险。带回有价值的物资，后勤部会支付额外报酬。"
+      "brief": "不是所有遗物都值得冒险。带回有价值的物资，补给组会支付额外报酬。"
     }
   ],
   "facilities": [
     {
       "key": "storage",
-      "title": "仓储中心",
-      "code": "01 / STORAGE",
+      "title": "库房",
+      "code": "库房 / STORAGE",
       "icon": "仓",
       "cost": 600,
       "max_level": 4,
       "full_cost": 3600,
       "effect": "仓库容量 24 → 36 → 48 → 60 格（每级 +12 格）",
-      "brief": "扩建安全仓储区，为下一次搜刮留出余量。"
+      "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
+      "brief": "扩建安全库房，为下一次搜刮留出余量。"
     },
     {
       "key": "training",
-      "title": "训练中心",
-      "code": "02 / TRAINING",
+      "title": "体能房",
+      "code": "体能房 / TRAINING",
       "icon": "训",
       "cost": 800,
       "max_level": 4,
       "full_cost": 4800,
       "effect": "出击生命 +0 → +10 → +20 → +30（每级 +10）",
+      "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
       "brief": "强化体能与行动耐力，提高出击时的生命上限。"
     },
     {
       "key": "power",
-      "title": "能源工作台",
-      "code": "03 / POWER",
+      "title": "供能台",
+      "code": "供能台 / POWER",
       "icon": "能",
       "cost": 500,
       "max_level": 4,
       "full_cost": 3000,
       "effect": "初始能量 +0 → +1 → +2 → +3（每级 +1）",
+      "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
       "brief": "改良便携供能组件，增加进入封锁区时的能量。"
+    }
+  ],
+  "biomes": [
+    {
+      "key": "mine",
+      "name": "矿区",
+      "hint": "值得停：近战兵多、地刺常见，留好撤离回合",
+      "bias": "blue:2 / purple:1",
+      "enemy_kinds": "melee / warden",
+      "neutral_kinds": "scavenger",
+      "desc": "物资密集、近战兵多：用更贵的防守换高值容器"
+    },
+    {
+      "key": "furnace",
+      "name": "熔炉",
+      "hint": "高危高值：守望者把守，先算好回合再进",
+      "bias": "purple:1 / gold:1",
+      "enemy_kinds": "warden / melee / crossbow",
+      "neutral_kinds": "scavenger",
+      "desc": "高危高值：守望者与机关把守的精密箱"
+    },
+    {
+      "key": "wetland",
+      "name": "湿地",
+      "hint": "留意滞重：污染色块多，绕开或先攒能量",
+      "bias": "green:2 / white:1",
+      "enemy_kinds": "crossbow / melee",
+      "neutral_kinds": "scavenger",
+      "desc": "污染色块密集：消掉不产能量还挂滞重"
+    },
+    {
+      "key": "outpost",
+      "name": "据点",
+      "hint": "远程封锁：弩手多，别在直线上停太久",
+      "bias": "white:1 / green:1 / blue:1",
+      "enemy_kinds": "crossbow / warden",
+      "neutral_kinds": "scavenger",
+      "desc": "弩手与周期机关密集：远程封锁走廊"
+    }
+  ],
+  "neutrals": [
+    {
+      "key": "scavenger",
+      "name": "拾荒客",
+      "glyph": "拾",
+      "hp": 90,
+      "damage": 18,
+      "pattern": "cross",
+      "period": 3,
+      "aggro_range": 0,
+      "temper": "by_stander",
+      "pack_radius": 5,
+      "provoked_turns": 6,
+      "flee_hp_ratio": 0.3,
+      "trade_tag": "消耗品",
+      "trade_gives": "green",
+      "stock": 2,
+      "chest_tier": "corpse",
+      "desc": "你不犯它，它不犯你；站在旁边按 E 用 1 件消耗品换 1 件绿品（每局限 2 件）。惹了它，5 格内的同类一起动手。"
+    }
+  ],
+  "pickups": [
+    {
+      "key": "delay_tank",
+      "name": "延时罐",
+      "glyph": "时",
+      "turns": 5,
+      "desc": "踩上去即拾取：行动时限 +5 回合"
+    }
+  ],
+  "terrains": [
+    {
+      "key": "water",
+      "name": "水域",
+      "glyph": "~",
+      "passability": "可走",
+      "desc": "涉水：进入该格的那一步额外消耗 1 回合（可与滞重叠加）",
+      "effect": "踏入那一步 +1 回合（move_turn_extra + terrain_move_tax；与滞重叠加；借步不烧回合免加价）"
+    },
+    {
+      "key": "swamp",
+      "name": "沼泽",
+      "glyph": "%",
+      "passability": "可走",
+      "desc": "踩上即挂「滞重」2 回合（与污染色块同一状态）",
+      "effect": "踩进该格立刻挂「滞重」2 回合（add_status(\"drag\")，与污染色块同一状态/上限 status_max_turns）"
+    },
+    {
+      "key": "lava",
+      "name": "岩浆",
+      "glyph": "L",
+      "passability": "不可走（题名墙）",
+      "desc": "不可通行：挡路、挡射线与四消连线，色块也不会滑进去",
+      "effect": "不可通行：登记为题名墙（is_wall）→ 挡路 / 挡射线与红区 / 挡四消连线 / 引力滑落跳过；撞上只原地转向"
     }
   ]
 }

@@ -6,7 +6,7 @@ const DEFAULTS := {"volume":100, "effects":85, "ambient":40, "mute":false,
 	"shake":65, "flash":true, "hints":true, "danger":true, "arcs":true, "banners":true}
 ## 快捷补给按槽位顺序共 4 个，键位动作名与 SetupBattleCommand.MAX_LOADOUT 对齐。
 const SUPPLY_ACTIONS := ["补给一", "补给二", "补给三", "补给四"]
-const KEYS := {"上":KEY_W, "下":KEY_S, "左":KEY_A, "右":KEY_D, "搜索":KEY_E, "撤离":KEY_F, "地图":KEY_M, "补给一":KEY_1, "补给二":KEY_2, "补给三":KEY_3, "补给四":KEY_4, "弹反":KEY_SPACE}
+const KEYS := {"上":KEY_W, "下":KEY_S, "左":KEY_A, "右":KEY_D, "交互":KEY_F, "背包":KEY_TAB, "地图":KEY_M, "补给一":KEY_1, "补给二":KEY_2, "补给三":KEY_3, "补给四":KEY_4, "弹反":KEY_SPACE}
 const SIZES := [Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080), Vector2i(960,540)]
 const LIMITS := [0, 30, 60, 120, 144]
 var revision := GxBindableProperty.new(0)
@@ -44,7 +44,7 @@ func set_options(values: Dictionary, controls: Dictionary) -> void:
 
 
 static func allowed(code: int) -> bool:
-	return (code >= KEY_A and code <= KEY_Z) or (code >= KEY_0 and code <= KEY_9) or code == KEY_SPACE
+	return (code >= KEY_A and code <= KEY_Z) or (code >= KEY_0 and code <= KEY_9) or code == KEY_SPACE or code == KEY_TAB
 
 
 func translated(code: int) -> int:

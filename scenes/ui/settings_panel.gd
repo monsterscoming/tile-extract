@@ -152,14 +152,14 @@ func _show(i: int) -> void:
 		buttons[j].theme_type_variation = &"Action" if j == i else &""
 	for action: String in keys:
 		key_buttons[action].text = OS.get_keycode_string(keys[action])
-	notice.text = ["窗口尺寸仅在窗口模式生效。像素倍率不改变移动和攻击范围。", "音量在应用后生效。", "点击键位后按字母、数字或空格。方向键、Shift、Esc 和 Tab 固定。", "关闭范围高亮后仍会显示机关倒计时。所有选项均不改变回合规则。"][i]
+	notice.text = ["仅窗口模式生效", "应用后生效", "按键后绑定（Tab 仅「背包」可用）", "关闭高亮仍显示机关倒计时"][i]
 
 
 func _capture(action: String) -> void:
 	_show(2)
 	listen = action
 	key_buttons[action].text = "等待按键…"
-	notice.text = "Esc 取消改键。不能与另一动作重复。"
+	notice.text = "Esc 取消 · 不能重复"
 
 
 func _input(event: InputEvent) -> void:
@@ -171,7 +171,7 @@ func _input(event: InputEvent) -> void:
 		if code == KEY_ESCAPE:
 			_show(2)
 		elif not SettingsModel.allowed(code):
-			notice.text = "请选择字母、数字或空格。"
+			notice.text = "请选择字母 / 数字 / 空格 / Tab"
 		elif keys.values().has(code) and keys[listen] != code:
 			notice.text = "该键已用于「%s」，请换一个。" % keys.find_key(code)
 		else:
@@ -194,7 +194,7 @@ func _reset() -> void:
 	values = SettingsModel.DEFAULTS.duplicate()
 	keys = SettingsModel.KEYS.duplicate()
 	_build()
-	notice.text = "已恢复默认草稿，点应用保存或取消返回。"
+	notice.text = "已恢复默认（未保存）"
 
 
 func _cancel() -> void:
@@ -204,6 +204,6 @@ func _cancel() -> void:
 func _apply() -> void:
 	ctrl.send_command(OptionsCommand.new(values, keys))
 	if model.save_error != OK:
-		notice.text = "本次已应用，但写入设置失败：" + error_string(model.save_error)
+		notice.text = "写入失败：" + error_string(model.save_error)
 		return
 	UIManager.pop_panel()

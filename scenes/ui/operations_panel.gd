@@ -1,6 +1,6 @@
 class_name OperationsPanel
 extends Control
-## 部门和特勤处的纯视图；只发出操作意图，由大厅控制器发送 Command。
+## 委托板（任务）和驻地工坊（设施）的纯视图；只发出操作意图，由大厅控制器发送 Command。
 signal action_requested(action: String, id: String)
 
 @export_enum("tasks", "facilities") var page := "tasks"
@@ -28,6 +28,9 @@ func _rebuild() -> void:
 	_category_buttons.clear()
 	_body = Control.new()
 	_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 全屏容器本身不接鼠标：否则它（默认 STOP）会盖住主场景顶栏的四个导航页签和「菜单 Esc」，
+	# 在委托板 / 驻地工坊页时真实鼠标点击切不回其它页（页内按钮/面板是它的子节点，照常响应）。
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
 	if page == "tasks":
 		_tasks()
@@ -72,26 +75,38 @@ func _panel(rect: Rect2) -> Panel:
 
 
 func _tasks() -> void:
-	_label(_body, "部门", Rect2(32, 100, 300, 45), 30)
-	_label(_body, "任务档案  /  接取目标，带着成果归来。", Rect2(130, 109, 720, 30),
-		15, PixelUI.TEXT_SUB)
+	_label(_body, "委托板", Rect2(32, 100, 300, 45), 30)
 	var categories := ["主线", "支线", "委托"]
 	for i: int in range(categories.size()):
 		var kind: String = categories[i]
 		var cat_btn := _button(_body, kind, Rect2(32 + i * 128, 160, 116, 40),
 			_choose_category.bind(kind), kind == _category)
 		_category_buttons[kind] = cat_btn
-	_label(_body, "完成记录  %02d / %02d" % [_base.claimed.size(), OperationsCatalog.TASKS.size()],
+	var tasks := QuestLibrary.all_tasks()
+	_label(_body, "完成记录  %02d / %02d" % [_base.claimed.size(), tasks.size()],
 		Rect2(1000, 164, 245, 30), 14, PixelUI.TEXT_SUB)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(32, 222)
+	scroll.size = Vector2(396, 428)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_body.add_child(scroll)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 10)
+	scroll.add_child(stack)
 	var row := 0
-	for task: Dictionary in OperationsCatalog.TASKS:
+	for task: Dictionary in tasks:
 		if task.kind != _category:
 			continue
 		var id: String = task.id
-		var card := _panel(Rect2(32, 222 + row * 132, 378, 116))
+		var card := Panel.new()
+		card.custom_minimum_size = Vector2(378, 116)
+		stack.add_child(card)
 		_label(card, "%s  /  %s" % [task.department, _base.status(id)],
 			Rect2(18, 12, 340, 24), 13, PixelUI.TEXT_SUB)
-		_label(card, task.title, Rect2(18, 39, 342, 32), 23)
+		var caption := _label(card, task.title, Rect2(18, 39, 342, 32), 23)
+		caption.max_lines_visible = 1
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_label(card, "%d 信用    /    %d / %d" % [task.reward,
 			_base.progress.get(id, 0), task.target], Rect2(18, 78, 340, 24), 14,
 			PixelUI.GOLD)
@@ -111,24 +126,36 @@ func _tasks() -> void:
 		pressed.bg_color = Color(1, 0.922, 0.627, 0.14)
 		hit.add_theme_stylebox_override("pressed", pressed)
 		_task_buttons[id] = hit
+		if selected:
+			scroll.ensure_control_visible.call_deferred(hit)
 		row += 1
-	_label(_body, "行动规则\n接取后开始累计；成功撤离才计入目标。\n委托为一次性订单，完成后留在档案中。",
-		Rect2(34, 524, 370, 110), 14, PixelUI.TEXT_MUTE)
 	var def := OperationsCatalog.task(_selected)
 	if def.is_empty():
 		return
 	var detail := _panel(Rect2(434, 222, 814, 428))
 	_label(detail, "%s  /  %s档案" % [def.department, def.kind],
 		Rect2(32, 24, 500, 28), 14, PixelUI.GOLD_HI)
-	_label(detail, def.title, Rect2(32, 66, 720, 48), 32)
-	_label(detail, def.brief, Rect2(32, 127, 728, 65), 17, PixelUI.TEXT_SUB)
+	var heading := _label(detail, def.title, Rect2(32, 66, 720, 48), 30)
+	heading.max_lines_visible = 1
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	heading.tooltip_text = def.title
+	heading.mouse_filter = Control.MOUSE_FILTER_PASS
+	var story := _label(detail, def.brief, Rect2(32, 124, 728, 74), 17, PixelUI.TEXT_SUB)
+	story.max_lines_visible = 3
+	story.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	story.tooltip_text = def.brief
+	story.mouse_filter = Control.MOUSE_FILTER_PASS
 	var status := _base.status(_selected)
-	var objective: String = def.objective
+	var objective := QuestLibrary.objective(def, int(_base.progress.get(_selected, 0)))
 	if status == "未解锁":
-		objective = "前置任务：" + String(OperationsCatalog.task(def.requires).title)
-	_label(detail, objective, Rect2(32, 211, 730, 32), 18)
+		objective = "前置任务：" + str(OperationsCatalog.task(def.requires).get("title", "缺失的工作票"))
+	var goal := _label(detail, objective, Rect2(32, 204, 730, 50), 17)
+	goal.max_lines_visible = 2
+	goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	goal.tooltip_text = objective
+	goal.mouse_filter = Control.MOUSE_FILTER_PASS
 	var progress := ProgressBar.new()
-	progress.position = Vector2(32, 260)
+	progress.position = Vector2(32, 266)
 	progress.size = Vector2(610, 6)
 	progress.show_percentage = false
 	progress.max_value = int(def.target)
@@ -136,14 +163,19 @@ func _tasks() -> void:
 	detail.add_child(progress)
 	_label(detail, "%d / %d" % [progress.value, def.target], Rect2(660, 247, 110, 30),
 		17, PixelUI.GOLD_HI)
-	_label(detail, "任务报酬\n%d  据点信用" % def.reward,
-		Rect2(32, 316, 360, 70), 17, PixelUI.GOLD)
+	_label(detail, "报酬  %d 信用" % def.reward,
+		Rect2(32, 316, 360, 34), 17, PixelUI.GOLD)
 	var action := ""
 	var button_text := status
 	match status:
 		"可接取":
-			action = "accept"
-			button_text = "接取任务"
+			if String(def.get("kind", "")) == "主线":
+				# 用户裁定：主要任务由局外大厅的电话来电接取；委托板只承担进度追踪 / 撤离指标与领奖双轨。
+				action = ""
+				button_text = "由大厅电话接取"
+			else:
+				action = "accept"
+				button_text = "接取任务"
 		"可领取":
 			action = "claim"
 			button_text = "领取报酬"
@@ -155,13 +187,25 @@ func _tasks() -> void:
 	button.disabled = action.is_empty()
 	if button.disabled:
 		button.tooltip_text = "当前任务状态：%s" % status
+		if String(def.get("kind", "")) == "主线" and status == "可接取":
+			button.tooltip_text = "主线工作由大厅电话来电派活；也可按 C 在通讯录里联系马站长主动询问。"
 	if _base.tracked == _selected:
 		_label(detail, "正在追踪", Rect2(600, 24, 180, 28), 14, PixelUI.GOLD_HI)
 
 
+func focus_task(id: String) -> void:
+	var task := OperationsCatalog.task(id)
+	if task.is_empty():
+		return
+	_category = task.kind
+	_choose_task(id)
+	if _task_buttons.has(id):
+		_task_buttons[id].grab_focus.call_deferred()
+
+
 func _choose_category(category: String) -> void:
 	_category = category
-	for task: Dictionary in OperationsCatalog.TASKS:
+	for task: Dictionary in QuestLibrary.all_tasks():
 		if task.kind == category:
 			_selected = task.id
 			break
@@ -180,38 +224,37 @@ func _choose_task(id: String) -> void:
 
 
 func _facilities() -> void:
-	_label(_body, "特勤处", Rect2(32, 100, 250, 45), 30)
-	_label(_body, "设施建设  /  为每一次归来，准备更好的出发。", Rect2(164, 109, 770, 30),
-		15, PixelUI.TEXT_SUB)
-	_label(_body, "升级后立即扩展仓库，角色属性加成将在下一次出击生效。",
-		Rect2(34, 157, 1100, 30), 14, PixelUI.TEXT_SUB)
+	_label(_body, "驻地工坊", Rect2(32, 100, 250, 45), 30)
+	_label(_body, "升级后下一次出击生效", Rect2(34, 157, 500, 30), 14, PixelUI.TEXT_SUB)
+	# 4 张卡并排（库房 / 体能房 / 供能台 / 保险库）：宽 292、间距 16 → 32 + 4×292 + 3×16 = 1248 对齐右侧
 	for i: int in range(OperationsCatalog.FACILITIES.size()):
 		var def: Dictionary = OperationsCatalog.FACILITIES[i]
 		var id: String = def.id
 		var level := int(_base.levels[id])
-		var card := _panel(Rect2(32 + i * 410, 211, 396, 439))
-		_label(card, def.code, Rect2(24, 16, 348, 24), 12, PixelUI.TEXT_SUB)
+		var card := _panel(Rect2(32 + i * 308, 211, 292, 439))
+		_label(card, def.code, Rect2(20, 16, 252, 24), 12, PixelUI.TEXT_SUB)
 		var diagram := FacilitySchematic.new()
 		diagram.kind = i
 		diagram.level = level
 		diagram.position = Vector2(24, 54)
-		diagram.size = Vector2(348, 112)
+		diagram.size = Vector2(244, 112)
 		diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(diagram)
-		_label(card, def.title, Rect2(24, 182, 260, 34), 26)
-		_label(card, "LV.%02d" % level, Rect2(292, 184, 85, 32), 20, PixelUI.GOLD_HI)
-		_label(card, def.brief, Rect2(24, 230, 348, 47), 15, PixelUI.TEXT_SUB)
-		_label(card, OperationsCatalog.effect(id, level), Rect2(24, 294, 348, 28),
-			17, PixelUI.GOLD_HI)
+		_label(card, def.title, Rect2(20, 182, 160, 34), 26)
+		# 等级用颜色等级表示（绿阶 / 蓝阶 / 紫阶 / 金阶），不用 LV.01–04 数字
+		_label(card, OperationsCatalog.rank_name(level), Rect2(186, 184, 86, 32), 20,
+			OperationsCatalog.rank_color(level))
+		_label(card, OperationsCatalog.effect(id, level), Rect2(20, 240, 252, 26),
+			16, PixelUI.GOLD_HI)
 		var full := level >= OperationsCatalog.MAX_LEVEL
-		_label(card, "已达设施等级上限" if full else "下一级：" + OperationsCatalog.effect(id, level + 1),
-			Rect2(24, 326, 348, 28), 14, PixelUI.TEXT_SUB)
+		_label(card, "已达上限" if full else "下一阶 %s：%s" % [OperationsCatalog.rank_name(level + 1), OperationsCatalog.effect(id, level + 1)],
+			Rect2(20, 276, 252, 48), 14, PixelUI.TEXT_SUB)
 		var cost := _base.upgrade_cost(id)
 		var available := not full and _base.credits >= cost
 		var text := "已满级" if full else "升级设施    %d 信用" % cost
 		if not full and not available:
 			text = "信用不足    %d / %d" % [_base.credits, cost]
-		var button := _button(card, text, Rect2(24, 374, 348, 44),
+		var button := _button(card, text, Rect2(20, 378, 252, 44),
 			action_requested.emit.bind("upgrade", id), available)
 		button.disabled = not available
 		if button.disabled:
@@ -224,6 +267,7 @@ class FacilitySchematic extends Control:
 
 	func _draw() -> void:
 		var ink: Color = PixelUI.CYAN_HI
+		var cx: float = size.x * 0.5
 		draw_rect(Rect2(Vector2.ZERO, size), PixelUI.DARKER)
 		for x: int in range(0, int(size.x), 16):
 			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.51, 0.36, 0.16, 0.22))
@@ -233,17 +277,31 @@ class FacilitySchematic extends Control:
 			0:
 				for x: int in range(3):
 					for y: int in range(2):
-						var r := Rect2(105 + x * 46, 22 + y * 32, 38, 26)
+						var r := Rect2(cx - 67 + x * 46, 22 + y * 32, 38, 26)
 						draw_rect(r, ink, false, 1.5)
 						draw_line(r.position + Vector2(12, 6), r.position + Vector2(26, 6), ink)
 			1:
-				draw_line(Vector2(112, 54), Vector2(236, 54), ink, 5)
-				for x: int in [112, 126, 220, 234]:
+				draw_line(Vector2(cx - 60, 54), Vector2(cx + 64, 54), ink, 5)
+				for x: int in [cx - 60, cx - 46, cx + 48, cx + 62]:
 					draw_rect(Rect2(x, 30, 8, 48), ink, false, 2)
 			2:
-				draw_rect(Rect2(124, 26, 100, 56), ink, false, 2)
-				draw_rect(Rect2(224, 43, 8, 22), ink)
+				draw_rect(Rect2(cx - 48, 26, 100, 56), ink, false, 2)
+				draw_rect(Rect2(cx + 52, 43, 8, 22), ink)
 				for j: int in range(level):
-					draw_rect(Rect2(132 + j * 22, 34, 16, 40), PixelUI.CYAN_SH)
-		for j: int in range(4):
-			draw_rect(Rect2(12 + j * 13, 92, 8, 4), ink if j < level else PixelUI.SOCKET)
+					draw_rect(Rect2(cx - 40 + j * 22, 34, 16, 40), OperationsCatalog.rank_color(j + 1))
+			3:
+				# 保险库：按当前规格画出 1×2 / 2×2 / 2×3 / 3×3 的安全箱格阵
+				var sz: Vector2i = VaultCatalog.size_of(level)
+				var cell: float = 16.0
+				var gap: float = 4.0
+				var total_w: float = sz.x * cell + (sz.x - 1) * gap
+				var total_h: float = sz.y * cell + (sz.y - 1) * gap
+				var ox: float = cx - total_w * 0.5
+				var oy: float = 28.0 + (56.0 - total_h) * 0.5
+				for yy: int in range(sz.y):
+					for xx: int in range(sz.x):
+						draw_rect(Rect2(ox + xx * (cell + gap), oy + yy * (cell + gap), cell, cell), ink, false, 1.5)
+		# 底部等级条：四档用颜色等级上色（绿→蓝→紫→金），未达到的档位留空槽
+		for j: int in range(OperationsCatalog.MAX_LEVEL):
+			var pip: Color = OperationsCatalog.rank_color(j + 1) if j < level else PixelUI.SOCKET
+			draw_rect(Rect2(12 + j * 13, 92, 8, 4), pip)

@@ -25,6 +25,13 @@ func roll_def_ids(tier: String, rng: RandomNumberGenerator) -> Array[String]:
 		if pool.is_empty():
 			continue
 		out.append(pool[rng.randi_range(0, pool.size() - 1)])
+	# 装备掉率（v1.2）：按品质抽完后额外掷一次 gear_chance（百分数），命中则把其中一件替换成随机装备。
+	# 用替换而非追加，保持 count 范围不变；装备掉落只来自配置了 gear_chance 的容器（蓝 8 / 紫 15 / 金 20）。
+	var gear_chance: float = float(container.get("gear_chance", 0.0))
+	if gear_chance > 0.0 and not out.is_empty() and rng.randf() * 100.0 < gear_chance:
+		var gear_pool: Array[String] = LootCatalog.gear_pool()
+		if not gear_pool.is_empty():
+			out[rng.randi_range(0, out.size() - 1)] = gear_pool[rng.randi_range(0, gear_pool.size() - 1)]
 	return out
 
 

@@ -1,7 +1,10 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/start.gd" id="1_start"]
-[ext_resource type="Texture2D" path="res://assets/art/lobby/safehouse.png" id="artbg"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/title.png" id="artbg"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/wordmark.png" id="logo"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/chen_mo_idle.png" id="chen"]
+[ext_resource type="Script" path="res://scenes/ui/hub_stage.gd" id="stage"]
 [ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
 
 [node name="Start" type="Node"]
@@ -18,7 +21,7 @@ grow_vertical = 2
 theme = ExtResource("theme")
 texture_filter = 1
 
-[node name="Background" type="TextureRect" parent="Root"]
+[node name="Background" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -26,51 +29,52 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture_filter = 2
-texture = ExtResource("artbg")
-expand_mode = 1
-stretch_mode = 6
-
-[node name="Shade" type="ColorRect" parent="Root"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.039, 0.035, 0.027, 0.14)
-
-[node name="Accent" type="ColorRect" parent="Root"]
-layout_mode = 1
-offset_left = 102.0
-offset_top = 148.0
-offset_right = 156.0
-offset_bottom = 153.0
-mouse_filter = 2
-color = Color(0.89, 0.698, 0.337, 1)
+script = ExtResource("stage")
+exterior = true
+backdrop = ExtResource("artbg")
+operator_sheet = ExtResource("chen")
+operator_center_x = 0.6875
+operator_feet_y = 0.8333333
+operator_height_ratio = 0.3222222
 
 [node name="Menu" type="VBoxContainer" parent="Root"]
 layout_mode = 1
-offset_left = 100.0
-offset_top = 170.0
-offset_right = 455.0
-offset_bottom = 550.0
+anchor_left = 0.0625
+anchor_top = 0.5
+anchor_right = 0.0625
+anchor_bottom = 0.5
+offset_top = -205.0
+offset_right = 368.0
+offset_bottom = 205.0
+grow_vertical = 2
 theme_override_constants/separation = 10
+
+[node name="Accent" type="ColorRect" parent="Root/Menu"]
+custom_minimum_size = Vector2(52, 4)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+color = Color(0.89, 0.698, 0.337, 1)
 
 [node name="Subtitle" type="Label" parent="Root/Menu"]
 layout_mode = 2
 theme_type_variation = &"Eyebrow"
-text = "С Е К Т О Р    /    0 6"
+theme_override_font_sizes/font_size = 16
+text = "一 九 九 三    /    云 岭"
 
-[node name="Title" type="Label" parent="Root/Menu"]
+[node name="Title" type="TextureRect" parent="Root/Menu"]
+custom_minimum_size = Vector2(368, 104)
 layout_mode = 2
-theme_override_font_sizes/font_size = 70
-text = "雾线撤离"
+mouse_filter = 2
+texture_filter = 1
+texture = ExtResource("logo")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Tagline" type="Label" parent="Root/Menu"]
 layout_mode = 2
 theme_type_variation = &"Caption"
+theme_override_colors/font_color = Color(0.755, 0.809, 0.833, 1)
 text = "四消充能    /    搜集物资    /    限时撤离"
 
 [node name="Gap" type="Control" parent="Root/Menu"]
@@ -101,9 +105,15 @@ text = "退出游戏"
 
 [node name="Version" type="Label" parent="Root"]
 layout_mode = 1
-offset_left = 102.0
-offset_top = 651.0
-offset_right = 742.0
-offset_bottom = 681.0
+anchor_left = 0.0625
+anchor_top = 1.0
+anchor_right = 0.0625
+anchor_bottom = 1.0
+offset_top = -69.0
+offset_right = 600.0
+offset_bottom = -39.0
 theme_type_variation = &"Caption"
-text = "01    /    北岭中继站                                      SECTOR    0.6"
+theme_override_colors/font_color = Color(0.69, 0.75, 0.78, 1)
+theme_override_colors/font_shadow_color = Color(0.015, 0.035, 0.08, 1)
+theme_override_constants/shadow_offset_y = 2
+text = "01    /    云岭矿区家属院                                      一 九 九 三 · 秋"

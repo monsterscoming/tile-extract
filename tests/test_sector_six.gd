@@ -22,12 +22,11 @@ func _run() -> void:
 	var model := a.get_model(BattleModel) as BattleModel
 	var loot := a.get_model(LootModel) as LootModel
 	a.send_command(RigCommand.new())
-	a.send_command(RigCommand.new())
-	_check(stash.item_count() == 6 and rig.current() == Vector3i(0,1,0),"one-time issue")
+	_check(stash.item_count() == 8 and rig.current() == Vector3i(0,1,0) and rig.current_pack() == FieldKit.DEFAULT_PACK,"one-time issue")
 	var uid := int(stash.get_items()[0]["uid"])
 	var old := int(rig.sockets[0].get_items()[0]["uid"])
 	a.send_command(RigCommand.new("stash","armor",uid))
-	_check(stash.item_count() == 6 and rig.current() == Vector3i(0,1,0),"wrong type refused")
+	_check(stash.item_count() == 8 and rig.current() == Vector3i(0,1,0),"wrong type refused")
 	a.send_command(RigCommand.new("stash","weapon",uid))
 	_check(rig.current().x == 1 and not stash.item_by_uid(old).is_empty(),"swap from stash")
 	a.send_command(TakeFromStashCommand.new(old))
@@ -37,10 +36,10 @@ func _run() -> void:
 	_check(rig.current().x == -1 and pack.item_count() == 2,"unequip")
 	a.send_command(RigCommand.new("backpack","weapon",old))
 	var ids := {}
-	for grid: GridModel in [stash,pack,rig.sockets[0],rig.sockets[1],rig.sockets[2]]:
+	for grid: GridModel in [stash,pack,rig.sockets[0],rig.sockets[1],rig.sockets[2],rig.sockets[3]]:
 		for item: Dictionary in grid.get_items():
 			ids[item.uid] = true
-	_check(ids.size() == 9 and pack.item_count() == 1 and stash.item_count() == 5,"nine unique items")
+	_check(ids.size() == 12 and pack.item_count() == 1 and stash.item_count() == 7,"twelve unique items")
 	var room := (load("res://core/data/relay.tres") as RaidRoom).duplicate(true) as RaidRoom
 	room.melee = RaidRoom.OFF
 	room.crossbow = RaidRoom.OFF

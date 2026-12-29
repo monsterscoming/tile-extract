@@ -42,17 +42,21 @@ const ITEMS := {
 	# 绿：基础材料
 	"copper_wire": {"name": "铜线", "tier": "green", "w": 1, "h": 1, "tag": "材料", "value": 25},
 	"tape": {"name": "胶带", "tier": "green", "w": 1, "h": 1, "tag": "消耗品", "value": 20},
+	"smoke_pod": {"name": "烟雾弹", "tier": "green", "w": 1, "h": 1, "tag": "消耗品", "value": 35},
 	"spring": {"name": "弹簧", "tier": "green", "w": 1, "h": 2, "tag": "材料", "value": 40},
 	"fuse": {"name": "保险丝", "tier": "green", "w": 1, "h": 1, "tag": "材料", "value": 30},
 	# 蓝：进阶材料 / 消耗品
 	"molotov": {"name": "燃烧瓶", "tier": "blue", "w": 1, "h": 2, "tag": "消耗品", "value": 60},
 	"scope_lens": {"name": "瞄准镜片", "tier": "blue", "w": 1, "h": 2, "tag": "组件", "value": 90},
 	"ration": {"name": "军粮", "tier": "blue", "w": 1, "h": 1, "tag": "消耗品", "value": 50},
+	"ignite_vial": {"name": "燃素罐", "tier": "blue", "w": 1, "h": 1, "tag": "消耗品", "value": 70},
 	"drill_bit": {"name": "电钻钻头", "tier": "blue", "w": 2, "h": 1, "tag": "材料", "value": 70},
 	# 紫：武器盘 / 关键组件
 	"saw_disk": {"name": "链锯盘", "tier": "purple", "w": 2, "h": 2, "tag": "武器", "value": 150},
 	"afterimage_chip": {"name": "残影芯片", "tier": "purple", "w": 1, "h": 2, "tag": "组件", "value": 140},
 	"ap_mag": {"name": "破甲弹", "tier": "purple", "w": 1, "h": 1, "tag": "消耗品", "value": 110},
+	"cryo_vial": {"name": "冷凝罐", "tier": "purple", "w": 1, "h": 1, "tag": "消耗品", "value": 130},
+	"medkit": {"name": "急救包", "tier": "purple", "w": 1, "h": 1, "tag": "消耗品", "value": 120},
 	"tactical_grip": {"name": "战术握把", "tier": "purple", "w": 2, "h": 1, "tag": "组件", "value": 120},
 	# 金：稀有组件 / 背包
 	"big_pack": {"name": "大背包", "tier": "gold", "w": 2, "h": 2, "tag": "组件", "value": 300},
@@ -69,9 +73,9 @@ const ITEMS := {
 const CONTAINERS := {
 	"white": {"name": "普通箱", "turns": 2, "count": [1, 1], "drops": [{"tier": "white", "weight": 70}, {"tier": "green", "weight": 30}]},
 	"green": {"name": "军用箱", "turns": 4, "count": [1, 2], "drops": [{"tier": "white", "weight": 30}, {"tier": "green", "weight": 50}, {"tier": "blue", "weight": 20}]},
-	"blue": {"name": "精密箱", "turns": 6, "count": [1, 2], "drops": [{"tier": "green", "weight": 30}, {"tier": "blue", "weight": 50}, {"tier": "purple", "weight": 20}]},
-	"purple": {"name": "加密箱", "turns": 8, "count": [2, 2], "drops": [{"tier": "blue", "weight": 40}, {"tier": "purple", "weight": 45}, {"tier": "gold", "weight": 15}]},
-	"gold": {"name": "首领箱", "turns": 10, "count": [2, 3], "drops": [{"tier": "purple", "weight": 40}, {"tier": "gold", "weight": 45}, {"tier": "red", "weight": 15}]},
+	"blue": {"name": "精密箱", "turns": 6, "count": [1, 2], "drops": [{"tier": "green", "weight": 30}, {"tier": "blue", "weight": 50}, {"tier": "purple", "weight": 20}], "gear_chance": 8},
+	"purple": {"name": "加密箱", "turns": 8, "count": [2, 2], "drops": [{"tier": "blue", "weight": 40}, {"tier": "purple", "weight": 45}, {"tier": "gold", "weight": 15}], "gear_chance": 15},
+	"gold": {"name": "首领箱", "turns": 10, "count": [2, 3], "drops": [{"tier": "purple", "weight": 40}, {"tier": "gold", "weight": 45}, {"tier": "red", "weight": 15}], "gear_chance": 20},
 	# 死亡宝箱：敌人倒下后留在原地、可以在战斗中搜索的容器（不进主场景的 5 个常驻容器档位）
 	"corpse": {"name": "死亡宝箱", "turns": 2, "count": [1, 2], "drops": [{"tier": "white", "weight": 40}, {"tier": "green", "weight": 45}, {"tier": "blue", "weight": 15}]},
 }
@@ -82,7 +86,7 @@ static func item_def(def_id: String) -> Dictionary:
 	var slot := FieldKit.lookup(def_id)
 	if slot.x >= 0:
 		var gear: Dictionary = FieldKit.GEAR[slot.x][slot.y]
-		return {"name":gear["name"], "tag":FieldKit.SLOTS[slot.x], "desc":gear["desc"], "tier":["gold","white","green"][slot.x], "w":1, "h":1, "value":0}
+		return {"name":gear["name"], "tag":FieldKit.SLOTS[slot.x], "desc":gear["desc"], "tier":FieldKit.tier_of(slot), "w":1, "h":1, "value":0}
 	var def: Variant = ITEMS.get(def_id, null)
 	if def is Dictionary:
 		return def
@@ -123,6 +127,15 @@ static func items_of_tier(tier: String) -> Array[String]:
 	return out
 
 
+## 装备掉落池：FieldKit 全部 12 件（主武器 / 护具 / 核心 / 背包各 3），def_id 为 kit_*。
+static func gear_pool() -> Array[String]:
+	var out: Array[String] = []
+	for i: int in range(FieldKit.GEAR.size()):
+		for j: int in range(FieldKit.GEAR[i].size()):
+			out.append(FieldKit.item_id(i, j))
+	return out
+
+
 ## 占格尺寸（单位：格）；rotated = true 时宽高互换。未知物品返回 (0,0)。
 static func item_size(def_id: String, rotated: bool = false) -> Vector2i:
 	var def: Dictionary = item_def(def_id)
@@ -135,6 +148,6 @@ static func item_size(def_id: String, rotated: bool = false) -> Vector2i:
 	return Vector2i(w, h)
 
 
-## 物品图标路径约定：32×32 像素 PNG，缺图时界面回落为品质色方块。
+## 物品图标路径约定：统一 Aseprite 物件切片，缺图时由表现层回退。
 static func icon_path(def_id: String) -> String:
-	return "res://assets/icons/items/%s.png" % def_id
+	return "res://assets/art/yunling/inventory/%s.png" % def_id

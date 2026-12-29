@@ -273,6 +273,11 @@ func _t_roll_tiers_are_bounded() -> int:
 				var def: Dictionary = LootCatalog.item_def(def_id)
 				if def.is_empty():
 					return _fail("rolled unknown item '%s'" % def_id)
+				if def_id.begins_with("kit_"):
+					# v1.2 装备掉率：只有配置了 gear_chance 的容器能掉装备（替换掉原品质池的一件）
+					if float(container.get("gear_chance", 0.0)) <= 0.0:
+						return _fail("container '%s' rolled gear '%s' without gear_chance" % [tier, def_id])
+					continue
 				if not allowed.has(String(def.get("tier", ""))):
 					return _fail("container '%s' rolled a forbidden tier '%s'" % [tier, String(def.get("tier", ""))])
 	return 0

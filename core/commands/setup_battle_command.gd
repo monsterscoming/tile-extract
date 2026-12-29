@@ -24,43 +24,35 @@ func _on_execute() -> void:
 	if _room != null and not _room.problem().is_empty():
 		push_warning(_room.problem())
 		return
-	var def: Dictionary = _room.definition() if _room != null else BattleCatalog.level(_level_id)
+	var orders := get_model(OperationsModel) as OperationsModel if _room != null else null
+	var deployment := QuestLayers.compose(_room, orders)
+	var effective: RaidRoom = deployment.room
+	var def: Dictionary = effective.definition() if effective != null else BattleCatalog.level(_level_id)
 	if def.is_empty():
 		push_warning("SetupBattleCommand: unknown level '%s'" % _level_id)
 		return
+	model.start_orders(deployment)
 	var w: int = int(def.get("w", 0))
 	var h: int = int(def.get("h", 0))
+	# 新一局外勤：重置电话局内触发节流；若上局结算或切场景时还开着电话，先收起模型会话（0 回合）。
+	var phone := get_model(PhoneModel) as PhoneModel
+	if phone != null:
+		if phone.state == PhoneModel.STATE_ACTIVE:
+			var phone_system := get_system(PhoneSystem) as PhoneSystem
+			var title := "外勤通讯"
+			if phone_system != null:
+				title = String(phone_system.call_def(phone.call_id).get("title", title))
+			phone.push_inbox(phone.call_id, phone.contact_id, phone.node_id, title)
+		phone.clear_session()
+		phone.reset_raid_session()
 	model.begin_level(_room.title if _room != null else _level_id, w, h)
+	# 重新出击 / 重置：清掉上一局留下的副本上下文（主图快照等）
+	model.clear_sub_context()
 	# 上一局留下的死亡宝箱容器一并清掉（主场景常驻容器 id 0..4 不受影响）
 	var loot_model := get_model(LootModel) as LootModel
 	if loot_model != null:
 		loot_model.remove_containers_from(BattleModel.CHEST_CONTAINER_BASE)
-	var cells_raw: Variant = def.get("cells", null)
-	if cells_raw is Array:
-		var cells: Array = cells_raw
-		# 传送门色块按行序两两配对：第 1、2 个门格一对（pair 0），第 3、4 个一对（pair 1）…
-		var portal_seq: int = 0
-		for y: int in range(mini(h, cells.size())):
-			var row: String = String(cells[y])
-			for x: int in range(mini(w, row.length())):
-				var pos := Vector2i(x, y)
-				var glyph: String = row.substr(x, 1)
-				if BattleModel.GRAVITY_PULL.has(glyph):
-					model.add_gravity_wall(pos, glyph)
-					continue
-				if glyph == "#":
-					model.add_wall(pos)
-					continue
-				var color: String = BattleCatalog.tile_color_for(glyph)
-				if color == "":
-					continue
-				if BattleCatalog.is_penalty_glyph(glyph):
-					model.add_penalty_tile(pos, color)
-				elif BattleCatalog.is_portal_glyph(glyph):
-					model.add_portal_tile(pos, color, portal_seq / 2)
-					portal_seq += 1
-				else:
-					model.set_charge(pos, color)
+	system.build_tiles(model, def)
 	var pl_raw: Variant = def.get("player", null)
 	if pl_raw is Array:
 		var pl: Array = pl_raw
@@ -71,31 +63,18 @@ func _on_execute() -> void:
 	model.set_player_hp(100)
 	model.set_energy(0)
 	model.set_equipped("")
-	var enemies_raw: Variant = def.get("enemies", null)
-	if enemies_raw is Array:
-		var enemies: Array = enemies_raw
-		for e: Dictionary in enemies:
-			var kind: String = String(e.get("type", "melee"))
-			var edef: Dictionary = BattleCatalog.enemy(kind)
-			if edef.is_empty():
-				continue
-			model.add_enemy(
-				kind,
-				Vector2i(int(e.get("x", 0)), int(e.get("y", 0))),
-				int(edef.get("hp", 10)),
-				int(edef.get("period", 2)),
-			)
+	system.spawn_units(model, def)
 	if _room != null:
 		var pack := get_model(BackpackModel) as BackpackModel
 		var items: Array[Dictionary] = []
 		if pack != null:
 			items = pack.get_items()
-		model.configure_raid(_room, items)
+		model.configure_raid(effective, items)
 		send_event(RaidPreparedEvent.new())
 		system.sync_death_chests(model, loot_model)
 	system.compute_intents(model)
 	_bring_loadout(model)
-	send_event(BattleLogEvent.create("进入战斗：%d×%d 房间，%d 个敌人。方向键/WASD 移动（朝敌人方向走即攻击），1-4 用补给，E 搜索附近死亡宝箱。" % [w, h, model.enemy_count()], "info"))
+	send_event(BattleLogEvent.create("进入战斗：%d×%d，%d 个敌人" % [w, h, model.enemy_count()], "info"))
 
 
 func _bring_loadout(model: BattleModel) -> void:

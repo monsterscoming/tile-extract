@@ -22,7 +22,7 @@ terrain = "############^^^^############################################
 ####opp###############opb##############bop##########opb#####
 #booboppopobpbo##opbopbopbopbo##opbopbopbopbop##pbopbopboob#
 #pbbpbobbopbopb##bobbboboobbpo##obbpoppobbopoo##oppopboppop#
-#obbbpbpoboppob##pb##bopbopbob##ppopo##bppbopb##bopbo##opbo#
+#obbbpLLoboppob##pb##bopbopbob##ppopo##bppbopb##bopbo##opbo#
 #bppbboboobopbo##op##pbppboobopbopbob##popppop##pbopb##boob#
 #pboppopbppboob##bb##opboppopbopbopbo##opbopbbpbopbopbopbop#
 <opoooboobobpop##pb##popbopboppbpbopb##bopbppbppboppopbopbo#
@@ -34,8 +34,8 @@ terrain = "############^^^^############################################
 #opbopoppbopboo##pbopoopbopbop##bpopbopbopbobp##oopbppbopbo>
 #popoopbopbopbo##ppboppbpbopbo##opboppPppopbop##ppopbopbppb>
 #obopbopbopbopp##bopbopooppopb##boopoobopbopbobboopopbopbob>
-#opbopbb1bbpoopooppopbbpbobobpboppobooobopbopbopbopboobopbo#
-#bbpbopbopPppoopoopbopboppobbopbopbopbopbo#bopbopb#####bopb#
+#opbo~~~1bbpoopooppopbbpbobobpboppobooobopbopbopbopboobopbo#
+#bbpbopbopPppoopoopbop%%%pobbopbopbopbopbo#bopbopb#####bopb#
 #ppoobopbopbopbobbopboBbopbopbbpbopbbobobb#pbo##pp#####pbop#
 #oo######bbbbpp##pbopbbpbobpPp##bbopoppbpp#opb##booooppoppo#
 #bo######pbobbo##pp#######opbo##opbopbopbb#bop##bbopbobbbpb#
@@ -50,6 +50,11 @@ melee = Vector2i(-1, -1)
 crossbow = Vector2i(-1, -1)
 turn_limit = 190
 exit_turns = 3
+turn_pickups = 4
+weather = "rain"
+sub_portals = {
+Vector2i(7, 28): "res://core/data/sunk_hold.tres"
+}
 cache_tier = "white"
 regions = {
 Vector2i(6, 28): "沉船滩",
@@ -61,6 +66,17 @@ Vector2i(23, 29): "锈港",
 Vector2i(41, 29): "南岸仓",
 Vector2i(42, 13): "警戒区",
 Vector2i(54, 6): "信号台"
+}
+region_biomes = {
+Vector2i(6, 28): "wetland",
+Vector2i(7, 16): "furnace",
+Vector2i(8, 6): "outpost",
+Vector2i(22, 5): "mine",
+Vector2i(24, 18): "furnace",
+Vector2i(23, 29): "wetland",
+Vector2i(41, 29): "mine",
+Vector2i(42, 13): "outpost",
+Vector2i(54, 6): "outpost"
 }
 points = {
 Vector2i(8, 28): "teeth",
@@ -103,5 +119,7 @@ Vector2i(24, 21): "spike",
 Vector2i(34, 17): "power",
 Vector2i(43, 18): "spike",
 Vector2i(48, 7): "spike",
-Vector2i(52, 14): "power"
+Vector2i(52, 14): "power",
+Vector2i(9, 24): "scavenger",
+Vector2i(22, 22): "scavenger"
 }

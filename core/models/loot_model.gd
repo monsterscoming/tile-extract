@@ -158,6 +158,53 @@ func remove_containers_from(min_id: int) -> void:
 		_bump()
 
 
+## 捕获所有容器状态（主图进副本前存快照；退出时原样恢复）。_next_uid 不进快照——道具 uid 保持单调递增，
+## 避免副本里新捡的物品（已进背包）与恢复后的新 uid 撞车。
+func capture_raid_snapshot() -> Dictionary:
+	var containers: Array[Dictionary] = []
+	for container: Dictionary in _containers:
+		var grid: GridModel = get_loot_grid(int(container.get("id", -1)))
+		containers.append({
+			"id": int(container.get("id", 0)),
+			"tier": String(container.get("tier", "")),
+			"total": int(container.get("total", 0)),
+			"done": int(container.get("done", 0)),
+			"searched": bool(container.get("searched", false)),
+			"items": grid.get_items() if grid != null else [],
+		})
+	return {"containers": containers, "turns_used": turns_used, "active": int(active_container_id.get_value())}
+
+
+## 用快照替换当前全部容器（进度 / 是否搜完 / 格子里的物品）；active_container_id 复位到快照值。
+func restore_raid_snapshot(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	_containers.clear()
+	var raw_list: Variant = snap.get("containers", [])
+	if raw_list is Array:
+		for raw: Variant in raw_list:
+			if not (raw is Dictionary):
+				continue
+			var entry: Dictionary = raw
+			var grid := GridModel.new()
+			var raw_items: Variant = entry.get("items", [])
+			if raw_items is Array:
+				for item: Variant in raw_items:
+					if item is Dictionary:
+						grid.add_item(item)
+			_containers.append({
+				"id": int(entry.get("id", -1)),
+				"tier": String(entry.get("tier", "")),
+				"total": int(entry.get("total", 0)),
+				"done": int(entry.get("done", 0)),
+				"searched": bool(entry.get("searched", false)),
+				"grid": grid,
+			})
+	turns_used = int(snap.get("turns_used", 0))
+	active_container_id.set_value(int(snap.get("active", -1)))
+	_bump()
+
+
 func _find(id: int) -> Dictionary:
 	for container: Dictionary in _containers:
 		if int(container.get("id", -1)) == id:

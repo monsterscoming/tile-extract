@@ -80,5 +80,5 @@ unique_name_in_owner = true
 layout_mode = 2
 visible = false
 theme_type_variation = &"Muted"
-text = "M 查看地图与状态    /    E 搜索    /    F 撤离"
+text = "M 地图  ·  Tab 背包  ·  Esc 返回"
 

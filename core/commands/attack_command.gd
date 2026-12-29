@@ -43,17 +43,44 @@ func _on_execute() -> void:
 	var targets: Array[Dictionary] = []
 	for c: Vector2i in cells:
 		var enemy: Dictionary = model.enemy_at(c)
-		if enemy.is_empty():
+		if not enemy.is_empty():
+			hit_any = true
+			var eid: int = int(enemy.get("id", -1))
+			var def: Dictionary = BattleCatalog.unit_def(String(enemy.get("type", "")))
+			var killed: bool = model.damage_enemy(eid, damage)
+			targets.append({"enemy_id": eid, "cell": c, "damage": damage, "killed": killed})
+			if killed:
+				send_event(BattleLogEvent.create("击杀 %s！" % String(def.get("name", "敌人")), "kill"))
+			elif not system.check_neutral_flee(model, eid):
+				send_event(BattleLogEvent.create("命中 %s：-%d（剩 %d）" % [String(def.get("name", "敌人")), damage, int(model.enemy_by_id(eid).get("hp", 0))], "hit"))
+			else:
+				send_event(BattleLogEvent.create("%s 逃走了。" % String(def.get("name", "敌人")), "info"))
+				targets[targets.size() - 1]["fled"] = true
+			continue
+		# 中立者（和平状态）：打到它就激怒它 + pack_radius 内同类一起转敌对（群体仇恨）
+		var neutral: Dictionary = model.neutral_at(c)
+		if neutral.is_empty():
 			continue
 		hit_any = true
-		var eid: int = int(enemy.get("id", -1))
-		var def: Dictionary = BattleCatalog.enemy(String(enemy.get("type", "")))
-		var killed: bool = model.damage_enemy(eid, damage)
-		targets.append({"enemy_id": eid, "cell": c, "damage": damage, "killed": killed})
-		if killed:
-			send_event(BattleLogEvent.create("击杀 %s！" % String(def.get("name", "敌人")), "kill"))
+		var nid: int = int(neutral.get("id", -1))
+		var ndef: Dictionary = NeutralCatalog.neutral(String(neutral.get("type", "")))
+		var nname: String = String(ndef.get("name", "中立者"))
+		var nkilled: bool = model.damage_neutral(nid, damage)
+		var fx_id: int = nid
+		if nkilled:
+			var pack_killed: Array[Dictionary] = system.provoke_pack(model, c, int(ndef.get("pack_radius", 0)))
+			send_event(BattleLogEvent.create("击杀 %s！" % nname, "kill"))
+			if not pack_killed.is_empty():
+				send_event(BattleLogEvent.create("附近 %d 个%s 的同类被激怒！" % [pack_killed.size(), nname], "provoke"))
 		else:
-			send_event(BattleLogEvent.create("命中 %s：-%d（剩 %d）" % [String(def.get("name", "敌人")), damage, int(model.enemy_by_id(eid).get("hp", 0))], "hit"))
+			var provoked: Array[Dictionary] = system.provoke_neutral(model, nid)
+			var converted: Dictionary = model.enemy_by_origin(nid)
+			if not converted.is_empty():
+				fx_id = int(converted.get("id", nid))
+			send_event(BattleLogEvent.create("命中 %s：-%d —— 它被激怒了！（同类 %d 个加入）" % [nname, damage, maxi(0, provoked.size() - 1)], "hit"))
+			if provoked.size() > 1:
+				send_event(BattleLogEvent.create("%s 的同类围了上来：共 %d 个。" % [nname, provoked.size()], "provoke"))
+		targets.append({"enemy_id": fx_id, "cell": c, "damage": damage, "killed": nkilled, "neutral": not nkilled})
 	if not hit_any:
 		send_event(BattleLogEvent.create("%s 挥空（攻击范围内没有敌人）。" % String(weapon.get("name", "")), "miss"))
 	# 攻击会惊动附近休眠的敌人：被打到的敌人必定警觉（damage_enemy），触发范围内没被打到的也会发现玩家；
@@ -86,7 +113,7 @@ func _on_execute() -> void:
 
 func _emit_alert_logs(woken: Array[Dictionary]) -> void:
 	for entry: Dictionary in woken:
-		var def: Dictionary = BattleCatalog.enemy(String(entry.get("type", "")))
+		var def: Dictionary = BattleCatalog.unit_def(String(entry.get("type", "")))
 		send_event(BattleLogEvent.create("%s 发现了你！" % String(def.get("name", "敌人")), "alert"))
 
 

@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scenes/ui/battle_board_view.gd" id="2_board"]
 [ext_resource type="Script" path="res://scenes/ui/search_ring.gd" id="3_ring"]
 [ext_resource type="Script" path="res://scenes/ui/grid_view.gd" id="4_grid"]
-[ext_resource type="Texture2D" path="res://assets/art/sector32/station.png" id="artbg"]
+[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/title.png" id="artbg"]
 [ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
 [ext_resource type="Resource" path="res://assets/art/field.tres" id="skin"]
 [ext_resource type="Script" path="res://scenes/ui/quick_bar.gd" id="quickbar"]
@@ -18,19 +18,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/fail.wav" id="sfx_fail"]
 
 [ext_resource type="Script" path="res://scenes/ui/field_chart.gd" id="chart"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/panel_window.png" id="t_panel"]
-[ext_resource type="Script" path="res://scenes/ui/vital_bar.gd" id="vital"]
-
-[sub_resource type="StyleBoxTexture" id="HudPanel"]
-content_margin_left = 14.0
-content_margin_top = 8.0
-content_margin_right = 14.0
-content_margin_bottom = 8.0
-texture = ExtResource("t_panel")
-texture_margin_left = 6.0
-texture_margin_top = 6.0
-texture_margin_right = 6.0
-texture_margin_bottom = 6.0
+[ext_resource type="Script" path="res://scenes/ui/raid_hud.gd" id="hud"]
 
 [node name="Battle" type="Node"]
 script = ExtResource("1_battle")
@@ -72,7 +60,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.04, 0.035, 0.024, 0.85)
+color = Color(0.027, 0.054, 0.093, 0.79)
 
 [node name="Board" type="Control" parent="Root"]
 unique_name_in_owner = true
@@ -96,199 +84,22 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-
-[node name="HudInfo" type="PanelContainer" parent="Root/Hud"]
-layout_mode = 1
-offset_left = 18.0
-offset_top = 16.0
-offset_right = 386.0
-offset_bottom = 92.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("HudPanel")
-
-[node name="HudInfoBox" type="VBoxContainer" parent="Root/Hud/HudInfo"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="HudArea" type="Label" parent="Root/Hud/HudInfo/HudInfoBox"]
-unique_name_in_owner = true
-theme_type_variation = &"PanelTitle"
-layout_mode = 2
-text = "北岭中继站"
-
-[node name="HudWeapon" type="Label" parent="Root/Hud/HudInfo/HudInfoBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Caption"
-layout_mode = 2
-text = "武器：无"
-
-[node name="HudTurnPanel" type="PanelContainer" parent="Root/Hud"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -136.0
-offset_top = 10.0
-offset_right = 136.0
-offset_bottom = 96.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("HudPanel")
-
-[node name="HudTurnBox" type="VBoxContainer" parent="Root/Hud/HudTurnPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="HudTurn" type="Label" parent="Root/Hud/HudTurnPanel/HudTurnBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Title"
-layout_mode = 2
-text = "剩余 55 回合"
-horizontal_alignment = 1
-
-[node name="HudPhase" type="Label" parent="Root/Hud/HudTurnPanel/HudTurnBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Caption"
-layout_mode = 2
-text = "回合 0 / 55  ·  你的回合"
-horizontal_alignment = 1
-
-[node name="HudExtract" type="Label" parent="Root/Hud/HudTurnPanel/HudTurnBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Accent"
-layout_mode = 2
-text = ""
-horizontal_alignment = 1
-
-[node name="HudVitals" type="PanelContainer" parent="Root/Hud"]
-layout_mode = 1
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = -118.0
-offset_right = 250.0
-offset_bottom = -20.0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("HudPanel")
-
-[node name="HudVitalsBox" type="VBoxContainer" parent="Root/Hud/HudVitals"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 2
-
-[node name="HudHp" type="Label" parent="Root/Hud/HudVitals/HudVitalsBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "生命 100 / 100"
-
-[node name="HealthBar" type="Control" parent="Root/Hud/HudVitals/HudVitalsBox"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 8)
-mouse_filter = 2
-script = ExtResource("vital")
-kind = "hp"
-segments = 5
-bar_height = 8
-
-[node name="HudEnergy" type="Label" parent="Root/Hud/HudVitals/HudVitalsBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "能量 0 / 10"
-
-[node name="EnergyBar" type="Control" parent="Root/Hud/HudVitals/HudVitalsBox"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 8)
-mouse_filter = 2
-script = ExtResource("vital")
-kind = "energy"
-segments = 10
-bar_height = 8
-
-[node name="HudQuickTitle" type="Label" parent="Root/Hud"]
-unique_name_in_owner = true
-theme_type_variation = &"Muted"
-layout_mode = 1
-anchor_left = 0.5
-anchor_right = 0.5
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = -300.0
-offset_top = -92.0
-offset_right = -140.0
-offset_bottom = -32.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-text = "快捷补给"
-horizontal_alignment = 2
-vertical_alignment = 1
+mouse_filter = 1
+script = ExtResource("hud")
 
 [node name="HudQuickBar" type="Control" parent="Root/Hud"]
 unique_name_in_owner = true
 layout_mode = 1
-anchor_left = 0.5
-anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = -132.0
-offset_top = -92.0
-offset_right = 132.0
-offset_bottom = -32.0
-grow_horizontal = 2
+offset_left = 18.0
+offset_top = -72.0
+offset_right = 214.0
+offset_bottom = -18.0
 grow_vertical = 0
 script = ExtResource("quickbar")
+field_strip = true
 art = ExtResource("skin")
-
-[node name="TaskTracker" type="PanelContainer" parent="Root/Hud"]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -308.0
-offset_top = 16.0
-offset_right = -18.0
-offset_bottom = 90.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("HudPanel")
-
-[node name="TaskBox" type="VBoxContainer" parent="Root/Hud/TaskTracker"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="FieldTaskTitle" type="Label" parent="Root/Hud/TaskTracker/TaskBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Accent"
-layout_mode = 2
-text = "追踪任务"
-
-[node name="FieldTaskObjective" type="Label" parent="Root/Hud/TaskTracker/TaskBox"]
-unique_name_in_owner = true
-theme_type_variation = &"Muted"
-layout_mode = 2
-autowrap_mode = 3
-text = "撤离后回传任务进展"
-
-[node name="FieldKeys" type="Label" parent="Root/Hud"]
-unique_name_in_owner = true
-theme_type_variation = &"Muted"
-layout_mode = 1
-anchor_left = 1.0
-anchor_right = 1.0
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = -290.0
-offset_top = -53.0
-offset_right = -24.0
-offset_bottom = -22.0
-horizontal_alignment = 2
-mouse_filter = 2
-text = "M  地图    /    Esc  菜单"
 
 [node name="Atlas" type="ColorRect" parent="Root"]
 unique_name_in_owner = true
@@ -299,91 +110,140 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 visible = false
-color = Color(0.039, 0.035, 0.027, 1)
+color = Color(0.055, 0.09, 0.125, 1)
 
 [node name="AreaTitle" type="Label" parent="Root/Atlas"]
 unique_name_in_owner = true
-theme_type_variation = &"Display"
+theme_type_variation = &"Section"
 layout_mode = 1
-offset_left = 84.0
-offset_top = 42.0
-offset_right = 1104.0
-offset_bottom = 87.0
-text = "区域地图"
+anchor_right = 1.0
+offset_left = 44.0
+offset_top = 31.0
+offset_right = -210.0
+offset_bottom = 75.0
+text_overrun_behavior = 3
 
 [node name="CloseMap" type="Button" parent="Root/Atlas"]
 unique_name_in_owner = true
 layout_mode = 1
-offset_left = 1056.0
-offset_top = 43.0
-offset_right = 1196.0
-offset_bottom = 83.0
-text = "收起    M"
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -184.0
+offset_top = 29.0
+offset_right = -44.0
+offset_bottom = 71.0
 
 [node name="Chart" type="Control" parent="Root/Atlas"]
 unique_name_in_owner = true
 layout_mode = 1
-offset_left = 84.0
-offset_top = 104.0
-offset_right = 1196.0
-offset_bottom = 535.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = 92.0
+offset_right = -428.0
+offset_bottom = -162.0
 script = ExtResource("chart")
 
 [node name="Legend" type="Label" parent="Root/Atlas"]
 unique_name_in_owner = true
 theme_type_variation = &"Caption"
 layout_mode = 1
-offset_left = 84.0
-offset_top = 542.0
-offset_right = 1196.0
-offset_bottom = 576.0
-text = "白点  自身       绿点  撤离       金点  箱子       青色  医疗       蓝色  蓄能       红色  陷阱"
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = -150.0
+offset_right = -428.0
+offset_bottom = -120.0
+text = "白 自身  ·  绿 撤离  ·  金 箱子  ·  青 医疗  ·  蓝 蓄能  ·  红 陷阱"
 
-[node name="Readout" type="HBoxContainer" parent="Root/Atlas"]
+[node name="FieldNotes" type="ScrollContainer" parent="Root/Atlas"]
 unique_name_in_owner = true
 layout_mode = 1
-offset_left = 84.0
-offset_top = 593.0
-offset_right = 1194.0
-offset_bottom = 634.0
-theme_override_constants/separation = 28
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -396.0
+offset_top = 92.0
+offset_right = -44.0
+offset_bottom = -44.0
+horizontal_scroll_mode = 0
 
-[node name="TurnLabel" type="Label" parent="Root/Atlas/Readout"]
+[node name="Readout" type="VBoxContainer" parent="Root/Atlas/FieldNotes"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "TurnLabel"
+size_flags_horizontal = 3
+theme_override_constants/separation = 11
 
-[node name="HpLabel" type="Label" parent="Root/Atlas/Readout"]
+[node name="TaskTracker" type="VBoxContainer" parent="Root/Atlas/FieldNotes/Readout"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "HpLabel"
+theme_override_constants/separation = 6
 
-[node name="EnergyLabel" type="Label" parent="Root/Atlas/Readout"]
+[node name="FieldTaskTitle" type="Label" parent="Root/Atlas/FieldNotes/Readout/TaskTracker"]
+unique_name_in_owner = true
+theme_type_variation = &"Accent"
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="FieldTaskObjective" type="Label" parent="Root/Atlas/FieldNotes/Readout/TaskTracker"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "EnergyLabel"
+autowrap_mode = 3
 
-[node name="WeaponLabel" type="Label" parent="Root/Atlas/Readout"]
+[node name="Conditions" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "WeaponLabel"
+theme_override_colors/font_color = Color(0.73, 0.83, 0.89, 1)
+autowrap_mode = 3
 
-[node name="LoadoutLabel" type="Label" parent="Root/Atlas/Readout"]
+[node name="ExitNotes" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "LoadoutLabel"
+theme_type_variation = &"Accent"
+autowrap_mode = 3
+
+[node name="TurnLabel" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="HpLabel" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EnergyLabel" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="WeaponLabel" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="LoadoutLabel" type="Label" parent="Root/Atlas/FieldNotes/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
 
 [node name="MapKeys" type="Label" parent="Root/Atlas"]
 unique_name_in_owner = true
 theme_type_variation = &"Caption"
 layout_mode = 1
-offset_left = 84.0
-offset_top = 653.0
-offset_right = 1194.0
-offset_bottom = 685.0
-text = "WASD 移动与撞敌    /    Shift + 方向 原地攻击    /    E 搜索    /    1 2 3 4 补给    /    F 撤离    /    Esc 暂停"
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = -99.0
+offset_right = -428.0
+offset_bottom = -30.0
+autowrap_mode = 3
 
 [node name="ChestSearchTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 0.45
+
+[node name="ExtractTimer" type="Timer" parent="."]
 unique_name_in_owner = true
 wait_time = 0.45
 
@@ -441,12 +301,12 @@ theme_override_constants/separation = 8
 [node name="ChestCloseButton" type="Button" parent="Root/ChestPanel/ChestBox/ChestActions"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "关闭（E）"
+text = "关闭"
 
 [node name="NextBox" type="Button" parent="Root/ChestPanel/ChestBox/ChestActions"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Tab  切换箱子"
+text = "切换"
 
 [node name="ChestStatus" type="Label" parent="Root/ChestPanel/ChestBox"]
 unique_name_in_owner = true
@@ -474,7 +334,7 @@ theme_override_constants/separation = 8
 [node name="BackpackTitle" type="Label" parent="Root/ChestBackpackWindow/BackpackBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "随身背包    /    拖动时按 R 旋转"
+text = "随身背包"
 
 [node name="BackpackGrid" type="Control" parent="Root/ChestBackpackWindow/BackpackBox"]
 unique_name_in_owner = true

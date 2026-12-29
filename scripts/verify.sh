@@ -37,6 +37,9 @@ import_code=$?
 if [ "$import_code" -ne 0 ]; then
 	fail "--import exited $import_code"
 	echo "$import_out"
+elif printf '%s' "$import_out" | grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Compile Error' >/dev/null; then
+	fail "--import contained errors despite exit 0"
+	echo "$import_out"
 fi
 
 # --- Criterion 2: startup must be clean ------------------------------------

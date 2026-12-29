@@ -1,7 +1,50 @@
 @tool
 class_name FieldArt
 extends Resource
-## 全场共享的贴图槽。拖入 Texture2D 即可替换。清空战斗图标时回退至文字或几何图形。
+## 原贴图槽仍接受任意 Texture2D。扩展纹样共用 32px 图集，也可按名单独替换。
+
+const DETAIL_CELLS := {
+	"spent": 3, "ripple": 7, "window": 9, "lamp": 10, "pipe": 11, "ivy": 12,
+	"cold_pool": 13, "warm_pool": 14, "drain": 15,
+	"water": 32, "swamp": 33, "lava": 34, "ice": 35, "steam": 36, "fire": 37,
+	"lock": 40, "anger": 41, "idle": 42, "stagger": 43, "sold": 44,
+	"hazard": 45, "sleep": 46, "talk": 47,
+}
+
+@export_group("云岭夜班")
+@export var night_sheet: Texture2D:
+	set(value):
+		night_sheet = value
+		_details.clear()
+		emit_changed()
+@export var detail_overrides: Dictionary = {}:
+	set(value):
+		detail_overrides = value
+		emit_changed()
+@export var scavenger: Texture2D:
+	set(value):
+		scavenger = value
+		emit_changed()
+@export var sub_portal: Texture2D:
+	set(value):
+		sub_portal = value
+		emit_changed()
+@export var portal: Texture2D:
+	set(value):
+		portal = value
+		emit_changed()
+@export var time_can: Texture2D:
+	set(value):
+		time_can = value
+		emit_changed()
+@export var quest_item: Texture2D:
+	set(value):
+		quest_item = value
+		emit_changed()
+@export var quest_target: Texture2D:
+	set(value):
+		quest_target = value
+		emit_changed()
 
 @export_group("棋盘")
 @export var wall: Texture2D:
@@ -80,6 +123,10 @@ extends Resource
 	set(value):
 		copper_wire = value
 		emit_changed()
+@export var cryo_vial: Texture2D:
+	set(value):
+		cryo_vial = value
+		emit_changed()
 @export var drill_bit: Texture2D:
 	set(value):
 		drill_bit = value
@@ -92,9 +139,17 @@ extends Resource
 	set(value):
 		gear = value
 		emit_changed()
+@export var ignite_vial: Texture2D:
+	set(value):
+		ignite_vial = value
+		emit_changed()
 @export var kings_crown: Texture2D:
 	set(value):
 		kings_crown = value
+		emit_changed()
+@export var medkit: Texture2D:
+	set(value):
+		medkit = value
 		emit_changed()
 @export var molotov: Texture2D:
 	set(value):
@@ -119,6 +174,10 @@ extends Resource
 @export var scope_lens: Texture2D:
 	set(value):
 		scope_lens = value
+		emit_changed()
+@export var smoke_pod: Texture2D:
+	set(value):
+		smoke_pod = value
 		emit_changed()
 @export var spring: Texture2D:
 	set(value):
@@ -212,3 +271,33 @@ extends Resource
 	set(value):
 		kit_reverse = value
 		emit_changed()
+@export var kit_pack_light: Texture2D:
+	set(value):
+		kit_pack_light = value
+		emit_changed()
+@export var kit_pack_std: Texture2D:
+	set(value):
+		kit_pack_std = value
+		emit_changed()
+@export var kit_pack_heavy: Texture2D:
+	set(value):
+		kit_pack_heavy = value
+		emit_changed()
+
+var _details: Dictionary = {}
+
+
+## 小状态只取左上角 10×10；缓存切片，不在重绘时创建新纹理。
+func detail(key: String) -> Texture2D:
+	if detail_overrides.has(key):
+		return detail_overrides[key] as Texture2D
+	if night_sheet == null or not DETAIL_CELLS.has(key):
+		return null
+	if not _details.has(key):
+		var i: int = DETAIL_CELLS[key]
+		var part := AtlasTexture.new()
+		part.atlas = night_sheet
+		part.region = Rect2(Vector2(i % 8, i >> 3) * 32, Vector2.ONE * (10 if i >= 40 else 32))
+		part.filter_clip = true
+		_details[key] = part
+	return _details[key] as Texture2D

@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/ending_overlay.gd" id="1_ending"]
+[ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="2_theme"]
+
+[node name="EndingOverlay" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_ending")
+
+[node name="EndShade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+color = Color(0.035, 0.033, 0.029, 1)
+
+[node name="EndTitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+text = "云岭 · 一九九三年秋"
+
+[node name="EndCount" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+text = "镜头 01"
+
+[node name="EndBody" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+text = "……"
+
+[node name="EndHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+text = "Space / Enter 下一句"
+
+[node name="EndNextBtn" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+text = "下一句 ▸"
+
+[node name="EndContinueBtn" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+text = "日子接着过"

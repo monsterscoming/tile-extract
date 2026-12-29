@@ -98,10 +98,10 @@ func _run() -> void:
 	_check(view.tile_size < old_tile, "resize should shrink board")
 	view.size = old_size
 	await _key(KEY_F)
-	_check(m.turn == 0, "F away from exit is free")
+	_check(m.turn == 0, "F key no longer extracts (v1.1 auto extraction)")
 	for key: Key in [KEY_D, KEY_D, KEY_W, KEY_W]:
 		await _key(key)
-	await _key(KEY_E)
+	await _key(KEY_F)
 	current_scene.call("_open_pause")
 	var before_pause := m.turn
 	current_scene.get_node("%ChestSearchTimer").timeout.emit()
@@ -118,15 +118,17 @@ func _run() -> void:
 	if payload != null:
 		grid.item_double_clicked.emit(payload, Vector2.ZERO)
 	_check(pack.item_count() == 1, "chest to inventory")
-	await _key(KEY_E)
+	await _key(KEY_F)
 	for i: int in range(3):
 		await _key(KEY_W)
 	for i: int in range(7):
 		await _key(KEY_D)
 	_check(m.player_pos == m.exit_cell, "walk to extraction")
-	for i: int in range(3):
-		await _key(KEY_F)
-	_check(m.phase == "extracted" and m.turn == 21, "successful extraction")
+	# v1.1：站在开放的撤离点上自动读条（ExtractTimer 每拍自动 AdvanceRaidCommand(true)，不用按 F）
+	var extract_deadline := Time.get_ticks_msec() + 15000
+	while m.phase != "extracted" and m.report.is_empty() and Time.get_ticks_msec() < extract_deadline:
+		await process_frame
+	_check(m.phase == "extracted" and m.turn == 21, "successful extraction (auto countdown without F)")
 	_check(m.report.get("value", 0) > 0 and _ui.stack_size() == 1, "report and loot")
 	if _ui.stack_size() > 0:
 		_press(_ui.get_top(), "Accept")
