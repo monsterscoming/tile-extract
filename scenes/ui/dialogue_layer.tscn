@@ -121,6 +121,6 @@ grow_horizontal = 0
 grow_vertical = 0
 theme_type_variation = &"Muted"
 theme_override_font_sizes/font_size = 12
-text = "↑↓ 选择 · Enter 确认 · Esc 离开"
+text = "↑↓ 选择 · F 确认 · 鼠标点击 · Esc 离开"
 horizontal_alignment = 2
 mouse_filter = 2

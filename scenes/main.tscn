@@ -151,7 +151,7 @@ offset_right = 304.0
 offset_bottom = 164.0
 mouse_filter = 2
 autowrap_mode = 3
-text = "按 C 打开通讯录 · 通话不占回合"
+text = "按 C 打开通讯录"
 theme_type_variation = &"Muted"
 
 [node name="PhoneCardAction" type="Button" parent="Root/Content/HubPage/HubPhoneCard"]
@@ -274,16 +274,23 @@ autowrap_mode = 3
 theme_type_variation = &"Eyebrow"
 
 
-[node name="ReadinessGear" type="Label" parent="Root/Content/HubPage/Readiness"]
+[node name="ReadinessGrid" type="Control" parent="Root/Content/HubPage/Readiness"]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 20.0
-offset_top = 48.0
+offset_top = 46.0
 offset_right = 330.0
-offset_bottom = 92.0
-text = "装备检查中"
+offset_bottom = 100.0
 mouse_filter = 2
-autowrap_mode = 3
+script = ExtResource("3_grid")
+source = "loadout_preview"
+grid_width = 4
+grid_height = 1
+cell_size = 52
+padding = 2.0
+art = ExtResource("skin")
+preview_items = false
+accept_drop = false
 
 
 [node name="OpenStash" type="Button" parent="Root/Content/HubPage/Readiness"]
@@ -341,6 +348,7 @@ offset_left = 20.0
 offset_top = 222.0
 offset_right = 330.0
 offset_bottom = 247.0
+visible = false
 mouse_filter = 2
 script = ExtResource("pixel_label")
 unit = 2
@@ -354,6 +362,7 @@ offset_left = 20.0
 offset_top = 252.0
 offset_right = 328.0
 offset_bottom = 295.0
+visible = false
 autowrap_mode = 3
 text = ""
 theme_type_variation = &"Caption"
@@ -725,10 +734,25 @@ accept_sources = PackedStringArray("backpack", "stash")
 art = ExtResource("skin")
 preview_items = false
 
-[node name="StoreAllButton" type="Button" parent="Root/Content/WarehousePage/StashWindow/StashBox"]
+[node name="StoreActions" type="HBoxContainer" parent="Root/Content/WarehousePage/StashWindow/StashBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StoreAllButton" type="Button" parent="Root/Content/WarehousePage/StashWindow/StashBox/StoreActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.0
+custom_minimum_size = Vector2(150, 0)
 text = "背包全部入库"
+
+[node name="ArrangeStashButton" type="Button" parent="Root/Content/WarehousePage/StashWindow/StashBox/StoreActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+text = "一键整理仓库"
 
 [node name="VaultWindow" type="PanelContainer" parent="Root/Content/WarehousePage"]
 unique_name_in_owner = true
@@ -754,6 +778,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+visible = false
 text = "保险箱"
 theme_type_variation = &"PanelTitle"
 
@@ -761,6 +786,8 @@ theme_type_variation = &"PanelTitle"
 [node name="VaultSummary" type="Label" parent="Root/Content/WarehousePage/VaultWindow/VaultBox/VaultLine"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
 text = "0 / 2  ·  绿阶"
 theme_type_variation = &"Caption"
 
@@ -957,4 +984,3 @@ offset_top = 679.0
 offset_right = 1248.0
 offset_bottom = 709.0
 text = "场景工坊"
-

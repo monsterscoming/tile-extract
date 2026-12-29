@@ -972,6 +972,9 @@ func _actor_rect(origin: Vector2, actor: Dictionary, neutral: bool) -> Rect2:
 
 
 func _draw_person(rect: Rect2, kind: String, tint: Color) -> void:
+	# 和平/任务 NPC 仍属于棋盘格：先铺回格子底框，再叠人物贴图，避免透明角色直接“浮”在色块上。
+	if NeutralCatalog.is_neutral(kind):
+		_stamp("cell", rect, Color.WHITE, Color("13120ef0"))
 	if art != null and kind in art and art.get(kind) is Texture2D:
 		_stamp(kind, rect, tint)
 	else:

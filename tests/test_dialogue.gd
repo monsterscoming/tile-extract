@@ -3,7 +3,7 @@ extends SceneTree
 ## 1) DialogueCatalog / DialogueSystem：选项条件过滤（trade 看余货、deliver 看委托状态 + 持有道具）、交付项置顶 + tone 语义；
 ## 2) Open / Choose / CloseDialogueCommand：0 回合世界静止、伪造选项无效、goto / end / trade / deliver、已读记录；
 ## 3) deliver 型委托 archive「会说话的软盘」：接取 / 交付扣道具（背包优先、安全箱其次）/ 发奖 / 直接完成、撤离结算不累加；
-## 4) DialogueLayer 纯视图：颜色语义标记（◆ / ◇ / ·）、打字机（空格跳完）、↑↓/Enter/数字直选、黑边滑入滑出、同签名不重播；
+## 4) DialogueLayer 纯视图：颜色语义标记（◆ / ◇ / ·）、打字机（空格跳完）、↑↓/F/数字直选、黑边滑入滑出、同签名不重播；
 ## 5) 真实战斗场景：F 开对话、黑边收窄 + 输入屏蔽（移动 / Tab / M）、键盘选项、Esc 关闭、trade 选项关对话后仍耗 1 回合。
 
 var a := GameArchitecture.new()
@@ -413,7 +413,7 @@ func _test_layer() -> void:
 	# 空格：先跳完打字，不确认选项
 	_check(layer.handle_key(KEY_SPACE), "空格被消费")
 	_check(not layer.is_typing() and layer.text_label.visible_characters == -1 and chosen.is_empty(), "打字中按空格只跳完文本不选选项")
-	# 方向键循环高亮 + Enter 确认
+	# 方向键循环高亮 + F 确认，Enter 不确认
 	layer.handle_key(KEY_DOWN)
 	_check(layer.highlight_index() == 1, "↓ 下移高亮")
 	layer.handle_key(KEY_DOWN)
@@ -421,7 +421,9 @@ func _test_layer() -> void:
 	_check(layer.highlight_index() == 0, "高亮在列表内循环")
 	layer.handle_key(KEY_DOWN)
 	layer.handle_key(KEY_ENTER)
-	_check(chosen == ["rumor"], "Enter 确认当前高亮选项")
+	_check(chosen.is_empty(), "Enter 不确认当前高亮选项")
+	layer.handle_key(KEY_F)
+	_check(chosen == ["rumor"], "F 确认当前高亮选项")
 	# 数字键直选
 	chosen.clear()
 	layer.handle_key(KEY_3)
@@ -529,17 +531,17 @@ func _test_scene() -> void:
 	await _key(KEY_M)
 	_check(model.player_pos == Vector2i(4, 6) and model.turn == turn_before, "对话期间移动被屏蔽")
 	_check(not bool(scene.get("_inventory_open")) and not scene.get_node("%Atlas").visible, "对话期间 Tab / M 被屏蔽")
-	# 键盘选项：等打字机播完 → W 再上移一格到 rumor（高亮 1）→ Enter
+	# 键盘选项：等打字机播完 → W 再上移一格到 rumor（高亮 1）→ F
 	await _wait_typing(layer)
 	_check(not layer.is_typing(), "打字机播完文本")
 	await _key(KEY_W)
 	_check(layer.highlight_index() == 1, "对话里 W/S 作为 ↑↓ 导航")
-	await _key(KEY_ENTER)
+	await _key(KEY_F)
 	await _frames(3)
 	_check(dm.node_id == "rumor" and layer.signature() == "scavenger:rumor", "选 rumor 切到 rumor 节点")
 	_check(layer.option_ids() == ["back"] and layer.text_label.text.contains("旧井口"), "rumor 节点文案与选项刷新")
 	await _wait_typing(layer)
-	await _key(KEY_ENTER)
+	await _key(KEY_F)
 	await _frames(3)
 	_check(dm.node_id == "root", "选「明白了」回到 root")
 	await _wait_typing(layer)
@@ -561,7 +563,7 @@ func _test_scene() -> void:
 	await create_timer(0.3).timeout
 	_check(bool(scene.get("_dialogue_open")), "再次打开对话")
 	await _wait_typing(layer)
-	await _key(KEY_ENTER)
+	await _key(KEY_F)
 	_check(not dm.active and model.turn == turn_trade + 1, "对话 trade 选项：关对话且仍耗 1 回合")
 	_check(bag.item_by_uid(tape_uid).is_empty() and bag.item_count() == 1, "交易交出消耗品、换回 1 件物品")
 	var neutral_traded := 0

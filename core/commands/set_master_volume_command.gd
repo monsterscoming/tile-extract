@@ -16,4 +16,4 @@ func _on_execute() -> void:
 		return
 	model.set_master_volume(_linear)
 	if audio != null:
-		audio.apply_master_volume(model.master_volume)
+		audio.apply_preferences(model.prefs)

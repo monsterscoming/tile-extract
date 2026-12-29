@@ -533,33 +533,70 @@ func _test_layer() -> void:
 	var layer := packed.instantiate() as PhoneLayer
 	root.add_child(layer)
 	_check(not layer.visible, "电话层初始隐藏")
+	_check(layer.log_scroll != null and layer.log_text.fit_content, "电话记录使用可拖拽滚动容器并按内容撑高")
 	var answers := [0]
 	var chosen: Array[String] = []
 	layer.answer_requested.connect(func() -> void: answers[0] += 1)
 	layer.option_chosen.connect(func(id: String) -> void: chosen.append(id))
 	var cdef := PhoneCatalog.contact("mole")
-	layer.present_ring("ring:1", cdef, "小陈呐，水进防空洞了……", 55, "家里那部电话", "0 回合")
+	layer.present_ring("ring:1", cdef, "小陈呐，水进防空洞了……", 55, "家里那部电话", "当前回合")
 	_check(layer.visible and layer.mode() == "ringing" and layer.slide_panel_position_x() < 0.0, "响铃从屏幕左外侧滑出")
 	_check(layer.freq_label.text == String(cdef.get("freq", "")) and not layer.freq_label.text.contains("MHz"), "号码/线路说明直接显示，不再带 MHz 科幻频段前缀")
-	_check(not layer.handle_key(KEY_D) and layer.handle_key(KEY_ENTER) and answers[0] == 1, "响铃态方向键穿透，Enter 发接听信号")
+	_check(not layer.handle_key(KEY_D) and not layer.handle_key(KEY_ENTER) and answers[0] == 0, "响铃态方向键穿透，Enter 不确认")
+	_check(layer.handle_key(KEY_F) and answers[0] == 1, "响铃态 F 发接听信号")
 
 	var long_text := "这段文字足够长用来验证文字信道的打字机效果，按下空格之后应该立刻完整展开全部内容供玩家阅读。"
 	var transcript: Array[Dictionary] = [{"speaker": String(cdef.get("name", "老许")), "text": long_text, "side": "them"}]
 	var opts: Array = [
 		{"id": "lack", "tag": "物资", "text": "交付急救包", "tone": PhoneCatalog.TONE_SUPPLY, "disabled": true, "reason": "缺少 急救包（0/1）"},
-		{"id": "talk", "tag": "言语", "text": "先安抚他的情绪", "tone": PhoneCatalog.TONE_WORDS, "disabled": false},
+		{"id": "talk", "tag": "安抚", "text": "先安抚他的情绪", "tone": PhoneCatalog.TONE_WORDS, "disabled": false},
 	]
-	layer.present_call("c:1", cdef, transcript, opts, 55, "家里那部电话", "回合 3/40 · 不计回合")
+	layer.present_call("c:1", cdef, transcript, opts, 55, "家里那部电话", "回合 3/40")
 	await create_timer(0.16).timeout
 	_check(layer.is_typing() and layer.highlight_index() == 1 and layer.trust_label.text.begins_with("交情"), "打字机启动、跳过禁用项、信任改称「交情」")
+	_check(layer.header_tag.text == "话筒已接通" and layer.hint_label.text == "F 确认 · Space 展开", "电话层隐藏通话记录摊开文案并保留简短按键提示")
+	_check(is_equal_approx(layer.close_btn.anchor_top, 1.0) and is_equal_approx(layer.close_btn.anchor_bottom, 1.0) and layer.close_btn.offset_left > 300.0 and layer.close_btn.offset_bottom < 0.0, "挂机按钮锚定在电话层右下角")
+	_check(not layer.handle_key(KEY_ENTER) and chosen.is_empty(), "通话中 Enter 不确认")
+	layer.handle_key(KEY_F)
+	_check(chosen == ["talk"], "通话中 F 确认当前分支")
+	chosen.clear()
+	layer.click_option(1)
+	_check(chosen == ["talk"], "鼠标点击电话分支直接确认")
+	chosen.clear()
 	layer.handle_key(KEY_SPACE)
 	_check(not layer.is_typing() and layer.log_text.visible_characters == -1 and chosen.is_empty(), "Space 只负责把文字完整展开，不选分支")
 	layer.handle_key(KEY_1)
 	_check(chosen.is_empty(), "数字键 1 对应禁用选项不触发回调")
 	layer.handle_key(KEY_2)
-	_check(chosen == ["talk"], "数字键 2 直选可用的言语分支")
+	_check(chosen == ["talk"], "数字键 2 直选可用的安抚分支")
 	chosen.clear()
-	layer.present_call("c:1", cdef, transcript, opts, 55, "家里那部电话", "回合 3/40 · 不计回合")
+	var scroll_layer := packed.instantiate() as PhoneLayer
+	root.add_child(scroll_layer)
+	var scroll_transcript: Array[Dictionary] = []
+	for i: int in range(18):
+		scroll_transcript.append({"speaker": String(cdef.get("name", "老许")), "text": "第 %d 段：这是一段较长的电话记录，用来确认鼠标悬停在文本上时仍然可以滚动。" % (i + 1), "side": "them"})
+	scroll_layer.present_call("c:scroll", cdef, scroll_transcript, opts, 55, "家里那部电话", "回合 3/40")
+	scroll_layer.handle_key(KEY_SPACE)
+	await _frames(3)
+	# 测试固定高度的记录窗口，避免无窗口尺寸的 headless 运行把面板撑满视口。
+	scroll_layer.log_scroll.anchor_top = 0.0
+	scroll_layer.log_scroll.anchor_bottom = 0.0
+	scroll_layer.log_scroll.offset_top = 0.0
+	scroll_layer.log_scroll.offset_bottom = 126.0
+	await _frames(1)
+	var log_bar := scroll_layer.log_scroll.get_v_scroll_bar()
+	var log_bottom := maxf(log_bar.min_value, log_bar.max_value - log_bar.page)
+	_check(scroll_layer.log_text.mouse_filter == Control.MOUSE_FILTER_STOP and log_bar.max_value > log_bar.page, "电话记录文本接收鼠标事件并产生可滚动内容")
+	_check(is_equal_approx(log_bar.value, log_bottom), "新电话记录自动滚到末尾")
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	wheel_up.position = scroll_layer.log_box.get_global_rect().position + Vector2(24.0, 24.0)
+	var before_wheel := log_bar.value
+	scroll_layer._input(wheel_up)
+	_check(log_bar.value < before_wheel, "鼠标悬停在电话文本区域时滚轮可向上滚动")
+	scroll_layer.queue_free()
+	layer.present_call("c:1", cdef, transcript, opts, 55, "家里那部电话", "回合 3/40")
 	_check(not layer.is_typing(), "同签名刷新不重播打字机")
 	await create_timer(0.2).timeout
 	var px := layer.slide_panel_position_x()
@@ -634,12 +671,12 @@ func _test_hub_scene() -> void:
 	arch.send_command(TriggerPhoneCallCommand.new("hub_sparks_tower"))
 	await create_timer(0.3).timeout
 	_check(String((card.get_node("PhoneCardStatus") as Label).text).contains("小芳"), "左上电话卡片同步显示年代来电人（小芳）")
-	await _key(KEY_ENTER)
+	await _key(KEY_F)
 	await create_timer(0.16).timeout
 	layer.handle_key(KEY_SPACE)
 	_check(layer.handle_key(KEY_2), "数字键直选分支")
 	await _frames(2)
-	_check(pm.node_id == "voice_down", "大厅选言语分支推进到 voice_down（0 回合）")
+	_check(pm.node_id == "voice_down", "大厅选安抚分支推进到 voice_down（0 回合）")
 	await _key(KEY_ESCAPE)
 	_check(pm.state == PhoneModel.STATE_IDLE and _ui_stack() == 0, "通话中 Esc 挂断且不开大厅暂停")
 	await create_timer(0.25).timeout
@@ -693,9 +730,9 @@ func _test_battle_scene() -> void:
 	await _key(KEY_D)
 	_check(model.player_pos != pos0, "响铃开着时方向键仍可走位")
 
-	await _key(KEY_ENTER)
+	await _key(KEY_F)
 	await create_timer(0.16).timeout
-	_check(pm.state == PhoneModel.STATE_ACTIVE and bool(scene.get("_phone_open")), "Enter 接听进入局内通话")
+	_check(pm.state == PhoneModel.STATE_ACTIVE and bool(scene.get("_phone_open")), "F 接听进入局内通话")
 	var pos_call: Vector2i = model.player_pos
 	var turn_call: int = model.turn
 	await _key(KEY_D)

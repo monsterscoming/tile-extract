@@ -4,12 +4,14 @@ const DECISION := preload("res://scenes/ui/decision_panel.tscn")
 const PAUSE := preload("res://scenes/ui/pause_panel.tscn")
 const PHONE_LAYER := preload("res://scenes/ui/phone_layer.tscn")
 const ENDING_LAYER := preload("res://scenes/ui/ending_overlay.tscn")
+const ARRANGE_STASH := preload("res://core/commands/arrange_stash_command.gd")
 ## 将新的 RaidRoom 文件拖入此数组即可加入选图列表。
 @export var maps: Array[RaidRoom] = []
 @onready var _pack_view: GridGridView = %BackpackGrid
 @onready var _stash_view: GridGridView = %StashGrid
 @onready var _vault_view: GridGridView = %VaultGrid
 @onready var _equip_views: Array[GridGridView] = [%WeaponSocket, %ArmorSocket, %CoreSocket, %PackSocket]
+@onready var _readiness_grid: GridGridView = %ReadinessGrid
 var _rig: RigModel
 var _built_in: Array[RaidRoom] = []
 var _map_ok := false
@@ -66,6 +68,8 @@ func _on_controller_ready() -> void:
 	var views: Array[GridGridView] = [_pack_view, _stash_view, _vault_view]
 	views.append_array(_equip_views)
 	_drag.setup(%Root, views, _drop)
+	_readiness_grid.accept_drop = false
+	_readiness_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for view: GridGridView in views:
 		view.item_pressed.connect(_drag.on_item_pressed.bind(view))
 		view.item_double_clicked.connect(_quick_transfer)
@@ -82,6 +86,7 @@ func _on_controller_ready() -> void:
 	%QuestEditor.pressed.connect(_quest_editor)
 	%MenuButton.pressed.connect(_pause)
 	%StoreAllButton.pressed.connect(_store_all)
+	%ArrangeStashButton.pressed.connect(_arrange_stash)
 	%BattleButton.pressed.connect(_confirm)
 	%MapPick.item_selected.connect(_select_map)
 	_built_in.assign(maps)
@@ -345,20 +350,29 @@ func _store_all() -> void:
 	_toast("已入库 %d 件" % [count - _backpack.item_count()])
 
 
+func _arrange_stash() -> void:
+	var request := ARRANGE_STASH.new()
+	send_command(request)
+	_toast("仓库已整理" if request.applied else "仓库暂时无法整理", not request.applied)
+
+
 func _preview_gear() -> void:
 	_slots = _rig.current()
 	var pack := _rig.current_pack()
 	var picked: Array[int] = [_slots.x, _slots.y, _slots.z, pack]
 	var specs: Array[Label] = [%WeaponSpec, %ArmorSpec, %CoreSpec, %PackSpec]
+	var readiness_items: Array[Dictionary] = []
 	for i: int in range(_equip_views.size()):
 		_equip_views[i].set_state(_rig.sockets[i].get_items())
 		specs[i].text = "空槽" if picked[i] < 0 else String(FieldKit.GEAR[i][picked[i]]["name"])
+		if picked[i] >= 0 and picked[i] < FieldKit.GEAR[i].size():
+			readiness_items.append({"x": i, "y": 0, "def_id": FieldKit.item_id(i, picked[i])})
 	if pack >= 0:
 		var pack_cells: Vector2i = FieldKit.pack_size(pack)
 		%PackSpec.text = "%s %d×%d" % [String(FieldKit.GEAR[3][pack]["name"]), pack_cells.x, pack_cells.y]
+	_readiness_grid.set_state(readiness_items)
 	var complete := FieldKit.valid(_slots, pack)
 	%GearName.text = "生命 %d  /  初始能量 %d  /  %s" % [FieldKit.HP[_slots.y] + _operations.hp_bonus(), mini(BattleModel.ENERGY_MAX, FieldKit.ENERGY[_slots.y] + _operations.energy_bonus()), FieldKit.GEAR[2][_slots.z]["desc"]] if complete else "装备未齐全"
-	%ReadinessGear.text = FieldKit.names(_slots, pack) if complete else "未整备"
 	%BattleButton.disabled = not complete or not _map_ok
 	%BattleButton.text = "行动准备" if complete else "请先完成装备整备"
 	%BattleButton.tooltip_text = "" if not %BattleButton.disabled else ("装备未齐全" if not complete else "关卡配置有误")
@@ -395,6 +409,7 @@ func _refresh(_value: int = 0) -> void:
 	_stash_view.set_state(_stash.get_items())
 	_vault_view.set_state(_vault.get_items())
 	%StoreAllButton.disabled = _backpack.item_count() == 0
+	%ArrangeStashButton.disabled = _stash.item_count() < 2
 	%SummaryLabel.text = "%d / %d 格  ·  价值 %d" % [_inventory.used_cells(_backpack), _backpack.width * _backpack.height, _inventory.total_value(_backpack)]
 	%StashSummary.text = "%d / %d 格  ·  价值 %d" % [_inventory.used_cells(_stash), _stash.width * _stash.height, _inventory.total_value(_stash)]
 	%VaultSummary.text = "%d / %d  ·  %s" % [_inventory.used_cells(_vault), _vault.width * _vault.height, OperationsCatalog.rank_name(_vault.level)]
@@ -511,7 +526,7 @@ func _input(event: InputEvent) -> void:
 			if phk.pressed and not phk.echo:
 				var pcode := _settings.translated(phk.keycode)
 				if _phone.state == PhoneModel.STATE_RINGING:
-					if pcode == PhoneCatalog.PHONE_KEY or pcode == KEY_ENTER or pcode == KEY_KP_ENTER:
+					if pcode == PhoneCatalog.PHONE_KEY or pcode == KEY_F:
 						get_viewport().set_input_as_handled()
 						_phone_answer_current()
 						return
@@ -592,8 +607,8 @@ func _update_phone_card() -> void:
 			status.text = "有来电 · %s" % cname
 			var teaser := String(_phone_system.call_def(_phone.call_id).get("teaser", "")) if _phone_system != null else ""
 			desc.text = teaser.substr(0, 48) + ("…" if teaser.length() > 48 else "")
-			badge.text = "按 Enter 或点下面按钮接起 · 不占回合"
-			action.text = "拿起听筒  /  Enter"
+			badge.text = "按 F 或点下面按钮接起"
+			action.text = "拿起听筒  /  F"
 			dot.color = Color(1.0, 0.82, 0.24, 1.0)
 		PhoneModel.STATE_ACTIVE:
 			status.text = "正通话 · %s" % String(PhoneCatalog.contact(_phone.contact_id).get("name", ""))
@@ -601,7 +616,7 @@ func _update_phone_card() -> void:
 			if not _phone.transcript.is_empty():
 				last_text = String(_phone.transcript[_phone.transcript.size() - 1].get("text", last_text))
 			desc.text = last_text.substr(0, 44) + ("…" if last_text.length() > 44 else "")
-			badge.text = "左侧记录摊开中 · Esc 挂断（不占回合）"
+			badge.text = "正在通话"
 			action.text = "正在通话"
 			action.disabled = true
 			dot.color = Color(0.44, 0.86, 0.70, 1.0)
@@ -624,7 +639,7 @@ func _update_phone_card() -> void:
 				status.text = "桌上的电话 · 通着线"
 				desc.text = "「别人的难处，能搭把手就搭把手。」\n已经帮 %d 件事少留了一分遗憾。" % _phone.eased_regrets
 				action.text = "翻电话本  /  C"
-			badge.text = "按 C 翻电话本 · 打电话不占回合"
+			badge.text = "按 C 翻电话本"
 			dot.color = Color(0.45, 0.85, 0.62, 1.0)
 
 
@@ -635,7 +650,7 @@ func _refresh_phone_ui() -> void:
 		if _phone_layer.visible:
 			_phone_layer.dismiss()
 		return
-	var turn_info := "家里座机 · 不占回合"
+	var turn_info := "家里座机"
 	var origin_label := "家里那部电话"
 	if _phone.state == PhoneModel.STATE_RINGING:
 		var cdef := _phone_system.contact_def(_phone.contact_id)
@@ -759,5 +774,5 @@ func _phone_close() -> void:
 	var was_active := _phone.state == PhoneModel.STATE_ACTIVE
 	send_command(ClosePhoneCommand.new())
 	if was_active:
-		_toast("已挂断电话（0 回合），稍后可按 C 在通讯录回拨")
+		_toast("已挂断电话，稍后可按 C 在通讯录回拨")
 	_refresh_phone_ui()

@@ -17,6 +17,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_settings_has_four_supply_keys()
 	failures += _t_display_defaults_fill_screen()
 	failures += _t_set_master_volume_command_updates_model()
+	failures += _t_audio_preferences_apply_to_buses()
 	failures += _t_flow_has_start_scene()
 	failures += _t_start_game_requested_event_fires()
 	failures += _t_return_to_start_event_fires()
@@ -81,6 +82,42 @@ func _t_set_master_volume_command_updates_model() -> int:
 	if absf(model.master_volume - 0.25) > 0.001:
 		return _fail("SetMasterVolumeCommand(0.25) should set master_volume to 0.25, got %s" % model.master_volume)
 	return 0
+
+
+func _t_audio_preferences_apply_to_buses() -> int:
+	var architecture := _make_architecture()
+	var added: Array[String] = []
+	for bus: String in ["Music", "FieldFX", "Dynamo"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+			added.append(bus)
+	var audio := architecture.get_utility(AudioBusUtility) as AudioBusUtility
+	var prefs := SettingsModel.DEFAULTS.duplicate()
+	prefs["volume"] = 25
+	prefs["music"] = 60
+	prefs["effects"] = 35
+	prefs["ambient"] = 10
+	prefs["mute"] = false
+	audio.apply_preferences(prefs)
+	var failures := 0
+	var expected := {"Master": 0.25, "Music": 0.60, "FieldFX": 0.35, "Dynamo": 0.10}
+	for bus: String in expected:
+		var idx := AudioServer.get_bus_index(bus)
+		var actual := db_to_linear(AudioServer.get_bus_volume_db(idx))
+		if absf(actual - float(expected[bus])) > 0.01 or AudioServer.is_bus_mute(idx):
+			failures += _fail("audio preference should apply to %s" % bus)
+	prefs["mute"] = true
+	audio.apply_preferences(prefs)
+	for bus: String in expected:
+		var idx := AudioServer.get_bus_index(bus)
+		if not AudioServer.is_bus_mute(idx):
+			failures += _fail("mute preference should mute %s" % bus)
+	for bus: String in added:
+		var idx := AudioServer.get_bus_index(bus)
+		if idx >= 0:
+			AudioServer.remove_bus(idx)
+	return failures
 
 
 func _t_flow_has_start_scene() -> int:
@@ -150,6 +187,12 @@ func _t_pause_and_settings_panels_are_control_and_push_safely() -> int:
 		_nodes.append(settings_panel)
 		if manager.push_panel_node(settings_panel) != settings_panel:
 			failures += _fail("UIManager.push_panel_node should accept SettingsPanel")
+		else:
+			var mute_row := settings_panel.get_node_or_null("Center/Box/Margin/Column/Page1/mute") as HBoxContainer
+			var slot := mute_row.get_child(1) as HBoxContainer if mute_row != null and mute_row.get_child_count() > 1 else null
+			var toggle := slot.get_child(slot.get_child_count() - 1) as CheckButton if slot != null and slot.get_child_count() > 0 else null
+			if mute_row == null or slot == null or toggle == null:
+				failures += _fail("全部静音 should use the same expanded control slot as other settings")
 	GxArchitecture.clear_default()
 	return failures
 

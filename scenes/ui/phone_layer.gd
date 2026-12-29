@@ -48,6 +48,7 @@ const TONE_COLORS := {
 @onready var badges_label: Label = %PhoneBadges
 @onready var wave_anchor: Control = %PhoneWaveAnchor
 @onready var log_box: Panel = %PhoneLogBox
+@onready var log_scroll: ScrollContainer = %PhoneLogScroll
 @onready var log_text: RichTextLabel = %PhoneLogText
 @onready var options_scroll: ScrollContainer = %PhoneOptionsScroll
 @onready var options_box: VBoxContainer = %PhoneOptions
@@ -75,6 +76,9 @@ var _turn_text := ""
 var _tween: Tween = null
 var _hide_on_finish := false
 var _notice_text := ""
+var _log_auto_follow := true
+var _log_scroll_guard := false
+var _log_follow_pending := false
 
 
 func _ready() -> void:
@@ -84,6 +88,12 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_layout()
 	set_process(true)
+	set_process_input(true)
+	# 日志文本和外框都会吃掉一部分鼠标事件；滚轮最终由 _input 统一处理，
+	# 保证鼠标停在文字、空白边缘或 ScrollContainer 上都能滚动。
+	log_box.gui_input.connect(_on_log_gui_input)
+	log_text.gui_input.connect(_on_log_gui_input)
+	log_text.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _apply_styles() -> void:
@@ -135,8 +145,13 @@ func _apply_styles() -> void:
 	close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(func() -> void: close_requested.emit())
-	log_box.gui_input.connect(_on_log_gui_input)
-	log_text.gui_input.connect(_on_log_gui_input)
+	log_scroll.gui_input.connect(_on_log_gui_input)
+	var scroll_bar := _log_scroll_bar()
+	if scroll_bar != null:
+		# 保证滚动条本身不会被父级面板吞掉，鼠标拖拽滑块也能生效。
+		scroll_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+		scroll_bar.value_changed.connect(_on_log_scroll_changed)
+		scroll_bar.scrolling.connect(_on_log_scroll_started)
 
 
 func _update_trust_bar_style() -> void:
@@ -160,8 +175,14 @@ func _layout() -> void:
 	status_label.size = Vector2(290, 24)
 	turn_badge.position = Vector2(316, 40)
 	turn_badge.size = Vector2(136, 24)
-	close_btn.position = Vector2(378, 13)
-	close_btn.size = Vector2(76, 26)
+	close_btn.anchor_left = 0.0
+	close_btn.anchor_right = 0.0
+	close_btn.anchor_top = 1.0
+	close_btn.anchor_bottom = 1.0
+	close_btn.offset_left = 354.0
+	close_btn.offset_right = 454.0
+	close_btn.offset_top = -44.0
+	close_btn.offset_bottom = -14.0
 
 	avatar.position = Vector2(22, 78)
 	avatar.size = Vector2(128, 136)
@@ -194,11 +215,12 @@ func _layout() -> void:
 	options_scroll.offset_bottom = -48.0
 	log_box.position = Vector2(22, 258)
 	log_box.size = Vector2(432, maxf(120.0, opt_top - 10.0 - 258.0))
+	_queue_log_follow()
 
 	hint_label.anchor_top = 1.0
 	hint_label.anchor_bottom = 1.0
 	hint_label.offset_left = 22.0
-	hint_label.offset_right = 454.0
+	hint_label.offset_right = 330.0
 	hint_label.offset_top = -40.0
 	hint_label.offset_bottom = -14.0
 
@@ -229,7 +251,10 @@ func _process(delta: float) -> void:
 		if _type_progress >= float(_type_total) or _type_total <= 0:
 			_finish_typing()
 		else:
+			_log_scroll_guard = true
 			log_text.visible_characters = clampi(_base_chars + int(_type_progress), 0, _base_chars + _type_total)
+			_log_scroll_guard = false
+			_queue_log_follow()
 	queue_redraw()
 
 
@@ -321,13 +346,13 @@ func present_ring(signature: String, contact: Dictionary, teaser: String, trust:
 	freq_label.text = String(contact.get("freq", ""))
 	trust_label.text = "交情  %d / 100" % trust
 	trust_bar.value = trust
-	badges_label.text = "%s   ·   通话记录本已摊开   ·   通话不占回合" % origin_label
+	badges_label.text = "%s" % origin_label
 	avatar.accent = _accent
 	avatar.glyph = String(contact.get("glyph", "讯"))
 	avatar.style_kind = _portrait_style_for(contact)
 	avatar.queue_redraw()
 	close_btn.text = "不接 ✕"
-	hint_label.text = "Enter / 点按钮接听  ·  Esc 暂不接听（记在未接本子里，可回拨）"
+	hint_label.text = "F 接听"
 	_set_log_single(_contact_name, teaser, true, 78.0)
 	_set_options([
 		{"id": "__answer", "tag": "接听", "text": "拿起听筒，听对方把话说完", "tone": PhoneCatalog.TONE_SUPPLY, "disabled": false},
@@ -355,20 +380,20 @@ func present_call(signature: String, contact: Dictionary, transcript: Array, opt
 	_contact_name = String(contact.get("name", "联系人"))
 	_accent = contact.get("color", CYAN) as Color
 	_update_trust_bar_style()
-	header_tag.text = "话筒已接通 · 通话记录已摊开"
+	header_tag.text = "话筒已接通"
 	name_label.text = _contact_name
 	name_label.add_theme_color_override("font_color", _accent.lightened(0.18))
 	role_label.text = String(contact.get("role", ""))
 	freq_label.text = String(contact.get("freq", ""))
 	trust_label.text = "交情  %d / 100" % trust
 	trust_bar.value = trust
-	badges_label.text = "%s  ·  0 回合  ·  边听边记" % origin_label
+	badges_label.text = "%s" % origin_label
 	avatar.accent = _accent
 	avatar.glyph = String(contact.get("glyph", "讯"))
 	avatar.style_kind = _portrait_style_for(contact)
 	avatar.queue_redraw()
 	close_btn.text = "挂机 ✕"
-	hint_label.text = "↑↓/WS 选话 · Enter 说这句 · Space 展开全文 · Esc 挂断（不占回合）"
+	hint_label.text = "F 确认 · Space 展开"
 	_set_log_transcript(transcript, String(contact.get("name", "联系人")))
 	_set_options(options)
 	if not was_open:
@@ -396,24 +421,28 @@ func present_directory(rows: Array, summary_text: String, origin_label: String, 
 	name_label.text = "常用电话号码本"
 	name_label.add_theme_color_override("font_color", YELLOW)
 	role_label.text = "挑一位熟人回拨：补接未接的、兑现承诺、找马站长问活"
-	freq_label.text = "家属院座机 · 长途走邮电支局总机 · 不占回合"
+	freq_label.text = "家属院座机 · 长途走邮电支局总机"
 	trust_label.text = summary_text
 	trust_bar.value = 100.0
-	badges_label.text = "%s   ·   电话本   ·   拨入拨出都不占回合" % origin_label
+	badges_label.text = "%s   ·   电话本" % origin_label
 	avatar.accent = CYAN
 	avatar.glyph = "簿"
 	avatar.style_kind = 5
 	avatar.queue_redraw()
 	close_btn.text = "合上 ✕"
-	hint_label.text = "↑↓ 挑人 · Enter 拨号 · Esc 合上电话本"
+	hint_label.text = "F 拨号"
 	var body := summary_text
 	if not notice.is_empty():
 		body += "\n\n[color=#f5cc44]%s[/color]" % _esc_bb(notice)
 	else:
 		body += "\n\n[color=#8fbec8]· 标着「承诺」「回拨」的熟人那儿，还有等你回的话。\n· 想找马站长接新活，点「马站长」随时问。[/color]"
+	_log_auto_follow = true
+	_log_scroll_guard = true
 	log_text.text = body
 	_typing = false
 	log_text.visible_characters = -1
+	_log_scroll_guard = false
+	_queue_log_follow()
 	var opts: Array = []
 	for r: Variant in rows:
 		if r is Dictionary:
@@ -486,7 +515,7 @@ func handle_key(code: int) -> bool:
 		return true
 	if _mode == "ringing":
 		match code:
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			KEY_F:
 				answer_requested.emit()
 				return true
 			KEY_ESCAPE:
@@ -510,11 +539,8 @@ func handle_key(code: int) -> bool:
 		KEY_DOWN, KEY_S:
 			_move_highlight(1)
 			return true
-		KEY_ENTER, KEY_KP_ENTER:
-			if _typing:
-				_finish_typing()
-			else:
-				_choose_highlight()
+		KEY_F:
+			_choose_highlight()
 			return true
 		KEY_SPACE:
 			# Space 只负责把文字信道展开完整，永远不确认分支（防误触）。
@@ -531,11 +557,8 @@ func handle_key(code: int) -> bool:
 	return false
 
 
-## 鼠标点击选项：打字中点击先展开文字，不直接提交分支（防误触跳句）。
+## 鼠标点击选项：直接确认点击的分支。
 func click_option(index: int) -> void:
-	if _typing:
-		_finish_typing()
-		return
 	_choose_index(index)
 
 
@@ -583,16 +606,112 @@ func _move_highlight(step: int) -> void:
 
 
 func _on_log_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _typing:
-			_finish_typing()
-			accept_event()
+	if not _handle_log_wheel(event):
+		return
+	accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or log_box == null or not is_instance_valid(log_box):
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed or (mb.button_index != MOUSE_BUTTON_WHEEL_UP and mb.button_index != MOUSE_BUTTON_WHEEL_DOWN):
+		return
+	# _input 收到的 position 是视口坐标，比再次读取鼠标位置可靠；
+	# 没有坐标的合成事件才回退到当前鼠标位置。
+	var pointer := mb.position
+	if pointer == Vector2.ZERO:
+		pointer = get_viewport().get_mouse_position()
+	if not log_box.get_global_rect().has_point(pointer):
+		return
+	if _handle_log_wheel(event):
+		get_viewport().set_input_as_handled()
+
+
+func _handle_log_wheel(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton):
+		return false
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return false
+	var scroll_bar := _log_scroll_bar()
+	if scroll_bar == null:
+		return false
+	if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+		_set_log_scroll_value(scroll_bar.value - 48.0)
+		_log_auto_follow = false
+		return true
+	elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		_set_log_scroll_value(scroll_bar.value + 48.0)
+		_log_auto_follow = _log_is_at_bottom()
+		return true
+	return false
+
+
+func _on_log_scroll_changed(_value: float) -> void:
+	if _log_scroll_guard or _log_follow_pending:
+		return
+	_log_auto_follow = _log_is_at_bottom()
+
+
+func _on_log_scroll_started() -> void:
+	if not _log_scroll_guard:
+		_log_auto_follow = false
+
+
+func _log_is_at_bottom() -> bool:
+	var scroll_bar := _log_scroll_bar()
+	if scroll_bar == null:
+		return true
+	var bottom := maxf(scroll_bar.min_value, scroll_bar.max_value - scroll_bar.page)
+	return scroll_bar.value >= bottom - 2.0
+
+
+func _set_log_scroll_value(value: float) -> void:
+	var scroll_bar := _log_scroll_bar()
+	if scroll_bar == null:
+		return
+	_log_scroll_guard = true
+	var bottom := maxf(scroll_bar.min_value, scroll_bar.max_value - scroll_bar.page)
+	var target := clampf(value, scroll_bar.min_value, bottom)
+	scroll_bar.value = target
+	log_scroll.scroll_vertical = roundi(target)
+	_log_scroll_guard = false
+
+
+func _log_scroll_bar() -> VScrollBar:
+	if log_scroll == null or not is_instance_valid(log_scroll):
+		return null
+	return log_scroll.get_v_scroll_bar()
+
+
+func _queue_log_follow() -> void:
+	if _log_follow_pending:
+		return
+	_log_follow_pending = true
+	call_deferred("_apply_log_follow")
+
+
+func _apply_log_follow() -> void:
+	_log_follow_pending = false
+	if not _log_auto_follow or log_text == null or not is_instance_valid(log_text):
+		return
+	_log_scroll_guard = true
+	var scroll_bar := _log_scroll_bar()
+	if scroll_bar != null:
+		var bottom := maxf(scroll_bar.min_value, scroll_bar.max_value - scroll_bar.page)
+		scroll_bar.value = bottom
+		log_scroll.scroll_vertical = roundi(bottom)
+	_log_scroll_guard = false
 
 
 # ---------------------------------------------------------------- 内部渲染
 
 func _set_log_single(speaker: String, text: String, type_it: bool, speed: float) -> void:
+	_log_auto_follow = true
+	_log_scroll_guard = true
 	log_text.text = "%s" % _line_bbcode(speaker, text, "them")
 	if type_it:
 		_base_chars = 0
@@ -604,13 +723,19 @@ func _set_log_single(speaker: String, text: String, type_it: bool, speed: float)
 	else:
 		_typing = false
 		log_text.visible_characters = -1
+	_log_scroll_guard = false
+	_queue_log_follow()
 
 
 func _set_log_transcript(transcript: Array, fallback_speaker: String) -> void:
+	_log_auto_follow = true
+	_log_scroll_guard = true
 	if transcript.is_empty():
 		_typing = false
 		log_text.text = "[color=#8fbec8]（等待对方语音转文字……）[/color]"
 		log_text.visible_characters = -1
+		_log_scroll_guard = false
+		_queue_log_follow()
 		return
 	var prefix_parts: PackedStringArray = PackedStringArray()
 	for i: int in range(transcript.size() - 1):
@@ -632,15 +757,18 @@ func _set_log_transcript(transcript: Array, fallback_speaker: String) -> void:
 	_type_progress = 0.0
 	_typing = _type_total > 0
 	log_text.visible_characters = _base_chars + sep_len if _typing else -1
-	if _typing:
-		log_text.scroll_to_line(maxi(0, log_text.get_line_count() - 1))
+	_log_scroll_guard = false
+	_queue_log_follow()
 
 
 func _finish_typing() -> void:
 	_typing = false
 	_type_progress = float(_type_total)
 	if log_text != null:
+		_log_scroll_guard = true
 		log_text.visible_characters = -1
+		_log_scroll_guard = false
+	_queue_log_follow()
 
 
 func _line_bbcode(speaker: String, text: String, side: String) -> String:
@@ -763,9 +891,6 @@ func _flat_box(bg: Color, border: Color, border_w: int, pad_x: float, pad_y: flo
 
 
 func _on_button_pressed(option_id: String) -> void:
-	if _typing:
-		_finish_typing()
-		return
 	_choose(option_id)
 
 
@@ -824,7 +949,7 @@ func _on_slide_hidden() -> void:
 func _play_ring_sfx() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var stream := load("res://assets/audio/phone_ring.wav") as AudioStream
+	var stream := load("res://assets/audio/sfx_ui_notify.wav") as AudioStream
 	var am := get_tree().root.get_node_or_null("AudioManager") if is_inside_tree() else null
 	if stream != null and am != null:
 		am.call("play_sfx", stream, -8.0)
@@ -833,7 +958,7 @@ func _play_ring_sfx() -> void:
 func _play_blip_sfx() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var stream := load("res://assets/audio/phone_blip.wav") as AudioStream
+	var stream := load("res://assets/audio/sfx_ui_click.wav") as AudioStream
 	var am := get_tree().root.get_node_or_null("AudioManager") if is_inside_tree() else null
 	if stream != null and am != null:
 		am.call("play_sfx", stream, -9.0)

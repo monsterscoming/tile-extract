@@ -1,7 +1,7 @@
 class_name SettingsModel
 extends GxModel
 
-const DEFAULTS := {"volume":100, "effects":85, "ambient":40, "mute":false,
+const DEFAULTS := {"volume":100, "music":72, "effects":85, "ambient":40, "mute":false,
 	"fullscreen":true, "resolution":0, "vsync":true, "fps":0, "zoom":1,
 	"shake":65, "flash":true, "hints":true, "danger":true, "arcs":true, "banners":true}
 ## 快捷补给按槽位顺序共 4 个，键位动作名与 SetupBattleCommand.MAX_LOADOUT 对齐。

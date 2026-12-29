@@ -47,6 +47,11 @@ var can_drop_same: Callable = Callable()
 
 var _items: Array[Dictionary] = []
 var _dragging_uid := -1
+var _reveal_hidden: Dictionary = {}
+var _reveal_loading_uid := -1
+var _reveal_spin_count := 1
+var _reveal_spin_duration := 1.0
+var _reveal_phase := 0.0
 
 
 func _get_minimum_size() -> Vector2:
@@ -56,6 +61,8 @@ func _get_minimum_size() -> Vector2:
 func _get_tooltip(at_position: Vector2) -> String:
 	var item := item_at_cell(cell_at(at_position))
 	if item.is_empty():
+		return ""
+	if _reveal_hidden.has(int(item.get("uid", -1))):
 		return ""
 	var def := LootCatalog.item_def(String(item["def_id"]))
 	if def.has("desc"):
@@ -84,6 +91,40 @@ func _ready() -> void:
 
 func set_state(items: Array[Dictionary]) -> void:
 	_items = items
+	queue_redraw()
+
+
+## 容器鉴定表现：隐藏 uid 的真实图标/名称，并禁止它生成拖拽载荷。
+## loading_uid 仍然保持黑斜线，只在中央显示转圈。
+func set_reveal_state(hidden_uids: Array[int], loading_uid: int = -1, loading_tier: String = "", loading_duration: float = 1.0) -> void:
+	_reveal_hidden.clear()
+	for uid: int in hidden_uids:
+		_reveal_hidden[uid] = true
+	_reveal_loading_uid = loading_uid
+	_reveal_spin_count = ItemDraw.reveal_spin_count(loading_tier)
+	_reveal_spin_duration = maxf(0.1, loading_duration)
+	_reveal_phase = 0.0
+	set_process(not _reveal_hidden.is_empty())
+	queue_redraw()
+
+
+func clear_reveal_state() -> void:
+	_reveal_hidden.clear()
+	_reveal_loading_uid = -1
+	_reveal_phase = 0.0
+	set_process(false)
+	queue_redraw()
+
+
+func is_reveal_hidden(uid: int) -> bool:
+	return _reveal_hidden.has(uid)
+
+
+func _process(delta: float) -> void:
+	if _reveal_hidden.is_empty():
+		set_process(false)
+		return
+	_reveal_phase = fmod(_reveal_phase + delta * TAU * float(_reveal_spin_count) / _reveal_spin_duration, TAU)
 	queue_redraw()
 
 
@@ -116,6 +157,8 @@ func payload_at(local_pos: Vector2) -> DragPayload:
 		return null
 	var item: Dictionary = item_at_cell(cell)
 	if item.is_empty():
+		return null
+	if _reveal_hidden.has(int(item.get("uid", -1))):
 		return null
 	var def_id: String = String(item.get("def_id", ""))
 	var rotated: bool = bool(item.get("rotated", false))
@@ -225,6 +268,9 @@ func _draw() -> void:
 			continue
 		var origin := Vector2(padding + int(item.get("x", 0)) * cell_size, padding + int(item.get("y", 0)) * cell_size)
 		var rect := Rect2(origin, Vector2(size_cells) * float(cell_size)).grow(-2.0)
+		if _reveal_hidden.has(uid):
+			ItemDraw.draw_reveal_placeholder(self, rect, uid == _reveal_loading_uid, _reveal_phase)
+			continue
 		ItemDraw.draw_item(self, font, rect, def_id, rotated, false, art)
 	if _drop_rect.has_area():
 		var col: Color = PixelUI.HP_NORMAL_BASE if _drop_valid else PixelUI.HP_CRIT_BASE

@@ -2,6 +2,7 @@ class_name SettingsPanel
 extends Control
 
 const PAGES := ["显示", "声音", "按键", "战斗辅助"]
+const AUDIO_KEYS := ["volume", "music", "effects", "ambient", "mute"]
 var ctrl: GxController
 var model: SettingsModel
 var values: Dictionary
@@ -69,6 +70,13 @@ func _row(parent: Control, title: String) -> HBoxContainer:
 	return row
 
 
+func _control_slot(row: HBoxContainer) -> HBoxContainer:
+	var slot := HBoxContainer.new()
+	slot.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(slot)
+	return slot
+
+
 func _option(page: int, key: String, title: String, choices: Array = []) -> void:
 	var row := _row(entries[page], title)
 	row.name = key
@@ -79,17 +87,25 @@ func _option(page: int, key: String, title: String, choices: Array = []) -> void
 		pick.select(values[key])
 		pick.size_flags_horizontal = SIZE_EXPAND_FILL
 		pick.item_selected.connect(func(index: int) -> void: values[key] = index)
-		row.add_child(pick)
+		_control_slot(row).add_child(pick)
 	elif values[key] is bool:
+		var slot := _control_slot(row)
 		var toggle := CheckButton.new()
 		toggle.button_pressed = values[key]
 		toggle.text = "开启" if toggle.button_pressed else "关闭"
+		toggle.custom_minimum_size = Vector2(112, 40)
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+		slot.add_child(spacer)
+		slot.add_child(toggle)
 		toggle.toggled.connect(func(on: bool) -> void:
 			values[key] = on
 			toggle.text = "开启" if on else "关闭"
+			if AUDIO_KEYS.has(key):
+				_preview_audio()
 		)
-		row.add_child(toggle)
 	else:
+		var slot := _control_slot(row)
 		var slider := HSlider.new()
 		var number := Label.new()
 		number.custom_minimum_size.x = 65
@@ -102,9 +118,19 @@ func _option(page: int, key: String, title: String, choices: Array = []) -> void
 		slider.value_changed.connect(func(v: float) -> void:
 			values[key] = int(v)
 			number.text = "%d%%" % v
+			if AUDIO_KEYS.has(key):
+				_preview_audio()
 		)
-		row.add_child(slider)
-		row.add_child(number)
+		slot.add_child(slider)
+		slot.add_child(number)
+
+
+func _preview_audio() -> void:
+	if model == null:
+		return
+	var audio := model.get_utility(AudioBusUtility) as AudioBusUtility
+	if audio != null:
+		audio.apply_preferences(values)
 
 
 func _build() -> void:
@@ -119,6 +145,7 @@ func _build() -> void:
 	_option(0,"fps","帧率上限",["不限", "30", "60", "120", "144"])
 	_option(0,"zoom","战场像素倍率",["1×   原生 32 px", "2×   标准 64 px", "3×   近景 96 px"])
 	_option(1,"volume","总音量")
+	_option(1,"music","背景音乐")
 	_option(1,"effects","动作与警报音效")
 	_option(1,"ambient","发电机环境声")
 	_option(1,"mute","全部静音")
@@ -194,10 +221,15 @@ func _reset() -> void:
 	values = SettingsModel.DEFAULTS.duplicate()
 	keys = SettingsModel.KEYS.duplicate()
 	_build()
+	_preview_audio()
 	notice.text = "已恢复默认（未保存）"
 
 
 func _cancel() -> void:
+	if model != null:
+		var audio := model.get_utility(AudioBusUtility) as AudioBusUtility
+		if audio != null:
+			audio.apply_preferences(model.prefs)
 	UIManager.pop_panel()
 
 

@@ -186,6 +186,82 @@ func repack_all(items: Array[Dictionary], w: int, h: int) -> Dictionary:
 	return {"ok": true, "placements": placements}
 
 
+## 按传入顺序从左到右、从上到下重排，并保留可旋转与回溯能力。
+## 与 repack_all 的“按面积优先”不同，这个版本用于玩家主动整理，
+## 必须让排序结果直接对应格子中的阅读顺序。
+func repack_in_order(items: Array[Dictionary], w: int, h: int) -> Dictionary:
+	if w <= 0 or h <= 0:
+		return {"ok": false, "placements": []}
+	var entries: Array[Dictionary] = []
+	var area := 0
+	for item: Dictionary in items:
+		var def_id := String(item.get("def_id", ""))
+		var item_size := LootCatalog.item_size(def_id, false)
+		if item_size.x <= 0 or item_size.y <= 0:
+			return {"ok": false, "placements": []}
+		area += item_size.x * item_size.y
+		entries.append({
+			"uid": int(item.get("uid", 0)),
+			"def_id": def_id,
+		})
+	if area > w * h:
+		return {"ok": false, "placements": []}
+	if entries.is_empty():
+		return {"ok": true, "placements": []}
+	var state: Dictionary = {"occ": [], "placements": [], "nodes": 0, "limit": 50000}
+	var occ: Array[int] = []
+	occ.resize(w * h)
+	occ.fill(0)
+	state["occ"] = occ
+	if not _repack_search_in_order(w, h, entries, 0, state):
+		return {"ok": false, "placements": []}
+	var placements: Array[Dictionary] = []
+	for raw: Variant in state.get("placements", []):
+		if raw is Dictionary:
+			var p: Dictionary = raw
+			placements.append({
+				"uid": int(p.get("uid", 0)),
+				"def_id": String(p.get("def_id", "")),
+				"x": int(p.get("x", 0)),
+				"y": int(p.get("y", 0)),
+				"rotated": bool(p.get("rotated", false)),
+			})
+	return {"ok": true, "placements": placements}
+
+
+func _repack_search_in_order(w: int, h: int, entries: Array[Dictionary], index: int, state: Dictionary) -> bool:
+	var nodes: int = int(state.get("nodes", 0)) + 1
+	if nodes > int(state.get("limit", 50000)):
+		return false
+	state["nodes"] = nodes
+	if index >= entries.size():
+		return true
+	var entry: Dictionary = entries[index]
+	var def_id := String(entry.get("def_id", ""))
+	var base := LootCatalog.item_size(def_id, false)
+	var occ: Array = state.get("occ", [])
+	var placements: Array = state.get("placements", [])
+	for y: int in range(h):
+		for x: int in range(w):
+			for r: int in range(2):
+				var rotated := r == 1
+				var size := LootCatalog.item_size(def_id, rotated)
+				if rotated and size == base:
+					continue
+				if x + size.x > w or y + size.y > h:
+					continue
+				if not _repack_region_free(occ, w, x, y, size.x, size.y):
+					continue
+				_repack_fill(occ, w, x, y, size.x, size.y, 1)
+				placements.append({"uid": int(entry.get("uid", 0)), "def_id": def_id,
+					"x": x, "y": y, "rotated": rotated})
+				if _repack_search_in_order(w, h, entries, index + 1, state):
+					return true
+				placements.pop_back()
+				_repack_fill(occ, w, x, y, size.x, size.y, 0)
+	return false
+
+
 ## 回溯：每次取"按行优先第一个空格"，该格必须由某件尚未摆放的物品覆盖（所以物品左上角只能落在这格）；
 ## 同占格（同尺寸同朝向）的物品在同一格只试一次，剪掉等价分支；节点数超限就放弃（返回 false）。
 func _repack_search(w: int, h: int, entries: Array[Dictionary], used: Array[bool], state: Dictionary) -> bool:

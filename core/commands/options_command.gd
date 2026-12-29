@@ -25,7 +25,7 @@ func _on_execute() -> void:
 	model.set_options(values, controls)
 	var audio := get_utility(AudioBusUtility) as AudioBusUtility
 	if audio != null:
-		audio.apply_master_volume(model.master_volume)
+		audio.apply_preferences(model.prefs)
 	if not loading:
 		config.set_value("meta", "version", 1)
 		for key: String in model.prefs:

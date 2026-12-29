@@ -1,17 +1,17 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bnm50l3v2345r"]
 
-[ext_resource type="Script" path="res://scenes/start.gd" id="1_start"]
-[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/title.png" id="artbg"]
-[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/wordmark.png" id="logo"]
-[ext_resource type="Texture2D" path="res://assets/art/yunling/stage/chen_mo_idle.png" id="chen"]
-[ext_resource type="Script" path="res://scenes/ui/hub_stage.gd" id="stage"]
+[ext_resource type="Script" uid="uid://b703r7rc08ywh" path="res://scenes/start.gd" id="1_start"]
+[ext_resource type="Texture2D" uid="uid://uq08to0di716" path="res://assets/art/yunling/stage/title.png" id="artbg"]
+[ext_resource type="Texture2D" uid="uid://bnrl0cq3ike1v" path="res://assets/art/yunling/stage/wordmark.png" id="logo"]
+[ext_resource type="Script" uid="uid://dh360b273o03d" path="res://scenes/ui/hub_stage.gd" id="stage"]
 [ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
 
-[node name="Start" type="Node"]
+[node name="Start" type="Node" unique_id=391996431]
 script = ExtResource("1_start")
 
-[node name="Root" type="Control" parent="."]
+[node name="Root" type="Control" parent="." unique_id=1464849374]
 unique_name_in_owner = true
+texture_filter = 1
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,9 +19,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("theme")
-texture_filter = 1
 
-[node name="Background" type="Control" parent="Root"]
+[node name="Background" type="Control" parent="Root" unique_id=391924326]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -32,13 +31,13 @@ mouse_filter = 2
 script = ExtResource("stage")
 exterior = true
 backdrop = ExtResource("artbg")
-operator_sheet = ExtResource("chen")
 operator_center_x = 0.6875
 operator_feet_y = 0.8333333
 operator_height_ratio = 0.3222222
 
-[node name="Menu" type="VBoxContainer" parent="Root"]
+[node name="Menu" type="VBoxContainer" parent="Root" unique_id=1902867326]
 layout_mode = 1
+anchors_preset = -1
 anchor_left = 0.0625
 anchor_top = 0.5
 anchor_right = 0.0625
@@ -49,71 +48,50 @@ offset_bottom = 205.0
 grow_vertical = 2
 theme_override_constants/separation = 10
 
-[node name="Accent" type="ColorRect" parent="Root/Menu"]
+[node name="Accent" type="ColorRect" parent="Root/Menu" unique_id=2083598819]
 custom_minimum_size = Vector2(52, 4)
 layout_mode = 2
 size_flags_horizontal = 0
 mouse_filter = 2
 color = Color(0.89, 0.698, 0.337, 1)
 
-[node name="Subtitle" type="Label" parent="Root/Menu"]
+[node name="Subtitle" type="Label" parent="Root/Menu" unique_id=1759579090]
 layout_mode = 2
 theme_type_variation = &"Eyebrow"
 theme_override_font_sizes/font_size = 16
 text = "一 九 九 三    /    云 岭"
 
-[node name="Title" type="TextureRect" parent="Root/Menu"]
+[node name="Title" type="TextureRect" parent="Root/Menu" unique_id=202956404]
+texture_filter = 1
 custom_minimum_size = Vector2(368, 104)
 layout_mode = 2
 mouse_filter = 2
-texture_filter = 1
 texture = ExtResource("logo")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Tagline" type="Label" parent="Root/Menu"]
+[node name="Gap" type="Control" parent="Root/Menu" unique_id=141168914]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-theme_type_variation = &"Caption"
-theme_override_colors/font_color = Color(0.755, 0.809, 0.833, 1)
-text = "四消充能    /    搜集物资    /    限时撤离"
 
-[node name="Gap" type="Control" parent="Root/Menu"]
-layout_mode = 2
-custom_minimum_size = Vector2(0, 22)
-
-[node name="StartButton" type="Button" parent="Root/Menu"]
+[node name="StartButton" type="Button" parent="Root/Menu" unique_id=1179558718]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(266, 46)
+layout_mode = 2
 size_flags_horizontal = 0
 theme_type_variation = &"Action"
 text = "进入据点"
 
-[node name="SettingsButton" type="Button" parent="Root/Menu"]
+[node name="SettingsButton" type="Button" parent="Root/Menu" unique_id=441245401]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(266, 46)
+layout_mode = 2
 size_flags_horizontal = 0
 text = "设置"
 
-[node name="QuitButton" type="Button" parent="Root/Menu"]
+[node name="QuitButton" type="Button" parent="Root/Menu" unique_id=1072313166]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(266, 46)
+layout_mode = 2
 size_flags_horizontal = 0
 text = "退出游戏"
-
-[node name="Version" type="Label" parent="Root"]
-layout_mode = 1
-anchor_left = 0.0625
-anchor_top = 1.0
-anchor_right = 0.0625
-anchor_bottom = 1.0
-offset_top = -69.0
-offset_right = 600.0
-offset_bottom = -39.0
-theme_type_variation = &"Caption"
-theme_override_colors/font_color = Color(0.69, 0.75, 0.78, 1)
-theme_override_colors/font_shadow_color = Color(0.015, 0.035, 0.08, 1)
-theme_override_constants/shadow_offset_y = 2
-text = "01    /    云岭矿区家属院                                      一 九 九 三 · 秋"

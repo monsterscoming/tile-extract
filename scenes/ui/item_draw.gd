@@ -7,6 +7,38 @@ extends RefCounted
 const CELL := 48
 
 
+## 战利品鉴定动画的圈数：白/绿 1 圈、蓝 2 圈、紫/金/红 4 圈。
+static func reveal_spin_count(tier: String) -> int:
+	match tier:
+		"blue":
+			return 2
+		"purple", "gold", "red":
+			return 4
+		_:
+			return 1
+
+
+## 搜索完成后，物品先用黑色斜线遮罩；loading 时只画中央转圈，不暴露物品图标和名称。
+static func draw_reveal_placeholder(canvas: CanvasItem, rect: Rect2, loading: bool, phase: float) -> void:
+	var inner := rect.grow(-1.0)
+	canvas.draw_rect(inner, Color("090b0f"), true)
+	for offset: int in range(-int(inner.size.y) - 8, int(inner.size.x) + 8, 12):
+		var start := Vector2(inner.position.x + offset, inner.position.y)
+		var finish := Vector2(inner.position.x + offset - inner.size.y, inner.end.y)
+		canvas.draw_line(start, finish, Color(0.16, 0.18, 0.22, 0.9), 3.0)
+	canvas.draw_rect(inner, Color(0.28, 0.32, 0.38, 0.95), false, 2.0)
+	if not loading:
+		return
+	var center := inner.get_center()
+	var radius: float = minf(inner.size.x, inner.size.y) * 0.22
+	var segments := 12
+	for index: int in range(segments):
+		var start_angle := phase + float(index) / float(segments) * TAU
+		var alpha := 0.18 + 0.82 * float(index + 1) / float(segments)
+		canvas.draw_arc(center, radius, start_angle, start_angle + 0.25, 5, Color(1.0, 0.82, 0.34, alpha), 3.0, true)
+	canvas.draw_circle(center, 2.5, Color(1.0, 0.9, 0.6, 0.95))
+
+
 ## rect 为物品外框；highlighted 时会加粗描边（拖拽残影）。
 static func draw_item(canvas: CanvasItem, font: Font, rect: Rect2, def_id: String, rotated: bool, highlighted: bool, art: FieldArt = null) -> void:
 	var def: Dictionary = LootCatalog.item_def(def_id)

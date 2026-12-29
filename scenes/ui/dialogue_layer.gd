@@ -157,7 +157,7 @@ func highlight_index() -> int:
 	return _highlight
 
 
-## 键盘导航（battle.gd 在对话打开且未锁输入时调用）：↑↓/WS 移动，Enter/空格确认，数字直选。
+## 键盘导航（battle.gd 在对话打开且未锁输入时调用）：↑↓/WS 移动，F 确认，空格展开文字，数字直选。
 ## 返回是否消费了该按键（Esc 由 battle.gd 处理：发 CloseDialogueCommand）。
 func handle_key(code: int) -> bool:
 	if not visible:
@@ -169,11 +169,13 @@ func handle_key(code: int) -> bool:
 		KEY_DOWN, KEY_S:
 			_move_highlight(1)
 			return true
-		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+		KEY_F:
+			if _highlight >= 0 and _highlight < _options.size():
+				_choose(String(_options[_highlight].get("id", "")))
+			return true
+		KEY_SPACE:
 			if _typing:
 				_finish_typing()
-			elif _highlight >= 0 and _highlight < _options.size():
-				_choose(String(_options[_highlight].get("id", "")))
 			return true
 	if code >= KEY_1 and code <= KEY_9:
 		var idx: int = code - KEY_1

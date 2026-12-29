@@ -114,6 +114,11 @@ func _run() -> void:
 	# 北岭开局四连会清掉 (4,6) 的污染色块 → 挂「滞重」2 次行动：前两步各多耗 1 回合（4 步共 6 回合），搜索 2 步 → 8
 	_check(m.turn == 8 and loot.get_loot(cid).size() == 1, "two automatic search steps")
 	var grid := current_scene.get_node("%ChestGrid") as GridGridView
+	var reveal_turn := m.turn
+	var reveal_deadline := Time.get_ticks_msec() + 5000
+	while grid.payload_at(Vector2(12, 12)) == null and Time.get_ticks_msec() < reveal_deadline:
+		await process_frame
+	_check(m.turn == reveal_turn, "loot reveal does not consume a turn")
 	var payload := grid.payload_at(Vector2(12, 12))
 	if payload != null:
 		grid.item_double_clicked.emit(payload, Vector2.ZERO)

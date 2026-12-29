@@ -4,6 +4,8 @@ extends SceneTree
 ##
 ## 套件自建裸 GxArchitecture，不依赖 autoload 装配，才能 headless 运行。
 
+const ARRANGE_STASH := preload("res://core/commands/arrange_stash_command.gd")
+
 var _done := false
 var _architectures: Array[GxArchitecture] = []
 
@@ -30,9 +32,11 @@ func _process(_delta: float) -> bool:
 	failures += _t_move_loot_item_inside_container()
 	failures += _t_cross_grid_store_and_take_swap()
 	failures += _t_main_scene_grids_share_cell_size()
+	failures += _t_stash_actions_have_store_and_arrange_buttons()
 	failures += _t_battle_scene_chest_ui_uses_shared_grids()
 	failures += _t_stash_is_a_grid_with_footprints()
 	failures += _t_move_stash_item_command()
+	failures += _t_arrange_stash_command()
 	failures += _t_swap_when_space_allows()
 	failures += _t_swap_refused_when_no_room()
 	failures += _t_swap_rotated_and_stash_swap()
@@ -50,6 +54,7 @@ func _process(_delta: float) -> bool:
 	failures += _t_can_place_query_with_rotation()
 	failures += _t_drag_payload_rotation()
 	failures += _t_drop_origin_is_pixel_precise()
+	failures += _t_chest_reveal_blocks_pickup_until_loaded()
 	failures += _t_view_does_not_write_models_directly()
 	for architecture: GxArchitecture in _architectures:
 		if is_instance_valid(architecture):
@@ -489,6 +494,26 @@ func _t_main_scene_grids_share_cell_size() -> int:
 	return 0
 
 
+func _t_stash_actions_have_store_and_arrange_buttons() -> int:
+	var scene: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	if scene == null:
+		return _fail("could not load main scene for stash actions")
+	var state: SceneState = scene.get_state()
+	var ratios := {}
+	for i: int in range(state.get_node_count()):
+		var node_name := String(state.get_node_name(i))
+		if node_name not in ["StoreAllButton", "ArrangeStashButton"]:
+			continue
+		for p: int in range(state.get_node_property_count(i)):
+			if String(state.get_node_property_name(i, p)) == "size_flags_stretch_ratio":
+				ratios[node_name] = float(state.get_node_property_value(i, p))
+	if not ratios.has("StoreAllButton") or not ratios.has("ArrangeStashButton"):
+		return _fail("stash actions should contain separate store-all and arrange buttons")
+	if float(ratios["StoreAllButton"]) >= float(ratios["ArrangeStashButton"]):
+		return _fail("arrange button should be wider than store-all button")
+	return 0
+
+
 ## 战斗场景的死亡宝箱「搜索弹窗 + 背包窗口」：两个网格与主界面同规格（6×4、格子 48、source=loot/backpack）。
 func _t_battle_scene_chest_ui_uses_shared_grids() -> int:
 	var scene: PackedScene = load("res://scenes/battle.tscn") as PackedScene
@@ -844,6 +869,38 @@ func _t_drop_origin_is_pixel_precise() -> int:
 	return 0
 
 
+func _t_chest_reveal_blocks_pickup_until_loaded() -> int:
+	var view := GridGridView.new()
+	view.cell_size = 48
+	view.grid_width = 6
+	view.grid_height = 4
+	view.padding = 6.0
+	view.set_state([{"uid": 77, "def_id": "big_pack", "x": 0, "y": 0, "rotated": false}])
+	var local := Vector2(6.0 + 48.0, 6.0 + 48.0)
+	if view.payload_at(local) == null:
+		view.free()
+		return _fail("a searched loot item should be pickable before reveal state is applied")
+	view.set_reveal_state([77], 77, "gold", 1.23)
+	if view.payload_at(local) != null:
+		view.free()
+		return _fail("an unrevealed loot item must not create a pickup payload")
+	if ItemDraw.reveal_spin_count("white") != 1 or ItemDraw.reveal_spin_count("green") != 1:
+		view.free()
+		return _fail("white/green loot should use one reveal spin")
+	if ItemDraw.reveal_spin_count("blue") != 2 or ItemDraw.reveal_spin_count("purple") != 4:
+		view.free()
+		return _fail("blue/purple loot should use two/four reveal spins")
+	if ItemDraw.reveal_spin_count("gold") != 4 or ItemDraw.reveal_spin_count("red") != 4:
+		view.free()
+		return _fail("gold/red loot should both use four reveal spins")
+	view.set_reveal_state([], -1)
+	if view.payload_at(local) == null:
+		view.free()
+		return _fail("a revealed loot item should become pickable again")
+	view.free()
+	return 0
+
+
 
 func _t_stash_is_a_grid_with_footprints() -> int:
 	var inventory := InventorySystem.new()
@@ -889,6 +946,34 @@ func _t_move_stash_item_command() -> int:
 	bolt = stash.item_by_uid(1)
 	if int(bolt.get("x", -1)) != 4:
 		return _fail("an out-of-bounds move inside the stash must be rejected")
+	return 0
+
+
+func _t_arrange_stash_command() -> int:
+	var architecture := _make_architecture()
+	var stash := architecture.get_model(StashModel) as StashModel
+	GxWriteGuard.begin()
+	stash.add_item({"uid": 1, "def_id": "gear", "x": 0, "y": 0})
+	stash.add_item({"uid": 2, "def_id": "cryo_vial", "x": 1, "y": 0})
+	stash.add_item({"uid": 3, "def_id": "big_pack", "x": 2, "y": 0})
+	stash.add_item({"uid": 4, "def_id": "precision_disk", "x": 4, "y": 0})
+	GxWriteGuard.end()
+	var request := ARRANGE_STASH.new()
+	architecture.send_command(request)
+	if not request.applied:
+		return _fail("arrange stash should apply a valid sorted layout")
+	var gold: Dictionary = stash.item_by_uid(4)
+	var gold_component: Dictionary = stash.item_by_uid(3)
+	var purple: Dictionary = stash.item_by_uid(2)
+	var white: Dictionary = stash.item_by_uid(1)
+	if int(gold.get("y", -1)) != 0 or int(gold.get("x", -1)) != 0:
+		return _fail("highest quality item should start at the first row-left cell")
+	if int(gold_component.get("y", -1)) < int(gold.get("y", -1)):
+		return _fail("same quality items should remain after the higher-priced weapon group")
+	if int(purple.get("y", -1)) < int(gold_component.get("y", -1)):
+		return _fail("purple items should be placed after gold items")
+	if int(white.get("y", -1)) < int(purple.get("y", -1)):
+		return _fail("white items should be placed after higher quality items")
 	return 0
 
 func _t_swap_when_space_allows() -> int:

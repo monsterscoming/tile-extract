@@ -15,6 +15,13 @@ const PHASE_SCENES := {
 	&"battle": "res://scenes/battle.tscn",
 }
 
+## 本地试听 BGM 路径（未入库）；正式入库后改成 assets/audio/ 下的路径，缺失时静默跳过。
+const PHASE_MUSIC := {
+	&"start": "res://assets/audio/_audition/bgm/02_hub_home.wav",
+	&"main": "res://assets/audio/_audition/bgm/01_hub_night_rain.wav",
+	&"battle": "res://assets/audio/_audition/bgm/04_raid_mineshaft_i1.wav",
+}
+
 ## 阶段已经切换。表现层想跟随流程时监听这个，不要去读状态机内部。
 signal phase_changed(from_phase: StringName, to_phase: StringName)
 
@@ -45,16 +52,19 @@ func _resolve_architecture() -> GxArchitecture:
 
 func _on_controller_ready() -> void:
 	_settings = get_model(SettingsModel) as SettingsModel
-	for bus: String in ["FieldFX", "Dynamo"]:
+	for bus: String in ["FieldFX", "Music", "Dynamo"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
-	AudioManager.set_buses(&"FieldFX", &"Master", &"Dynamo")
+	AudioManager.set_buses(&"FieldFX", &"Music", &"Dynamo")
 	if DisplayServer.get_name() != "headless":
 		get_tree().auto_accept_quit = false
 		get_window().close_requested.connect(shutdown)
 		send_command(OptionsCommand.new())
-		var hum := load("res://assets/audio/dynamo.wav") as AudioStreamWAV
+		var hum_path := "res://assets/audio/sfx_passive_machinery.wav"
+		var hum: AudioStreamWAV = null
+		if ResourceLoader.exists(hum_path):
+			hum = load(hum_path) as AudioStreamWAV
 		if hum != null:
 			hum.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			hum.loop_end = int(hum.get_length() * hum.mix_rate)
@@ -67,6 +77,7 @@ func _on_controller_ready() -> void:
 	_machine.state_changed.connect(_on_phase_changed)
 	# start() 不触发 state_changed：主场景已经是 start.tscn，不需要再切一次。
 	_machine.start(PHASE_START)
+	_play_phase_music(PHASE_START)
 	register_event(StartGameRequestedEvent, _on_start_game_requested)
 	register_event(BattleRequestedEvent, _on_battle_requested)
 	register_event(ReturnToMainEvent, _on_return_to_main)
@@ -239,20 +250,31 @@ func _on_phase_changed(from_phase: StringName, to_phase: StringName) -> void:
 	if not PHASE_SCENES.has(to_phase):
 		push_error("GameFlow: phase '%s' has no scene mapping" % to_phase)
 		return
+	_play_phase_music(to_phase)
 	# 延迟到帧末再换场景，避免在信号回调里销毁正在发信号的节点。
 	get_tree().change_scene_to_file.call_deferred(PHASE_SCENES[to_phase])
 
 
-func _apply_preferences(_revision: int) -> void:
+func _play_phase_music(phase: StringName) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	var path := String(PHASE_MUSIC.get(phase, ""))
+	if path.is_empty():
+		return
+	if not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream != null:
+		AudioManager.play_music(stream, 1.2, true)
+
+
+func _apply_preferences(_revision: int) -> void:
 	var p := _settings.prefs
-	AudioServer.set_bus_mute(0, p.mute or p.volume == 0)
-	for bus: String in ["FieldFX", "Dynamo"]:
-		var idx := AudioServer.get_bus_index(bus)
-		var level := float(p.effects if bus == "FieldFX" else p.ambient) / 100.0
-		AudioServer.set_bus_mute(idx, level == 0)
-		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(0.0001, level)))
+	var audio := get_controller().get_architecture().get_utility(AudioBusUtility) as AudioBusUtility
+	if audio != null:
+		audio.apply_preferences(p)
+	if DisplayServer.get_name() == "headless":
+		return
 	Engine.max_fps = SettingsModel.LIMITS[p.fps]
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if p.vsync else DisplayServer.VSYNC_DISABLED)
 	var window := Vector2i(int(p.fullscreen), int(p.resolution))

@@ -9,6 +9,8 @@ const DIALOGUE_LAYER_SCENE := preload("res://scenes/ui/dialogue_layer.tscn")
 const PHONE_LAYER_SCENE := preload("res://scenes/ui/phone_layer.tscn")
 const RaidHud := preload("res://scenes/ui/raid_hud.gd")
 const QuestReadout := preload("res://scenes/ui/raid_hud_quests.gd")
+const CHEST_REVEAL_BASE_DURATION := 0.35
+const CHEST_REVEAL_PER_SPIN := 0.22
 
 @export_group("操作音效")
 @export var sfx_search: AudioStream
@@ -106,6 +108,15 @@ var _chest_open: bool = false
 var _chest_container_id: int = -1
 # 宝箱面板底部那行状态的临时提示（拖拽/拿取/放不进的结果），空串=显示默认状态
 var _chest_notice: String = ""
+# 搜索完成后的逐件鉴定（纯表现，不发送命令、不推进回合）。
+var _chest_reveal_container_id: int = -1
+var _chest_reveal_queue: Array[int] = []
+var _chest_reveal_hidden: Dictionary = {}
+var _chest_reveal_loading_uid: int = -1
+var _chest_reveal_elapsed: float = 0.0
+var _chest_reveal_duration: float = 0.0
+var _chest_reveal_grid_container_id: int = -1
+var _chest_revealed_containers: Dictionary = {}
 
 # 受击反馈：对 player_hp 做前后差分，掉血震屏+红色数字，回血绿色数字。
 # 只读 Model 算差异，驱动 _board 的纯表现层效果，不写任何状态。
@@ -661,7 +672,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _model == null:
 		return
-	# 电话层输入分流：接通/通讯录全锁其余按键；响铃不挡走位，Enter / C 接听、安全时 Esc 忽略。
+	# 电话层输入分流：接通/通讯录全锁其余按键；响铃不挡走位，F / C 接听、安全时 Esc 忽略。
 	if _phone != null and _phone_layer != null:
 		if _phone_ui_locking():
 			get_viewport().set_input_as_handled()
@@ -675,7 +686,7 @@ func _input(event: InputEvent) -> void:
 			if phk.pressed and not phk.echo:
 				var pcode := _settings.translated(phk.keycode)
 				if _phone.state == PhoneModel.STATE_RINGING:
-					if pcode == PhoneCatalog.PHONE_KEY or pcode == KEY_ENTER or pcode == KEY_KP_ENTER:
+					if pcode == PhoneCatalog.PHONE_KEY or pcode == KEY_F:
 						get_viewport().set_input_as_handled()
 						_try_answer_phone()
 						return
@@ -718,7 +729,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				_close_inventory()
 			return
-		# 0.6) 对话打开中：只认对话按键（↑↓/WS、Enter/空格、数字直选、Esc 离开），其余输入全部屏蔽
+		# 0.6) 对话打开中：只认对话按键（↑↓/WS、F、空格、数字直选、Esc 离开），其余输入全部屏蔽
 		if _dialogue_open:
 			var dlg_code := _settings.translated(key.keycode)
 			get_viewport().set_input_as_handled()
@@ -1054,6 +1065,7 @@ func _process(delta: float) -> void:
 		if _phone_pump_cd <= 0.0:
 			_phone_pump_cd = 0.6
 			_pump_phone_queue()
+	_process_chest_reveal(delta)
 	# 局内背包面板拖拽消耗品时：快捷栏跟随鼠标高亮悬停槽位（-1 清除）
 	if _inv_panel != null and _inv_panel.quick_bar != null:
 		var hover := -1
@@ -1111,29 +1123,40 @@ func _show_report() -> void:
 	var sound := sfx_extract if r["success"] else sfx_fail
 	if sound != null:
 		AudioManager.play_sfx(sound, -5)
+	var success := bool(r.get("success", false))
 	var names: PackedStringArray = r["names"]
 	# 副本里失败后主图快照已恢复，回合上限取结算时记下的值（否则会拿主图上限去配副本用时）
-	var detail := "用时 %d / %d 回合  ·  背包 %d 件" % [r["turn"], int(r.get("limit", _model.turn_limit)), r["remaining"]]
-	detail += "\n\n%s %d 件    /    价值 %d\n%s" % ["新带出" if r["success"] else "损失", names.size(), r["value"], "无新增物资" if names.is_empty() else "、".join(names)]
+	var detail := "行动完成\n用时 %d / %d 回合    ·    背包 %d 件" % [r["turn"], int(r.get("limit", _model.turn_limit)), r["remaining"]]
+	detail += "\n\n%s\n%d 件    /    价值 %d\n%s" % ["新带出物资" if success else "本局损失物资", names.size(), r["value"], "无新增物资" if names.is_empty() else "、".join(names)]
 	var vault_names: PackedStringArray = r.get("vault_names", PackedStringArray())
 	if not vault_names.is_empty():
 		detail += "\n\n保险箱保留 %d 件    /    价值 %d\n%s" % [vault_names.size(), int(r.get("vault_value", 0)), "、".join(vault_names)]
-	if r["success"] and _model.enemy_count() == 0:
+	if success and _model.enemy_count() == 0:
 		detail += "\n清场奖励：" + ("背包空间不足" if r["bonus"] == "" else String(LootCatalog.item_def(r["bonus"])["name"]))
-	if r["success"] and int(r.get("exit_cost", 0)) > 0:
+	if success and int(r.get("exit_cost", 0)) > 0:
 		detail += "\n信标费用  -%d 据点信用" % int(r.get("exit_cost", 0))
-	if r["success"]:
+	if success:
 		detail += "\n\n行动报酬  +%d 据点信用" % OperationsCatalog.EXTRACTION_PAY
 	var changes := _quests.settlement(_operations, _model, r.success)
 	if not changes.is_empty():
 		detail += "\n\n" + "\n".join(changes)
 	var panel := DECISION.instantiate() as DecisionPanel
-	# 长工单和物品清单滚动，而不是把返回按钮挤出视口。只改本次实例。
+	# 结算报告使用固定宽度的卡片与独立滚动正文，避免长清单把弹窗撑满屏幕。
 	var details := panel.get_node("%Details") as Label
 	var body := details.get_parent() as VBoxContainer
+	body.custom_minimum_size = Vector2(650, 0)
+	body.add_theme_constant_override("separation", 14)
+	var heading := panel.get_node("%Heading") as Label
+	heading.add_theme_font_size_override("font_size", 26)
+	heading.add_theme_color_override("font_color", PixelUI.GOLD_HI if success else PixelUI.HP_CRIT_BASE)
+	details.add_theme_font_size_override("font_size", 16)
+	details.add_theme_constant_override("line_spacing", 6)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.custom_minimum_size = Vector2(640, 0)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(540, 180)
+	scroll.custom_minimum_size = Vector2(640, 220)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
 	body.move_child(scroll, details.get_index())
 	details.owner = null
@@ -1141,9 +1164,9 @@ func _show_report() -> void:
 	details.owner = panel
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.minimum_size_changed.connect(func() -> void:
-		scroll.custom_minimum_size.y = minf(390, details.get_minimum_size().y + 6))
+		scroll.custom_minimum_size.y = clampf(details.get_minimum_size().y + 8.0, 180.0, 260.0))
 	panel.decided.connect(_report_closed)
-	panel.present(r["cause"], detail, {"main":"返回大厅", "retry":"重新出击", "start":"返回标题"}[_next_action], "")
+	panel.present("撤离成功" if success else String(r["cause"]), detail, {"main":"返回大厅", "retry":"重新出击", "start":"返回标题"}[_next_action], "")
 
 
 func _report_closed(_accepted: bool) -> void:
@@ -1296,7 +1319,8 @@ func _on_chest_progress(event: SearchProgressedEvent) -> void:
 		return
 	var cname: String = String(LootCatalog.container_def(event.tier).get("name", "死亡宝箱"))
 	if event.completed:
-		_push_log("【%s】搜索完成 %d/%d：物品已摆进箱子，拖到背包（或双击）拿取。" % [cname, event.done, event.total])
+		_begin_chest_reveal(event.container_id)
+		_push_log("【%s】搜索完成 %d/%d：物品正在逐件鉴定，完成后可拾取。" % [cname, event.done, event.total])
 	else:
 		_push_log("【%s】搜索中… %d/%d" % [cname, event.done, event.total])
 
@@ -1307,6 +1331,109 @@ func _on_chest_loot_found(event: LootFoundEvent) -> void:
 	if sfx_search != null:
 		AudioManager.play_sfx(sfx_search, -7)
 	_push_log("从【%s】搜出 %d 件物品。" % [String(LootCatalog.container_def(event.tier).get("name", "死亡宝箱")), event.count])
+
+
+func _reveal_hidden_uids() -> Array[int]:
+	var result: Array[int] = []
+	for key in _chest_reveal_hidden.keys():
+		result.append(int(key))
+	return result
+
+
+func _chest_revealing() -> bool:
+	return _chest_reveal_container_id == _chest_container_id and not _chest_reveal_hidden.is_empty()
+
+
+func _clear_chest_reveal_view() -> void:
+	if _chest_reveal_grid_container_id >= 0 and _chest_grid != null:
+		_chest_grid.clear_reveal_state()
+	_chest_reveal_grid_container_id = -1
+
+
+func _bind_chest_reveal_view() -> void:
+	if not _chest_revealing():
+		_clear_chest_reveal_view()
+		return
+	if _chest_reveal_grid_container_id == _chest_container_id:
+		return
+	var loading_tier := ""
+	if _chest_reveal_loading_uid >= 0 and _loot != null:
+		for item: Dictionary in _loot.get_loot(_chest_container_id):
+			if int(item.get("uid", -1)) == _chest_reveal_loading_uid:
+				loading_tier = String(LootCatalog.item_def(String(item.get("def_id", ""))).get("tier", ""))
+				break
+	_chest_grid.set_reveal_state(_reveal_hidden_uids(), _chest_reveal_loading_uid, loading_tier, _chest_reveal_duration)
+	_chest_reveal_grid_container_id = _chest_container_id
+
+
+func _begin_chest_reveal(container_id: int) -> void:
+	if _loot == null or container_id < 0 or _chest_revealed_containers.has(container_id):
+		return
+	var items := _loot.get_loot(container_id)
+	if items.is_empty():
+		_chest_revealed_containers[container_id] = true
+		return
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ay := int(a.get("y", 0))
+		var by := int(b.get("y", 0))
+		if ay != by:
+			return ay < by
+		return int(a.get("x", 0)) < int(b.get("x", 0))
+	)
+	_chest_reveal_container_id = container_id
+	_chest_reveal_queue.clear()
+	_chest_reveal_hidden.clear()
+	for item: Dictionary in items:
+		var uid := int(item.get("uid", -1))
+		if uid < 0:
+			continue
+		_chest_reveal_queue.append(uid)
+		_chest_reveal_hidden[uid] = true
+	_chest_reveal_loading_uid = -1
+	_chest_reveal_elapsed = 0.0
+	_chest_reveal_duration = 0.0
+	_clear_chest_reveal_view()
+	_start_next_chest_reveal()
+
+
+func _start_next_chest_reveal() -> void:
+	if _loot == null or _chest_reveal_container_id < 0:
+		return
+	if _chest_reveal_queue.is_empty():
+		_chest_reveal_loading_uid = -1
+		_chest_reveal_hidden.clear()
+		_chest_revealed_containers[_chest_reveal_container_id] = true
+		_clear_chest_reveal_view()
+		_refresh()
+		return
+	_chest_reveal_loading_uid = int(_chest_reveal_queue.pop_front())
+	var tier := ""
+	for item: Dictionary in _loot.get_loot(_chest_reveal_container_id):
+		if int(item.get("uid", -1)) == _chest_reveal_loading_uid:
+			tier = String(LootCatalog.item_def(String(item.get("def_id", ""))).get("tier", ""))
+			break
+	var spins := ItemDraw.reveal_spin_count(tier)
+	_chest_reveal_duration = CHEST_REVEAL_BASE_DURATION + float(spins) * CHEST_REVEAL_PER_SPIN
+	_chest_reveal_elapsed = 0.0
+	if _chest_open and _chest_container_id == _chest_reveal_container_id:
+		_chest_grid.set_reveal_state(_reveal_hidden_uids(), _chest_reveal_loading_uid, tier, _chest_reveal_duration)
+		_chest_reveal_grid_container_id = _chest_container_id
+
+
+func _process_chest_reveal(delta: float) -> void:
+	if _chest_reveal_loading_uid < 0 or _chest_reveal_container_id < 0:
+		return
+	# 关掉面板或切到别的箱子时暂停动画，重新打开时继续；这里不碰回合系统。
+	if not _chest_open or _chest_container_id != _chest_reveal_container_id:
+		return
+	_chest_reveal_elapsed += delta
+	if _chest_reveal_elapsed < _chest_reveal_duration:
+		return
+	_chest_reveal_hidden.erase(_chest_reveal_loading_uid)
+	_chest_reveal_loading_uid = -1
+	_chest_grid.set_reveal_state(_reveal_hidden_uids(), -1)
+	_chest_reveal_grid_container_id = _chest_container_id
+	_start_next_chest_reveal()
 
 
 ## 身边有死亡宝箱就打开它的「搜索界面」（容器弹窗 + 背包窗口）；已开则关闭。
@@ -1448,8 +1575,8 @@ func _on_phone_changed(_value: int) -> void:
 
 func _phone_turn_text() -> String:
 	if _model == null:
-		return "通话 0 回合"
-	return "回合 %d/%d · 不计回合" % [_model.turn, _model.turn_limit]
+		return "当前回合"
+	return "回合 %d/%d" % [_model.turn, _model.turn_limit]
 
 
 func _phone_origin_label() -> String:
@@ -1509,7 +1636,7 @@ func _try_answer_phone() -> void:
 	if _phone == null or _phone.state != PhoneModel.STATE_RINGING or _model == null:
 		return
 	if _busy or _window_active or _reported or UIManager.stack_size() > 0 or _pause_open or (_model.phase != "player" and _model.phase != "win"):
-		_show_battle_toast("交战结算中，等这一轮停下再接听（通话不占回合）")
+		_show_battle_toast("交战结算中，等这一轮停下再接听")
 		return
 	if _dialogue_open:
 		_close_dialogue()
@@ -1555,7 +1682,7 @@ func _phone_close() -> void:
 	var was_active := _phone.state == PhoneModel.STATE_ACTIVE
 	send_command(ClosePhoneCommand.new())
 	if was_active:
-		_show_battle_toast("已挂断电话（0 回合），可在通讯录回拨继续")
+		_show_battle_toast("已挂断电话，可在通讯录回拨继续")
 	_refresh()
 
 
@@ -1580,7 +1707,7 @@ func _nearby_boxes() -> Array[int]:
 
 func _next_box() -> void:
 	var boxes := _nearby_boxes()
-	if not _chest_open or _busy or boxes.size() < 2 or _drag.is_dragging():
+	if not _chest_open or _busy or boxes.size() < 2 or _drag.is_dragging() or _chest_revealing():
 		return
 	_chest_timer.stop()
 	_chest_container_id = boxes[(boxes.find(_chest_container_id) + 1) % boxes.size()]
@@ -1596,6 +1723,7 @@ func _close_chest() -> void:
 	_chest_open = false
 	_chest_container_id = -1
 	_chest_notice = ""
+	_clear_chest_reveal_view()
 	_refresh()
 
 
@@ -1682,6 +1810,8 @@ func _sync_extract_timer() -> void:
 ## 当前打开的死亡宝箱的战利品格（未打开 / 未搜完时返回 null，不能往里放东西）。
 func _chest_loot_grid() -> GridModel:
 	if not _chest_open or _chest_container_id < 0 or _loot == null:
+		return null
+	if _chest_revealing():
 		return null
 	var container: Dictionary = _loot.get_container(_chest_container_id)
 	if container.is_empty() or not bool(container.get("searched", false)):
@@ -1916,6 +2046,8 @@ func _refresh_chest_ui() -> void:
 	]
 	# 搜索环已包含容器名和拍数，不在标题、说明里重复。
 	_chest_grid.set_state(loot)
+	_bind_chest_reveal_view()
+	_chest_grid.accept_drop = not _chest_revealing()
 	_chest_title.visible = not searching
 	_chest_title.text = cname
 	_chest_ring_center.visible = searching
@@ -1925,6 +2057,8 @@ func _refresh_chest_ui() -> void:
 		_chest_status.text = _chest_notice
 	elif searching:
 		_chest_status.text = "区域安全" if _model.phase == "win" else "每拍 1 回合"
+	elif _chest_revealing():
+		_chest_status.text = "逐件鉴定中…"
 	elif loot.is_empty():
 		_chest_status.text = "容器已空"
 	else:

@@ -10,12 +10,12 @@
 [ext_resource type="Script" path="res://scenes/ui/quick_bar.gd" id="quickbar"]
 [ext_resource type="Resource" path="res://core/data/relay.tres" id="room"]
 
-[ext_resource type="AudioStream" path="res://assets/audio/search.wav" id="sfx_search"]
-[ext_resource type="AudioStream" path="res://assets/audio/warn.wav" id="sfx_warn"]
-[ext_resource type="AudioStream" path="res://assets/audio/strike.wav" id="sfx_strike"]
-[ext_resource type="AudioStream" path="res://assets/audio/match.wav" id="sfx_match"]
-[ext_resource type="AudioStream" path="res://assets/audio/extract.wav" id="sfx_extract"]
-[ext_resource type="AudioStream" path="res://assets/audio/fail.wav" id="sfx_fail"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_backpack_rummage.wav" id="sfx_search"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_ui_notify.wav" id="sfx_warn"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_hit.wav" id="sfx_strike"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_match.wav" id="sfx_match"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_extract.wav" id="sfx_extract"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_fail.wav" id="sfx_fail"]
 
 [ext_resource type="Script" path="res://scenes/ui/field_chart.gd" id="chart"]
 [ext_resource type="Script" path="res://scenes/ui/raid_hud.gd" id="hud"]

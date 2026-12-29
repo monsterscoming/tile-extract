@@ -164,7 +164,7 @@ const CALLS := {
 				"text": "小陈？我老马！北岭老变电所那条下井的磁石电话线断了，底下两个检修班跟地面说不上话，调度室急得直转。矿上让咱们服务站派人跑一趟把线接通——我想来想去，手脚利索又胆大心细的，就你最合适。这活儿你接不接？",
 				"options": [
 					{"id": "accept_direct", "tag": "接活", "tone": TONE_SUPPLY, "text": "「马站长，这活儿我接了。」（接取主线工作，追踪撤离目标）", "say": "马站长，这活儿我接了。你跟我说说要注意啥。", "action": "accept_task", "task": "signal", "goto": "accepted", "outcome": "success"},
-					{"id": "ask_detail", "tag": "言语", "tone": TONE_WORDS, "text": "先问清楚：“那一片现在到底是个什么情况？”", "say": "马站长，别光顾着派活。北岭那片现在是什么情形，你先跟我说实话。", "goto": "brief_work"},
+					{"id": "ask_detail", "tag": "追问", "tone": TONE_WORDS, "text": "“那一片现在到底是个什么情况？”", "say": "马站长，别光顾着派活。北岭那片现在是什么情形，你先跟我说实话。", "goto": "brief_work"},
 					{"id": "think_more", "text": "“让我先准备一下，回头给您回话。”（暂不挂断任务）", "say": "马站长，我先看看手头的工具齐不齐，一会儿再回您。", "goto": "defer_note"},
 				],
 			},
@@ -172,7 +172,7 @@ const CALLS := {
 				"beat": BEAT_BUILD, "value_shift": "以为是换个闸刀的小修 → 北岭老巷道年久失修的真实麻烦",
 				"text": "麻烦就麻烦在路不好走：前阵子雨水倒灌，两条老巷道口子塌了一半，里头潮气重，碰着锈铁架子就得小心。线头就在变电所外间的木线轴上，接上总闸试出通话声就算成。带上手电筒和结实点的工具，别空着手进。",
 				"options": [
-					{"id": "continue_detail", "tag": "言语", "tone": TONE_WORDS, "text": "追问一句：“那为什么非找我？站里没别人了？”", "say": "马站长，咱服务站也不是只剩我一个，怎么单单点我的将？", "goto": "why_others"},
+					{"id": "continue_detail", "tag": "追问", "tone": TONE_WORDS, "text": "“那为什么非找我？站里没别人了？”", "say": "马站长，咱服务站也不是只剩我一个，怎么单单点我的将？", "goto": "why_others"},
 					{"id": "accept_from_brief", "tag": "接活", "tone": TONE_SUPPLY, "text": "听明白了，直接接下这趟活", "say": "明白了。活儿我应下了，我这就整工具包。", "action": "accept_task", "task": "signal", "goto": "accepted", "outcome": "success"},
 				],
 			},
@@ -209,7 +209,7 @@ const CALLS := {
 				"text": "小陈，北岭的线一通，井下几个班组都把你夸上天了。可这刚挂完公家的电话，我这心里还有件事放不下：天说冷就冷了，家属院好几户困难职工家里缺煤炉管件、缺手电电池这些日杂，供销社又要票又要排队。北坡老库房那边还压着一批旧物资，你能不能去搜罗搜罗，凑五件能用的带回来？",
 				"options": [
 					{"id": "accept_direct", "tag": "接活", "tone": TONE_SUPPLY, "text": "「没问题，五件物资我去凑。」（接取主线工作）", "say": "马站长，五件物资我去凑，办完带回来给你过目。", "action": "accept_task", "task": "supply_line", "goto": "accepted", "outcome": "success"},
-					{"id": "ask_detail", "tag": "言语", "tone": TONE_WORDS, "text": "问细节：“老库房里都有些什么？要凑哪类东西？”", "say": "那处老库房平时没人管吗？主要找哪些东西最急？", "goto": "brief_work"},
+					{"id": "ask_detail", "tag": "追问", "tone": TONE_WORDS, "text": "“老库房里都有些什么？要凑哪类东西？”", "say": "那处老库房平时没人管吗？主要找哪些东西最急？", "goto": "brief_work"},
 					{"id": "think_more", "text": "“我先把手头这单收了尾再说。”", "say": "马站长，我先把眼前这包东西整理好，晚点儿给您准信。", "goto": "defer_note"},
 				],
 			},
@@ -217,7 +217,7 @@ const CALLS := {
 				"beat": BEAT_BUILD, "value_shift": "觉得凑五件东西不难 → 库房里翻找费时又有险",
 				"text": "老库房里积压的多是些废铜烂铁、旧线轴、纸箱零件，真正干净能用的得你自己一件件翻。那地方门面虽小，后头的棚子塌了半边，进去的人不少，有捡破烂的，也有专挑值钱铁件下手的。你不用非找齐什么固定牌子，只要带回五件新物资，我在板上照单收账！",
 				"options": [
-					{"id": "continue_detail", "tag": "言语", "tone": TONE_WORDS, "text": "再问一句：“这是公家要的，还是给具体哪几户？”", "say": "这批东西是公家调拨，还是直接分给哪几户人家？", "goto": "why_others"},
+					{"id": "continue_detail", "tag": "追问", "tone": TONE_WORDS, "text": "“这是公家要的，还是给具体哪几户？”", "say": "这批东西是公家调拨，还是直接分给哪几户人家？", "goto": "why_others"},
 					{"id": "accept_from_brief", "tag": "接活", "tone": TONE_SUPPLY, "text": "直接应下这差事", "say": "成，这事我接了，五件东西一件不会少。", "action": "accept_task", "task": "supply_line", "goto": "accepted", "outcome": "success"},
 				],
 			},
@@ -255,17 +255,17 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "一碗吃到一半的热汤面 → 一串不该再出现的旧号码",
 				"text": "夜里十点半，楼道里的声控灯坏了，门外黑着。桌上那部黑色电话响起来的时候，你正端着半碗青菜面。接起来，对面先是有好几秒沙沙的电流声，然后是个女人的声音，很轻，带着外乡口音：「喂……请问，这里是……三六……四零二吗？」她念的那串号码，你很多年没听见别人念起过了。",
 				"options": [
-					{"id": "ask_who", "tag": "言语", "tone": TONE_WORDS, "text": "轻声问她：“大姐，您想找哪一位？”", "say": "……您好。大姐，您打这个电话，是想找哪一位？", "goto": "booth"},
-					{"id": "tell_now", "tag": "言语", "tone": TONE_NORMAL, "text": "告诉她这号码早就换人了：“您是不是打错了？”", "say": "大姐，这号码现在是我家装了好几年的，您是不是记错号了？", "goto": "booth"},
-					{"id": "silent", "tag": "言语", "tone": TONE_NORMAL, "text": "不说话，只听电话那头的动静", "say": "……", "goto": "booth"},
+					{"id": "ask_who", "tag": "询问", "tone": TONE_WORDS, "text": "“大姐，您想找哪一位？”", "say": "……您好。大姐，您打这个电话，是想找哪一位？", "goto": "booth"},
+					{"id": "tell_now", "tag": "说明", "tone": TONE_NORMAL, "text": "“您是不是打错了？”", "say": "大姐，这号码现在是我家装了好几年的，您是不是记错号了？", "goto": "booth"},
+					{"id": "silent", "tag": "倾听", "tone": TONE_NORMAL, "text": "先不说话，只听电话那头的动静", "say": "……", "goto": "booth"},
 				],
 			},
 			"booth": {
 				"beat": BEAT_BUILD, "value_shift": "想从她嘴里多确认一点什么 → 电话亭投币器在旁边催命",
 				"text": "（背景里传来公用电话亭的嘈杂：有人在喊「师傅再给我两分钟」，还有一个金属盒「哐」地弹了一声。）女人有点急，又像在自言自语：「我是照一本老通讯录抄的……本子都翻毛边了。我以为这个号还在，想再听听……看看有没有人接。」她顿了一下，没有说出名字，也没有提任何称呼。",
 				"options": [
-					{"id": "ask_city", "tag": "言语", "tone": TONE_WORDS, "text": "问她现在人在哪座城、哪个电话亭", "say": "大姐，您现在人在哪儿？哪个地方的公用电话？", "goto": "coin_out"},
-					{"id": "keep_talk", "tag": "言语", "tone": TONE_WORDS, "text": "试着让她别挂：“您慢慢说，我电话一直开着。”", "say": "您慢慢说，不着急，我这边电话一直给您开着。", "goto": "coin_out"},
+					{"id": "ask_city", "tag": "追问", "tone": TONE_WORDS, "text": "“您现在人在哪座城、哪个电话亭？”", "say": "大姐，您现在人在哪儿？哪个地方的公用电话？", "goto": "coin_out"},
+					{"id": "keep_talk", "tag": "挽留", "tone": TONE_WORDS, "text": "“您慢慢说，我电话一直开着。”", "say": "您慢慢说，不着急，我这边电话一直给您开着。", "goto": "coin_out"},
 				],
 			},
 			"coin_out": {
@@ -309,9 +309,9 @@ const CALLS := {
 				"text": "小陈呐！听得见不？南巷后头防空洞上头一根老水管爆了，水哗哗往里灌！我收的那些报纸铜线还在里头，水泵抽一半就卡壳……我裤腿都湿透了，这水眼瞅着往膝盖上来了，你说咋整？",
 				"options": [
 					{"id": "fuse", "tag": "物资", "tone": TONE_SUPPLY, "text": "给他送一卷胶带缠水管接头防水（胶带 ×1）", "say": "老许你别站水里硬扛！我找卷宽胶带托跑腿的从巷口递给你，先把裂开的接头缠住。", "item": "tape", "count": 1, "goto": "pump_ready", "effects": {"trust": 4}},
-					{"id": "valve", "tag": "言语", "tone": TONE_WORDS, "text": "教他关洞口干道总阀：“靠墙找红把手闸阀，逆时针拧”", "say": "老许，别碰电器！你背靠西墙摸红色的铁闸阀，逆时针使悠劲拧三圈，先断了水再说话。", "goto": "valve_work"},
+					{"id": "valve", "tag": "指导", "tone": TONE_WORDS, "text": "“靠墙找红把手闸阀，逆时针拧。”", "say": "老许，别碰电器！你背靠西墙摸红色的铁闸阀，逆时针使悠劲拧三圈，先断了水再说话。", "goto": "valve_work"},
 					{"id": "ref_sparks", "tag": "联系", "tone": TONE_RELAY, "text": "拉「家电铺·小芳」过来帮你看手摇抽子电路", "say": "你退到洞口的台阶上别挂电话，我把文化宫小芳叫来，她懂电机。", "goto": "sparks_link", "effects": {"trust": 3, "other_contact": "sparks", "other_trust": 2}},
-					{"id": "swim", "tag": "言语", "tone": TONE_DANGER, "text": "催他：“往里冲！先把堆门口的几袋铜线拖出来！”", "say": "铜线沉底下泡着也是废！你别磨蹭，蹚水进去把门口两袋拖出来！", "goto": "swim_bad", "effects": {"trust": -3}},
+					{"id": "swim", "tag": "催促", "tone": TONE_DANGER, "text": "“往里冲！先把堆门口的几袋铜线拖出来！”", "say": "铜线沉底下泡着也是废！你别磨蹭，蹚水进去把门口两袋拖出来！", "goto": "swim_bad", "effects": {"trust": -3}},
 					{"id": "promise", "tag": "承诺", "tone": TONE_NORMAL, "text": "答应回头捎一枚保险丝给他修水泵（记入承诺，稍后回拨交付）", "say": "保险丝的事儿我应下了。你先站洞口高处，等我回身给你送过去。", "action": "promise", "promise": {"item": "fuse", "count": 1, "credits": 240, "note": "老许防空洞水泵烧坏时答应给他捎的保险丝。"}},
 					{"id": "hang", "text": "“我这儿正煮面呢，你自己先收拾吧。”", "say": "老许我这儿锅里还煮着面走不开，你先自个儿把水挡挡。", "goto": "refused", "outcome": "failed", "effects": {"trust": -5}},
 				],
@@ -320,15 +320,15 @@ const CALLS := {
 				"beat": BEAT_BUILD, "value_shift": "照你说的去摸了总阀 → 阀门锈死，手被铁皮划破",
 				"text": "摸着了……妈呀这阀跟焊死了一样！我一使劲掌心让毛刺划拉一下，疼死个人！小陈，它不动啊，水还在往里灌！",
 				"options": [
-					{"id": "turn_slow", "tag": "言语", "tone": TONE_WORDS, "text": "教他包块布借力慢慢拧：“撕袖子缠上，别猛使蛮劲”", "say": "别使蛮劲！把衬衣袖子撕一条缠在阀柄上防滑，用肩膀抵着慢慢压，我帮你数着一二三。", "goto": "pump_ready", "effects": {"trust": 3}},
-					{"id": "kick_hard", "tag": "言语", "tone": TONE_DANGER, "text": "让他直接上脚踹法兰盘", "say": "你上脚踹！把边上的法兰盘踹松它就能拧了！", "goto": "pump_ready", "effects": {"trust": -2}},
+					{"id": "turn_slow", "tag": "指导", "tone": TONE_WORDS, "text": "“撕袖子缠上，别猛使蛮劲。”", "say": "别使蛮劲！把衬衣袖子撕一条缠在阀柄上防滑，用肩膀抵着慢慢压，我帮你数着一二三。", "goto": "pump_ready", "effects": {"trust": 3}},
+					{"id": "kick_hard", "tag": "怂恿", "tone": TONE_DANGER, "text": "直接上脚踹法兰盘", "say": "你上脚踹！把边上的法兰盘踹松它就能拧了！", "goto": "pump_ready", "effects": {"trust": -2}},
 				],
 			},
 			"swim_bad": {
 				"beat": BEAT_BUILD, "value_shift": "贪一袋铜线 → 人踩进暗沟摔进水里",
 				"text": "（噗通一声，电话那头传来水花和哎哟声）……哎哟我的腰！暗沟口盖掀开着我没看见，一脚踏空栽进去了！货到是没抓着，手电也进水灭了……我现在抱着铁管子呢，小陈……",
 				"options": [
-					{"id": "pull_self", "tag": "言语", "tone": TONE_WORDS, "text": "放慢声音补救：“钱先甭管，抓牢管子，顺我说的地方摸手柄”", "say": "钱先甭提了，人安全要紧！抓牢铁管别松手，右手边墙上有个方形铁盒，你摸盒底下的扳把往上提。", "goto": "pump_ready", "effects": {"trust": 3}},
+					{"id": "pull_self", "tag": "安抚", "tone": TONE_WORDS, "text": "“钱先甭管，抓牢管子，顺我说的地方摸手柄。”", "say": "钱先甭提了，人安全要紧！抓牢铁管别松手，右手边墙上有个方形铁盒，你摸盒底下的扳把往上提。", "goto": "pump_ready", "effects": {"trust": 3}},
 					{"id": "give_up", "text": "沉默一下：“我过不去，你让街坊帮你一把吧”", "say": "我这边一时过不去……你大声喊巷口小卖部的人搭把手吧。", "goto": "refused", "outcome": "failed", "effects": {"trust": -4}},
 				],
 			},
@@ -340,13 +340,13 @@ const CALLS := {
 			"pump_ready": {
 				"beat": BEAT_BUILD, "value_shift": "水退了该松口气 → 他从砖缝里抠出一只铁盒，忽然蹲那不动了",
 				"text": "水退下去了，泵也转了……小陈，泵台底下那个砖缝里卡着我一只铁皮铅笔盒，刚冲出来了，盒盖都泡得鼓起来了。……你等我会儿，我打开看看，手有点抖。",
-				"options": [{"id": "ask_box", "tag": "言语", "tone": TONE_WORDS, "text": "耐心应着：“我在听呢，慢慢开。”", "say": "你慢慢开，我不挂，听着呢。", "goto": "box_truth"}],
+				"options": [{"id": "ask_box", "tag": "回应", "tone": TONE_WORDS, "text": "“我在听呢，慢慢开。”", "say": "你慢慢开，我不挂，听着呢。", "goto": "box_truth"}],
 			},
 			"box_truth": {
 				"beat": BEAT_TURN, "value_shift": "以为他心疼废铜 → 盒子里是给乡下孙子攒了半年的蜡笔和小人书",
 				"text": "……里头一盒蜡笔泡成了一坨颜色，几本小人书烂得翻不开了。老许吸了吸鼻子，声音突然像个做错事的孩子：「孙子今年七岁，跟他爸妈在乡下上学。我去年写信吹了牛，说爷爷在城里给他们攒了一书包最时兴的画片。眼瞅着过年他们要来了……我攒了半年，就攒下这么一盒泡烂纸。」",
 				"options": [
-					{"id": "stay", "tag": "言语", "tone": TONE_WORDS, "text": "宽慰他：“画片泡了心意没泡。我帮你去书店配套新的”", "say": "老许，画片泡坏了咱还能买，孩子大老远来，最想见的是你这个爷爷。我一会儿去书店帮你挑套新的小人书和蜡笔。", "goto": "end_box", "outcome": "success", "effects": {"trust": 10, "credits": 120, "set_flag": "gift_for_kid"}},
+					{"id": "stay", "tag": "安慰", "tone": TONE_WORDS, "text": "“画片泡了心意没泡。我帮你去书店配套新的。”", "say": "老许，画片泡坏了咱还能买，孩子大老远来，最想见的是你这个爷爷。我一会儿去书店帮你挑套新的小人书和蜡笔。", "goto": "end_box", "outcome": "success", "effects": {"trust": 10, "credits": 120, "set_flag": "gift_for_kid"}},
 					{"id": "ref_harbor", "tag": "联系", "tone": TONE_RELAY, "text": "联系「马站长」：问服务站工会有没有现成的文具礼盒能调剂一套", "say": "先别愁，马站长那管着站里工会的劳保福利，过节剩下的文具礼盒也许还有。我这就给他拨个电话问问。", "goto": "end_box_harbor", "outcome": "success", "effects": {"trust": 8, "other_contact": "foreman", "other_trust": 4, "credits": 110, "set_flag": "gift_for_kid"}},
 					{"id": "pay_arm", "tag": "垫付", "tone": TONE_PAY, "text": "替他出 60 块钱，托明早送菜班车捎一套新画书和画笔到南巷（花 60 信用）", "say": "明早四点送菜的面包车正好路过新华书店后库，我出六十块钱托司机捎一套新连环画和蜡笔给你放巷口，你只管煮饺子给娃吃。", "credits": 60, "goto": "end_box_drone", "outcome": "success", "effects": {"trust": 12, "credits": 30, "set_flag": "gift_for_kid"}},
 					{"id": "leave_box", "text": "“几本书而已，大不了跟孩子说路上丢了。”", "say": "几本书值几个钱，跟孩子说路上丢了不就完了，至于这么难过吗？", "goto": "refused", "outcome": "failed", "effects": {"trust": -7}},
@@ -388,9 +388,9 @@ const CALLS := {
 				"text": "小陈，我问你个事，你身边有没有多余的急救包？卫生院急诊今晚送进来两个：一个是从小煤窑抬来的年轻工人，腿上划了个大口子；另一个是家属区的小孩，玩耍让碎玻璃把手扎了。止血包和针剂都不富裕。还有……门外头来了几个矿上保卫科的人，说要带走那个煤矿工人。",
 				"options": [
 					{"id": "medkit", "tag": "物资", "tone": TONE_SUPPLY, "text": "把仓库里一个急救包送过去（急救包 ×1）", "say": "急救包我有，立刻让服务站送货的三轮车给你捎过去，两个人都用上。", "item": "medkit", "count": 1, "goto": "medic_work", "effects": {"trust": 6}},
-					{"id": "honest", "tag": "言语", "tone": TONE_WORDS, "text": "支持她：“先救伤重的，门外的人让他们在走廊等着”", "say": "兰姐，里头该先救谁你先救谁。门外的人让他们在走廊里等，规矩也得讲个轻重缓急。", "goto": "triage_choice", "effects": {"trust": 5}},
+					{"id": "honest", "tag": "支持", "tone": TONE_WORDS, "text": "“先救伤重的，门外的人让他们在走廊等着。”", "say": "兰姐，里头该先救谁你先救谁。门外的人让他们在走廊里等，规矩也得讲个轻重缓急。", "goto": "triage_choice", "effects": {"trust": 5}},
 					{"id": "pay", "tag": "垫付", "tone": TONE_PAY, "text": "先垫 220 块钱，请她去外面药店先买针剂垫上", "say": "缺针剂我先掏 220 块钱，你让跑腿的骑摩托去医药商店先买药买回来，单子算我的。", "credits": 220, "goto": "serum_run", "effects": {"trust": 6}},
-					{"id": "money", "tag": "言语", "tone": TONE_DANGER, "text": "劝她自保：“保卫科要的人别硬留，小心惹祸”", "say": "兰姐，保卫科要带走的人你可别硬拦，人家公家办事，你一个护士跟着掺和啥？", "goto": "money_push", "effects": {"trust": -6}},
+					{"id": "money", "tag": "劝诫", "tone": TONE_DANGER, "text": "“保卫科要的人别硬留，小心惹祸。”", "say": "兰姐，保卫科要带走的人你可别硬拦，人家公家办事，你一个护士跟着掺和啥？", "goto": "money_push", "effects": {"trust": -6}},
 					{"id": "refuse", "text": "“我在家呢，帮不上医院里的忙。”", "say": "我在家属院家里呢，医院里头的事我插不上手。", "goto": "end_fail", "outcome": "failed", "effects": {"trust": -3}},
 				],
 			},
@@ -413,7 +413,7 @@ const CALLS := {
 				"beat": BEAT_BUILD, "value_shift": "明哲保身的劝告 → 戳了林兰做护士的心窝",
 				"text": "（林兰沉默了两秒）……小陈，我在这卫生院干了十二年，见惯了谁有编制谁先治、谁没户口谁往后靠。门口躺着的这人连工伤保险都没有，我要是再把他推出门去，我这白大褂穿着还有什么意思？你说我这话是不是犯傻？",
 				"options": [
-					{"id": "take_back", "tag": "言语", "tone": TONE_WORDS, "text": "收回刚才的话：“你不傻，是我怕事。咱一起帮他把理说清”", "say": "你不傻，兰姐。刚才那句话是我怕事，收回。他伤在哪儿咱治哪儿，理也帮他说清楚。", "goto": "knock_truth", "effects": {"trust": 5}},
+					{"id": "take_back", "tag": "道歉", "tone": TONE_WORDS, "text": "“你不傻，是我怕事。咱一起帮他把理说清。”", "say": "你不傻，兰姐。刚才那句话是我怕事，收回。他伤在哪儿咱治哪儿，理也帮他说清楚。", "goto": "knock_truth", "effects": {"trust": 5}},
 					{"id": "double_down", "text": "“胳膊拧不过大腿，你先顾好自己饭碗吧。”", "say": "饭碗要紧，胳膊拧不过大腿，你先顾住自己吧。", "goto": "end_fail", "outcome": "failed", "effects": {"trust": -6}},
 				],
 			},
@@ -422,7 +422,7 @@ const CALLS := {
 				"text": "（那工人终于开口，声音抖得厉害）放炮的不是我……是我大师兄！他家里刚生了二胎，媳妇还在县医院躺着，要是定他违章操作，工伤补助一分钱拿不到还要开除！我是外乡来的合同工，没正式工籍，顶多罚几个月工资。我跟师兄说好了我来认……可刚才听说矿上要扣我的押金，我媳妇年底来探亲还指望着这笔钱呢！",
 				"options": [
 					{"id": "ref_dispatch", "tag": "联系", "tone": TONE_RELAY, "text": "请「邮电方姐」把电话直接接给矿务局安全科值班干部，摆到明处说", "say": "方姐那有矿务局各科室的直线电话。我让方姐现在帮你接通安全科值班干部，把这事当着记录员的面说清楚——私底下的字谁敢逼着签？", "goto": "end_legal", "outcome": "success", "effects": {"trust": 10, "credits": 200, "set_flag": "triage_witness"}},
-					{"id": "words_escape", "tag": "言语", "tone": TONE_WORDS, "text": "教他应对话术：“没有现场勘察单和两人对证，谁让你签都别签”", "say": "别硬闯也别瞎签字！让兰姐先把病历开好，告诉他们按规定工伤认定得两人对证和现场勘察单，人先躺在病床上观察，今天谁也签不了！", "goto": "end_escape", "outcome": "success", "effects": {"trust": 9, "credits": 160, "set_flag": "triage_witness"}},
+					{"id": "words_escape", "tag": "指导", "tone": TONE_WORDS, "text": "“没有现场勘察单和两人对证，谁让你签都别签。”", "say": "别硬闯也别瞎签字！让兰姐先把病历开好，告诉他们按规定工伤认定得两人对证和现场勘察单，人先躺在病床上观察，今天谁也签不了！", "goto": "end_escape", "outcome": "success", "effects": {"trust": 9, "credits": 160, "set_flag": "triage_witness"}},
 					{"id": "gear_lock", "tag": "物资", "tone": TONE_SUPPLY, "text": "送一枚齿轮去修好卫生院侧门那把老弹簧锁，方便转院去县医院（齿轮 ×1）", "say": "卫生院侧门那把老锁不是一直坏着吗？我送一枚合适的齿轮过去修好它，今晚你把人转县医院急诊，避开这拨人。", "item": "gear", "count": 1, "goto": "end_gear", "outcome": "success", "effects": {"trust": 8, "credits": 170, "set_flag": "triage_witness"}},
 					{"id": "push_out", "text": "“让他跟保卫科走吧，省得连累兰姐”", "say": "兰姐你别为难了，就让他跟保卫科走一趟吧，早晚都得说清楚。", "goto": "end_betray", "outcome": "failed", "effects": {"trust": -10}},
 				],
@@ -468,15 +468,15 @@ const CALLS := {
 				"text": "小陈！你赶紧帮我出出主意！东街老刘家娶媳妇那盘录像带，托我翻录一份寄外地丈母娘，结果往我那台旧录像机里一塞——机子咔地一下把带子全绞肚子里了！我拿螺丝刀撬开盖子一看，带子断成了三截！人家后天一早就坐火车走，取带子的时候我拿啥给人家？！",
 				"options": [
 					{"id": "wire", "tag": "物资", "tone": TONE_SUPPLY, "text": "给她送一卷胶带先把断带接口稳住（胶带 ×1）", "say": "先别拿剪刀乱铰！我给你送一卷薄胶带过去，把断头对平别叠在一起。", "item": "tape", "count": 1, "goto": "drone_down", "effects": {"trust": 5}},
-					{"id": "voice", "tag": "言语", "tone": TONE_WORDS, "text": "稳住她：“别来回按快进快退，先手动把带轴倒出来”", "say": "小芳你把手从按键上拿开！越按绞得越紧。先拔掉电源，拿铅笔插带轴慢慢往回收，别急。", "goto": "voice_down", "effects": {"trust": 7}},
-					{"id": "mock", "tag": "言语", "tone": TONE_DANGER, "text": "直戳她：“你不是号称修理铺一把手吗，这点事也慌？”", "say": "平时吹自己修电视跟绣花似的，一盘磁带就把你难倒了？", "goto": "mock_sulk", "effects": {"trust": -4}},
+					{"id": "voice", "tag": "指导", "tone": TONE_WORDS, "text": "“别来回按快进快退，先手动把带轴倒出来。”", "say": "小芳你把手从按键上拿开！越按绞得越紧。先拔掉电源，拿铅笔插带轴慢慢往回收，别急。", "goto": "voice_down", "effects": {"trust": 7}},
+					{"id": "mock", "tag": "挖苦", "tone": TONE_DANGER, "text": "“你不是号称修理铺一把手吗，这点事也慌？”", "say": "平时吹自己修电视跟绣花似的，一盘磁带就把你难倒了？", "goto": "mock_sulk", "effects": {"trust": -4}},
 					{"id": "ref_harbor", "tag": "联系", "tone": TONE_RELAY, "text": "联系「老班长陈伯」借码头修柴油机用的细镊子", "say": "陈伯以前修柴油机那套细镊子最好使，我让他借给你夹碎带根。", "goto": "hook_down", "effects": {"trust": 4, "other_contact": "harbor", "other_trust": 2}},
 				],
 			},
 			"mock_sulk": {
 				"beat": BEAT_BUILD, "value_shift": "被一句话戳破强撑 → 她承认自己是真怕了",
 				"text": "……对，我是慌了！我开店才半年，这是街坊第一回托我办这么要紧的事。刚才手一抖，我还把前头一截磁带揪掉在地上踩了一脚……小陈，我是不是把人家的喜事给毁了？",
-				"options": [{"id": "soft_back", "tag": "言语", "tone": TONE_WORDS, "text": "心软下来：“谁都有失手的时候，先想想补救，我帮你一起弄”", "say": "人哪能一辈子不失手。先别自责，你把灯拧亮点儿，我教你怎么把断带接起来。", "goto": "voice_down", "effects": {"trust": 5}}],
+				"options": [{"id": "soft_back", "tag": "安慰", "tone": TONE_WORDS, "text": "“谁都有失手的时候，先想想补救，我帮你一起弄。”", "say": "人哪能一辈子不失手。先别自责，你把灯拧亮点儿，我教你怎么把断带接起来。", "goto": "voice_down", "effects": {"trust": 5}}],
 			},
 			"drone_down": {
 				"beat": BEAT_BUILD, "value_shift": "胶带把断带接上了 → 卷回去试放时发现前面有段没见过的内容",
@@ -497,8 +497,8 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "一盘着急交差的婚礼录像 → 前五分钟录着这家人已经去世的老爷爷",
 				"text": "（电视里先是滋滋啦啦的雪花，然后出现一个老旧的土炕：一位白胡子老头坐在炕头，端着粗瓷碗冲镜头笑，含混不清地说着：「好，好，俺这孙媳妇俊……家里啥都不缺，你在外头好好干，别惦记家……」小芳在那头压低了声音：「老刘他爹去年腊月刚走。我刚才问过隔壁，老刘说过年翻录的时候只知道他爹录过像，可他自己都没完整看过前头这段……小陈，我刚才接带的时候剪掉了一小截开头，也不知道掉哪儿去了。」",
 				"options": [
-					{"id": "backup_hide", "tag": "言语", "tone": TONE_WORDS, "text": "稳她的心：“剪下的那截小带子一定在地上或桌缝里，趴下慢慢找”", "say": "先关机别再转带了！剪刀口齐的带子没坏。你趴下看桌子缝和机器底下，一小条肯定就在附近。找到了我们对准齿孔慢慢接。", "goto": "end_hide", "outcome": "success", "effects": {"set_flag": "tape_restored", "trust": 9, "credits": 140}},
-					{"id": "expose_now", "tag": "言语", "tone": TONE_DANGER, "text": "让她干脆掐掉开头只交婚礼部分省事（省事但丢掉老人影像）", "say": "既然开头不是婚礼的，干脆剪掉接上后头喜庆的就得了，省得人家看着老人心里难受。", "goto": "end_expose", "outcome": "partial", "effects": {"set_flag": "tape_cut_short", "trust": 2, "credits": 80}},
+					{"id": "backup_hide", "tag": "提醒", "tone": TONE_WORDS, "text": "“剪下的那截小带子一定在地上或桌缝里，趴下慢慢找。”", "say": "先关机别再转带了！剪刀口齐的带子没坏。你趴下看桌子缝和机器底下，一小条肯定就在附近。找到了我们对准齿孔慢慢接。", "goto": "end_hide", "outcome": "success", "effects": {"set_flag": "tape_restored", "trust": 9, "credits": 140}},
+					{"id": "expose_now", "tag": "取舍", "tone": TONE_DANGER, "text": "干脆掐掉开头，只交婚礼部分（省事但丢掉老人影像）", "say": "既然开头不是婚礼的，干脆剪掉接上后头喜庆的就得了，省得人家看着老人心里难受。", "goto": "end_expose", "outcome": "partial", "effects": {"set_flag": "tape_cut_short", "trust": 2, "credits": 80}},
 					{"id": "ref_broker", "tag": "联系", "tone": TONE_RELAY, "text": "联系「邮电方姐」问县里电视差转台有没有人能接精细磁带", "say": "小芳，县里邮电局管电视差转台的人天天倒带子，手艺肯定比咱细。我让方姐帮你拨个电话问问。", "goto": "end_broker", "outcome": "success", "effects": {"set_flag": "tape_restored", "trust": 7, "other_contact": "dispatch", "other_trust": 3}},
 					{"id": "delete_it", "text": "“干脆说你机器坏了赔他们一盘新的吧”", "say": "实在接不上就实话实说赔一盘新带子吧，别硬修再坏了。", "goto": "end_delete", "outcome": "failed", "effects": {"trust": -8}},
 				],
@@ -538,17 +538,17 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "老实人干了活没拿到钱 → 两个月白干，家里快揭不开锅",
 				"text": "小陈，你给叔说句公道话。年前港口那批煤是我们班组十几号兄弟没日没夜装完的，包工头说好了正月十五前结工钱，结果今天连个影儿都没有！家里老娘等着抓药，媳妇跟我摔盆子，我能怎么办？我这就带人上他家堵门去！",
 				"options": [
-					{"id": "reason", "tag": "言语", "tone": TONE_WORDS, "text": "劝他先别砸门：“堵门解决不了账，先把欠条和工时写清楚”", "say": "陈伯，你先消消气，门后那根铁棍子放回原处。十几号兄弟的账，得把工时单子先拢齐。", "goto": "ledger_photo"},
+					{"id": "reason", "tag": "劝诫", "tone": TONE_WORDS, "text": "“堵门解决不了账，先把欠条和工时写清楚。”", "say": "陈伯，你先消消气，门后那根铁棍子放回原处。十几号兄弟的账，得把工时单子先拢齐。", "goto": "ledger_photo"},
 					{"id": "ref_dispatch", "tag": "联系", "tone": TONE_RELAY, "text": "请「马站长」出面走服务站和街道的调解渠道", "say": "马站长在街道工会说得上话，我让他出面替你们递个话、立个调解案子。", "goto": "ledger_photo", "effects": {"trust": 3, "other_contact": "foreman", "other_trust": 2}},
 					{"id": "pay", "tag": "垫付", "tone": TONE_PAY, "text": "先借 200 块钱给他老娘抓药救急（记借款，后续他回电还）", "say": "陈伯，给大娘抓药要紧。我先借你二百块钱垫着药费，回头你宽裕了再还我。", "credits": 200, "condition": {"not_phone_flag": "harbor_loan"}, "goto": "ledger_photo", "effects": {"set_flag": "harbor_loan", "trust": 6}},
-					{"id": "push", "tag": "言语", "tone": TONE_DANGER, "text": "顺着火拱：“欠钱还有理了？今晚就去砸他家玻璃！”", "say": "欠钱还有理了？我支持你去砸他家玻璃，看他出不出来！", "goto": "anger_almost", "effects": {"trust": -4}},
+					{"id": "push", "tag": "鼓动", "tone": TONE_DANGER, "text": "“欠钱还有理了？今晚就去砸他家玻璃！”", "say": "欠钱还有理了？我支持你去砸他家玻璃，看他出不出来！", "goto": "anger_almost", "effects": {"trust": -4}},
 				],
 			},
 			"anger_almost": {
 				"beat": BEAT_BUILD, "value_shift": "热血上头 → 想到派出所和老伴一句话又犹豫了",
 				"text": "我真是咽不下这口气！……（门外他老伴喊了一句「你要进派出所我可不给你送饭」）……她倒是提醒我了。真进去蹲两天，兄弟们的工钱谁替我跑？",
 				"options": [
-					{"id": "calm_down", "tag": "言语", "tone": TONE_WORDS, "text": "顺着台阶劝：“嫂子说得对，先把证据拿稳，别把自己搭进去”", "say": "嫂子这句话说到点子上了。把工时本和欠条收好，咱们先弄清他为什么躲着不见人。", "goto": "ledger_photo", "effects": {"trust": 3}},
+					{"id": "calm_down", "tag": "劝诫", "tone": TONE_WORDS, "text": "“嫂子说得对，先把证据拿稳，别把自己搭进去。”", "say": "嫂子这句话说到点子上了。把工时本和欠条收好，咱们先弄清他为什么躲着不见人。", "goto": "ledger_photo", "effects": {"trust": 3}},
 					{"id": "abandon", "text": "“那你自己爱咋办咋办吧。”", "say": "那你自己拿主意吧，我先忙了。", "goto": "end_cold", "outcome": "failed", "effects": {"trust": -4}},
 				],
 			},
@@ -563,8 +563,8 @@ const CALLS := {
 				"options": [
 					{"id": "archive_now", "tag": "联系", "tone": TONE_SUPPLY, "text": "把住院单号抄清，找马站长查矿务局欠包工头的煤款先结一部分", "say": "陈伯，源头在矿上没给包工头结煤款！你把张有福的住院号报给我，我请马站长帮忙对接矿务局供销科的欠款名单，矿上把煤款结清，两边都能活。", "goto": "end_archive", "outcome": "success", "effects": {"trust": 9, "credits": 150, "set_flag": "harbor_ledger"}},
 					{"id": "lend_now", "tag": "垫付", "tone": TONE_PAY, "text": "再出 200 块钱派小李送到医院救急（记借款，后续回电）", "say": "先把救命钱送过去最要紧。我再出二百块钱，让小李送到医院收费窗口，说是兄弟们凑的。", "credits": 200, "condition": {"not_phone_flag": "harbor_loan"}, "goto": "end_loan", "outcome": "promised", "effects": {"set_flags": ["harbor_loan", "harbor_ledger"], "trust": 6}},
-					{"id": "words_protect", "tag": "言语", "tone": TONE_WORDS, "text": "宽慰陈伯：“你能回头不砸那扇门，比讨回钱更叫兄弟服气”", "say": "陈伯，今天你没踹那扇门，真比讨回多少钱都让人服气。带上两个老兄弟，拎点水果去医院看看他媳妇吧。", "goto": "end_words", "outcome": "success", "effects": {"set_flag": "harbor_ledger", "trust": 8, "credits": 110}},
-					{"id": "burn_it", "tag": "言语", "tone": TONE_DANGER, "text": "不为所动：“他家出事也不能赖咱们工钱，该闹还得闹”", "say": "他出事归出事，咱们的血汗钱也不能就这么算了吧？趁他病着更得抓紧要钱！", "goto": "end_burn", "outcome": "failed", "effects": {"trust": -10}},
+					{"id": "words_protect", "tag": "支持", "tone": TONE_WORDS, "text": "“你能回头不砸那扇门，比讨回钱更叫兄弟服气。”", "say": "陈伯，今天你没踹那扇门，真比讨回多少钱都让人服气。带上两个老兄弟，拎点水果去医院看看他媳妇吧。", "goto": "end_words", "outcome": "success", "effects": {"set_flag": "harbor_ledger", "trust": 8, "credits": 110}},
+					{"id": "burn_it", "tag": "强硬", "tone": TONE_DANGER, "text": "“他家出事也不能赖咱们工钱，该闹还得闹。”", "say": "他出事归出事，咱们的血汗钱也不能就这么算了吧？趁他病着更得抓紧要钱！", "goto": "end_burn", "outcome": "failed", "effects": {"trust": -10}},
 				],
 			},
 			"end_archive": {
@@ -608,8 +608,8 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "借出去的钱 → 连着热乎乎的情意一起回来了",
 				"text": "小陈！大喜事！矿上把压的那笔运费全结清了，张有福今天也转到普通病房了！工人们都把工钱领齐了，你的那笔借款我今天非还不可——连本带利我给你三百块钱，还有我家老婆子炒的一大包花生，你下班顺路来拿或者我托人捎过去！",
 				"options": [
-					{"id": "accept", "tag": "言语", "tone": TONE_NORMAL, "text": "痛快收下：“行，这钱我收着，花生也馋了”", "say": "陈伯痛快！钱我收下，伯娘炒的花生我可馋了好几天了。", "goto": "envelope"},
-					{"id": "soft", "tag": "言语", "tone": TONE_WORDS, "text": "替他省点：“本钱收回就成，利钱给大娘买点补品”", "say": "钱拿回来就行，多的那点给大娘买两罐麦乳精补补身子。", "goto": "envelope", "effects": {"trust": 3}},
+					{"id": "accept", "tag": "应答", "tone": TONE_NORMAL, "text": "“行，这钱我收着，花生也馋了。”", "say": "陈伯痛快！钱我收下，伯娘炒的花生我可馋了好几天了。", "goto": "envelope"},
+					{"id": "soft", "tag": "体谅", "tone": TONE_WORDS, "text": "“本钱收回就成，利钱给大娘买点补品。”", "say": "钱拿回来就行，多的那点给大娘买两罐麦乳精补补身子。", "goto": "envelope", "effects": {"trust": 3}},
 				],
 			},
 			"envelope": {
@@ -621,8 +621,8 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "一张随手画的纸 → 里面标着他年轻时走过、地图上都不画的老近路",
 				"text": "年轻人不是爱往老库里钻吗？那是我年轻时候跑货运摸出来的道儿：从机修厂后墙绕过去有一条干水沟，能从半边塌掉的棚子底下直接插到变电所后窗，省一半脚力还不沾大路泥！我标了两个排水口和一处背风的歇脚点。拿好了，以后下那边去比旁人快得多！",
 				"options": [
-					{"id": "take_full", "tag": "言语", "tone": TONE_NORMAL, "text": "收下三百块还款和草图（清借款标记）", "say": "钱和图我都收下了，陈伯。这条道儿太有用了！", "goto": "end_repay", "outcome": "success", "effects": {"credits": 300, "trust": 8, "set_flag": "roster_signature", "clear_flag": "harbor_loan"}},
-					{"id": "give_back", "tag": "言语", "tone": TONE_WORDS, "text": "只收两百本金，余下添菜；草图小心收好", "say": "本金两百我收，剩下那一百你留着给大娘买营养品。这张草图可比钱金贵。", "goto": "end_share", "outcome": "success", "effects": {"credits": 200, "trust": 12, "set_flag": "roster_signature", "clear_flag": "harbor_loan"}},
+					{"id": "take_full", "tag": "确认", "tone": TONE_NORMAL, "text": "收下三百块还款和草图（清借款标记）", "say": "钱和图我都收下了，陈伯。这条道儿太有用了！", "goto": "end_repay", "outcome": "success", "effects": {"credits": 300, "trust": 8, "set_flag": "roster_signature", "clear_flag": "harbor_loan"}},
+					{"id": "give_back", "tag": "体谅", "tone": TONE_WORDS, "text": "只收两百本金，余下添菜；草图小心收好", "say": "本金两百我收，剩下那一百你留着给大娘买营养品。这张草图可比钱金贵。", "goto": "end_share", "outcome": "success", "effects": {"credits": 200, "trust": 12, "set_flag": "roster_signature", "clear_flag": "harbor_loan"}},
 				],
 			},
 			"end_repay": {
@@ -650,10 +650,10 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "一个精明的掮客向你求助 → 他为什么偏偏躲到你这儿来",
 				"text": "小陈兄弟！江湖救急！我在南门口电话亭呢，后面有俩人跟我抢一单钢材指标，非说我中间吃了他们的回扣！你赶紧让我报几个号，你帮我打过去找人替我说句话！救完火我请你下馆子吃烧鸡！",
 				"options": [
-					{"id": "probe", "tag": "言语", "tone": TONE_WORDS, "text": "先问清楚：“你到底吃了人家多少？我不替不明不白的账打电话”", "say": "先把话说明白：这指标到底怎么回事？我不替昧心账打电话。", "goto": "probe_answer"},
+					{"id": "probe", "tag": "质问", "tone": TONE_WORDS, "text": "“你到底吃了人家多少？我不替不明不白的账打电话。”", "say": "先把话说明白：这指标到底怎么回事？我不替昧心账打电话。", "goto": "probe_answer"},
 					{"id": "relay_sparks", "tag": "联系", "tone": TONE_RELAY, "text": "让「小芳」用维修铺的分机帮他转接（不暴露家里的号码）", "say": "家里座机不能给你露底。我让小芳铺子里的分机给你拨外线。", "goto": "clean_jump", "effects": {"trust": 3, "other_contact": "sparks", "other_trust": 2}},
 					{"id": "battery", "tag": "物资", "tone": TONE_SUPPLY, "text": "给他送几节旧电池给他随身手电备用（旧电池 ×1）", "say": "外线我不替你乱拨，给你捎节旧电池，让你手电先别黑灯瞎火。", "item": "old_battery", "count": 1, "goto": "battery_help", "effects": {"trust": 4}},
-					{"id": "agree_blind", "tag": "言语", "tone": TONE_DANGER, "text": "不问青红皂白答应替他打（冒信任风险）", "say": "行，号码报过来吧，我替你拨。", "goto": "blind_trap", "effects": {"trust": -4}},
+					{"id": "agree_blind", "tag": "承诺", "tone": TONE_DANGER, "text": "不问青红皂白，答应替他打（冒信任风险）", "say": "行，号码报过来吧，我替你拨。", "goto": "blind_trap", "effects": {"trust": -4}},
 				],
 			},
 			"probe_answer": {
@@ -669,21 +669,21 @@ const CALLS := {
 			"battery_help": {
 				"beat": BEAT_BUILD, "value_shift": "几块电池解了急 → 人安全了，反而站在街头不想跑了",
 				"text": "电池我收到了，手电又能亮了！我绕进一条小胡同甩掉了那俩人，这会儿坐在一堆废砖头上歇脚……小陈，你知道吗，刚才那人差点把包抢走的一瞬间，我第一反应不是怕合同丢了，是怕包夹层里那封信丢了。你说我是不是魔怔了？",
-				"options": [{"id": "ask_box", "tag": "言语", "tone": TONE_WORDS, "text": "顺着问：“什么信能让你命都不要？”", "say": "老白，什么信能让你命都不要？跟我说说。", "goto": "dead_coordinates"}],
+				"options": [{"id": "ask_box", "tag": "追问", "tone": TONE_WORDS, "text": "“什么信能让你命都不要？”", "say": "老白，什么信能让你命都不要？跟我说说。", "goto": "dead_coordinates"}],
 			},
 			"blind_trap": {
 				"beat": BEAT_BUILD, "value_shift": "好心替他拨电话 → 差点把对方的债主引到自己家门上",
 				"text": "（你刚替他拨过去，那边一听你的座机号立刻警觉起来：「你是他什么人？让他别躲，欠条今天不签谁也别想走！」电话没等你挂就被抢挂断了。）老白在那头连声说对不住，差点把你家号码搭进去。",
-				"options": [{"id": "cut_link", "tag": "言语", "tone": TONE_NORMAL, "text": "先挂外线护住家里电话，再问他包里到底揣着什么要紧东西", "say": "我先挂了外线！老白你说实话，你包里揣的到底是什么要紧玩意儿？", "goto": "dead_coordinates"}],
+				"options": [{"id": "cut_link", "tag": "保护", "tone": TONE_NORMAL, "text": "先挂外线护住家里电话，再问他包里到底揣着什么要紧东西", "say": "我先挂了外线！老白你说实话，你包里揣的到底是什么要紧玩意儿？", "goto": "dead_coordinates"}],
 			},
 			"dead_coordinates": {
 				"beat": BEAT_TURN, "value_shift": "以为掮客只认合同 → 他包里藏着一封受托三年却一直没送出去的家书",
 				"text": "……是一封信。三年前我在广州跑买卖，一个同乡的老太太托我路过邻县时顺便给她闺女带封信——她闺女嫁去那边五年了，娘儿俩不识字，就托人带口信写信。结果那年我赶上了倒彩电的风口，满脑子都是赚钱，把信压箱底了……后来找到那地址，邻居说搬走了。我就一年一年带着这封信跑，总觉得哪天顺路就能递到，结果一拖就是三年。兄弟，你说人是不是总有笔账拖到最后不敢碰？",
 				"options": [
 					{"id": "buy_names", "tag": "垫付", "tone": TONE_PAY, "text": "花 120 块钱找邮电方姐查迁址并寄挂号信", "say": "这事我帮你办。我出 120 块钱托邮电方姐查那个片区的搬迁户籍登记，查到后走挂号信寄过去，信封上写清楚原委。", "credits": 120, "goto": "end_names", "outcome": "success", "effects": {"trust": 12, "set_flag": "letter_sent"}},
-					{"id": "free_gift", "tag": "言语", "tone": TONE_WORDS, "text": "拿情分劝他今夜就买票亲自送去（需老白交情 ≥ 45）", "say": "老白，别放在包里压第四年了。我劝你今夜就买汽车票亲手送过去，路费不够我先借你——让人家老太太的话当面落地。", "condition": {"trust_min": 45}, "goto": "end_free", "outcome": "success", "effects": {"trust": 8, "set_flag": "letter_sent"}},
-					{"id": "words_shame", "tag": "言语", "tone": TONE_WORDS, "text": "戳他一句：“钱赚三年翻十倍，一封信三年还没出省”", "say": "老白，你倒腾钢材三年翻了多少倍，一封家书在你包里躺了三年还没出这个省。", "goto": "end_half", "outcome": "partial", "effects": {"trust": 5, "set_flag": "letter_half", "credits": 60}},
-					{"id": "launder", "tag": "言语", "tone": TONE_DANGER, "text": "只关心生意：“信先放放，先把那笔指标买卖的钱赚到手”", "say": "先别管一封旧信了，把眼前那笔钢材指标的钱挣到手才是正经。", "goto": "end_launder", "outcome": "partial", "effects": {"credits": 280, "trust": -6}},
+					{"id": "free_gift", "tag": "劝诫", "tone": TONE_WORDS, "text": "“别放在包里压第四年了，今夜就买票亲自送去。”（需老白交情 ≥ 45）", "say": "老白，别放在包里压第四年了。我劝你今夜就买汽车票亲手送过去，路费不够我先借你——让人家老太太的话当面落地。", "condition": {"trust_min": 45}, "goto": "end_free", "outcome": "success", "effects": {"trust": 8, "set_flag": "letter_sent"}},
+					{"id": "words_shame", "tag": "劝诫", "tone": TONE_WORDS, "text": "“钱赚三年翻十倍，一封信三年还没出省。”", "say": "老白，你倒腾钢材三年翻了多少倍，一封家书在你包里躺了三年还没出这个省。", "goto": "end_half", "outcome": "partial", "effects": {"trust": 5, "set_flag": "letter_half", "credits": 60}},
+					{"id": "launder", "tag": "逐利", "tone": TONE_DANGER, "text": "“信先放放，先把那笔指标买卖的钱赚到手。”", "say": "先别管一封旧信了，把眼前那笔钢材指标的钱挣到手才是正经。", "goto": "end_launder", "outcome": "partial", "effects": {"credits": 280, "trust": -6}},
 					{"id": "ref_ash", "tag": "联系", "tone": TONE_RELAY, "text": "拉「林护士兰姐」一起劝劝这个钻钱眼的掮客（她最会见生死离别）", "say": "老白，我把卫生院的兰姐拉进来说一句——她天天看人床前尽孝和来不及尽孝，你听听她怎么说。", "goto": "end_ash_names", "outcome": "success", "effects": {"trust": 10, "other_contact": "sister_ash", "other_trust": 3, "credits": 110, "set_flag": "letter_sent"}},
 				],
 			},
@@ -727,8 +727,8 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "核对几块钱话费的日常小事 → 一笔凌晨打给空号的陌生记录",
 				"text": "小陈，睡了没有？我是邮电局的方姐。这月长途话费汇总，你家座机名下有一笔 8 块 4 毛钱的外县长途没结清，单子寄到服务站让你核一下——凌晨两点十一分拨出去的，通话时长两分多钟。你半夜打过长途吗？",
 				"options": [
-					{"id": "truth", "tag": "言语", "tone": TONE_WORDS, "text": "如实说没打过，请她核对详细被叫号码", "say": "方姐，我那天不到十点就睡了，没打过长途。您把那个被叫的号码念给我听听。", "goto": "raw_check"},
-					{"id": "lie", "tag": "言语", "tone": TONE_DANGER, "text": "随口应付：“可能邻居串门借电话打的吧”", "say": "哦……那可能是隔壁谁家孩子串门借了电话打出去玩吧，我回头问问。", "goto": "lie_caught", "effects": {"trust": -2}},
+					{"id": "truth", "tag": "说明", "tone": TONE_WORDS, "text": "“我没打过长途，请把被叫号码念给我听听。”", "say": "方姐，我那天不到十点就睡了，没打过长途。您把那个被叫的号码念给我听听。", "goto": "raw_check"},
+					{"id": "lie", "tag": "敷衍", "tone": TONE_DANGER, "text": "“可能邻居串门借电话打的吧。”", "say": "哦……那可能是隔壁谁家孩子串门借了电话打出去玩吧，我回头问问。", "goto": "lie_caught", "effects": {"trust": -2}},
 					{"id": "fuse", "tag": "物资", "tone": TONE_SUPPLY, "text": "送一枚保险丝给邮电总机换备用零件，顺便细查账单（保险丝 ×1）", "say": "上回听你说总机配电盒的保险丝不好买，我这儿正好有一枚合规格的，给您捎过去，顺便帮我细看那张单子。", "item": "fuse", "count": 1, "goto": "raw_check", "effects": {"trust": 4}},
 					{"id": "ref_harbor", "tag": "联系", "tone": TONE_RELAY, "text": "请熟悉线路的老班长陈伯一起判断是不是老线串音", "say": "陈伯以前在矿机修懂电话线路，我把他拉进来说说老线串音的事。", "goto": "old_relay"},
 				],
@@ -752,9 +752,9 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "八块四毛钱的糊涂账 → 那个被拨的号码早已注销停机，而有人查过它不止一次",
 				"text": "方姐把声音压得很低：「那个 314 开头的号码，前年就注销停机了，是个空号。凌晨两点打给一个空号，按理讲根本不该产生两分多钟的话费，除非——总机那边有人在人工接续的时候，把它接到了一个旧口子上。还有……小陈，去年冬天你也托我帮你留意过一个外省的老号码，是不是？刚才我翻去年的存根，才发现这两个号只差最后一位。」（电话那头安静了几秒。她没有问那个号码是谁家的。）",
 				"options": [
-					{"id": "take_tape", "tag": "言语", "tone": TONE_WORDS, "text": "沉默片刻后说：“方姐，您把县名告诉我吧。详细门牌我自己留着查。”", "say": "……方姐，您把那个县名告诉我吧。后面的具体地址，我自己慢慢查。", "goto": "end_keep", "outcome": "success", "effects": {"set_flag": "kept_county_name", "trust": 10, "credits": 100}},
-					{"id": "share_burden", "tag": "言语", "tone": TONE_WORDS, "text": "请她把这两张存根单独收好：“别给别人看，也别现在问我为什么”", "say": "方姐，这两张存根您能不能替我收在抽屉里？别给旁人看，也先别问我为什么。", "goto": "end_shared", "outcome": "success", "effects": {"set_flag": "kept_county_name", "trust": 13, "credits": 80}},
-					{"id": "seal_it", "tag": "言语", "tone": TONE_NORMAL, "text": "笑一声把话岔开：“可能真是串音吧，8 块 4 我明儿去交”", "say": "嗨，可能真是线路串音搞出来的糊涂账。8 块 4 我明天下班顺路去邮电局交，辛苦方姐了。", "goto": "end_seal", "outcome": "partial", "effects": {"set_flag": "bill_paid_dropped", "trust": 5, "credits": 60}},
+					{"id": "take_tape", "tag": "请求", "tone": TONE_WORDS, "text": "“方姐，您把县名告诉我吧。详细门牌我自己留着查。”", "say": "……方姐，您把那个县名告诉我吧。后面的具体地址，我自己慢慢查。", "goto": "end_keep", "outcome": "success", "effects": {"set_flag": "kept_county_name", "trust": 10, "credits": 100}},
+					{"id": "share_burden", "tag": "托付", "tone": TONE_WORDS, "text": "“别给别人看，也别现在问我为什么。”", "say": "方姐，这两张存根您能不能替我收在抽屉里？别给旁人看，也先别问我为什么。", "goto": "end_shared", "outcome": "success", "effects": {"set_flag": "kept_county_name", "trust": 13, "credits": 80}},
+					{"id": "seal_it", "tag": "圆场", "tone": TONE_NORMAL, "text": "“可能真是串音吧，8 块 4 我明儿去交。”", "say": "嗨，可能真是线路串音搞出来的糊涂账。8 块 4 我明天下班顺路去邮电局交，辛苦方姐了。", "goto": "end_seal", "outcome": "partial", "effects": {"set_flag": "bill_paid_dropped", "trust": 5, "credits": 60}},
 				],
 			},
 			"end_keep": {
@@ -788,10 +788,10 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "惊险奔逃的心跳 → 电话那头有人替你盯着心跳节奏",
 				"text": "小陈？你在电话那头喘得跟风箱似的，刚才我听见服务站的人说你那边动起手了！你现在找着地方躲稳当了没有？别硬逞强。",
 				"options": [
-					{"id": "calm", "tag": "言语", "tone": TONE_WORDS, "text": "听她的指挥稳住呼吸、压住擦破的伤口", "say": "找着背风的墙根了。兰姐，你说怎么弄，我照着做。", "goto": "treat"},
+					{"id": "calm", "tag": "配合", "tone": TONE_WORDS, "text": "“兰姐，你说怎么弄，我照着做。”", "say": "找着背风的墙根了。兰姐，你说怎么弄，我照着做。", "goto": "treat"},
 					{"id": "tape", "tag": "物资", "tone": TONE_SUPPLY, "text": "用随身一卷胶带把敷料固定牢（胶带 ×1）", "say": "我身上有胶带，把袖口的纱布缠结实点儿。", "item": "tape", "count": 1, "goto": "treat", "effects": {"trust": 3}},
 					{"id": "ref_sparks", "tag": "联系", "tone": TONE_RELAY, "text": "请她把懂机械的小芳也叫上，提醒你哪边巷口少人", "say": "你把家电铺小芳也叫上来说说，她白天从这片巷子过，知道哪条窄道能绕。", "goto": "cover_gap", "effects": {"energy": 2, "trust": 2}},
-					{"id": "shut", "tag": "言语", "tone": TONE_DANGER, "text": "“忙着呢，别打过来添乱！”", "say": "我这正忙着呢，兰姐先挂了啊！", "goto": "end_rough", "outcome": "failed", "effects": {"trust": -6}},
+					{"id": "shut", "tag": "拒绝", "tone": TONE_DANGER, "text": "“忙着呢，别打过来添乱！”", "say": "我这正忙着呢，兰姐先挂了啊！", "goto": "end_rough", "outcome": "failed", "effects": {"trust": -6}},
 				],
 			},
 			"treat": {
@@ -808,9 +808,9 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "一段无意的老旋律 → 她多问了一句，被他轻飘飘地岔开了",
 				"text": "「挺好听的，像小时候供销社门口喇叭里老放的那一类。」林兰在电话那头随口笑了笑，「谁教你的？我妈以前也哼过差不多的。」（你握着话筒的指节微微紧了一下，随即又松开。）",
 				"options": [
-					{"id": "oath", "tag": "言语", "tone": TONE_WORDS, "text": "笑笑应付过去：“记不清了，小时候街边听的。回头请兰姐吃凉粉。”", "say": "嗨，记不清谁教的了，小时候在街上瞎听的。等我回去请兰姐吃碗冰粉凉粉。", "goto": "end_oath", "outcome": "success", "effects": {"heal": 30, "trust": 6}},
-					{"id": "quiet", "tag": "言语", "tone": TONE_NORMAL, "text": "老实说「不记得名字」，不再往下聊", "say": "调子还记得个大概，名字早忘了。先不聊这个了，兰姐我接着往前赶。", "goto": "end_quiet", "outcome": "partial", "effects": {"heal": 22, "trust": 2}},
-					{"id": "deny", "tag": "言语", "tone": TONE_DANGER, "text": "否认哼过：“你听错了，是风声。”", "say": "你听岔了吧，那是风吹巷子的声儿。我挂了。", "goto": "end_deny", "outcome": "failed", "effects": {"heal": 10}},
+					{"id": "oath", "tag": "应酬", "tone": TONE_WORDS, "text": "“记不清了，小时候街边听的。回头请兰姐吃凉粉。”", "say": "嗨，记不清谁教的了，小时候在街上瞎听的。等我回去请兰姐吃碗冰粉凉粉。", "goto": "end_oath", "outcome": "success", "effects": {"heal": 30, "trust": 6}},
+					{"id": "quiet", "tag": "回避", "tone": TONE_NORMAL, "text": "“不记得名字，先不聊这个了。”", "say": "调子还记得个大概，名字早忘了。先不聊这个了，兰姐我接着往前赶。", "goto": "end_quiet", "outcome": "partial", "effects": {"heal": 22, "trust": 2}},
+					{"id": "deny", "tag": "否认", "tone": TONE_DANGER, "text": "“你听错了，是风声。”", "say": "你听岔了吧，那是风吹巷子的声儿。我挂了。", "goto": "end_deny", "outcome": "failed", "effects": {"heal": 10}},
 				],
 			},
 			"end_oath": {
@@ -849,7 +849,7 @@ const CALLS := {
 				"text": "喂？小陈你说话跟隔着水缸似的！那底下老泵房的电线都浸潮了，磁石电话摇半天摇不出总机！你自己在那儿黑灯瞎火的可得当心时间，我还等着给你家捎话呢！",
 				"options": [
 					{"id": "fuse", "tag": "物资", "tone": TONE_SUPPLY, "text": "换一枚好保险丝稳住话机供电（保险丝 ×1）", "say": "我包里正好有保险丝，换一个上去试试。", "item": "fuse", "count": 1, "goto": "tune_clean", "effects": {"trust": 3}},
-					{"id": "tune", "tag": "言语", "tone": TONE_WORDS, "text": "问她接线顺序，手动擦干接线柱", "say": "保险丝先留着，我用手套把接线柱擦干再拧线头，你教我先拧哪根。", "goto": "tune_manual"},
+					{"id": "tune", "tag": "请教", "tone": TONE_WORDS, "text": "“你教我先拧哪根。”", "say": "保险丝先留着，我用手套把接线柱擦干再拧线头，你教我先拧哪根。", "goto": "tune_manual"},
 					{"id": "ref_dispatch", "tag": "联系", "tone": TONE_RELAY, "text": "让她请邮电方姐在总机上帮你摇振铃对线", "say": "你让邮电方姐从总机那头帮我摇一下铃，看看是不是外线断了。", "goto": "official_sync"},
 					{"id": "self", "text": "“不用了，我自己盯着表就行。”", "say": "算了，我自己看着手表计时就行。", "goto": "end_no_help", "outcome": "failed"},
 				],
@@ -858,8 +858,8 @@ const CALLS := {
 				"beat": BEAT_BUILD, "value_shift": "两根接线柱 → 手潮碰错一根就冒火花",
 				"text": "接线盒里左边那个是进户线桩，右边那个细一点的是振铃线圈！你可看清楚漆皮颜色再下手，先拧哪一个？",
 				"options": [
-					{"id": "right_wire", "tag": "言语", "tone": TONE_WORDS, "text": "先擦干左边粗线桩再紧螺丝", "say": "先擦左边粗线桩，擦干了拿干布裹着拧紧。", "goto": "clock_lock", "effects": {"trust": 4}},
-					{"id": "wrong_wire", "tag": "言语", "tone": TONE_DANGER, "text": "直接拿手拧那根细线圈线头", "say": "直接拧那根细的就行吧！", "goto": "clock_lock", "effects": {"trust": -3, "turns": 2}},
+					{"id": "right_wire", "tag": "指导", "tone": TONE_WORDS, "text": "先擦干左边粗线桩再紧螺丝", "say": "先擦左边粗线桩，擦干了拿干布裹着拧紧。", "goto": "clock_lock", "effects": {"trust": 4}},
+					{"id": "wrong_wire", "tag": "冒险", "tone": TONE_DANGER, "text": "直接拿手拧那根细线圈线头", "say": "直接拧那根细的就行吧！", "goto": "clock_lock", "effects": {"trust": -3, "turns": 2}},
 				],
 			},
 			"tune_clean": {
@@ -876,8 +876,8 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "一段莫名其妙的串音老歌 → 你听了几秒，手里的话筒忽然忘了放下",
 				"text": "（听筒深处，是一段老广播唱片里放的歌，旋律慢，歌词咬字不太清，中间夹着一个女声含混地跟着哼了两个小节——随后线一抖，歌声断了。）小芳在那头奇怪地喊你：「小陈？小陈你咋不说话了？是不是信号又断了？串线这种事老矿区的线常有，你别往心里去啊。」",
 				"options": [
-					{"id": "record_and_go", "tag": "言语", "tone": TONE_WORDS, "text": "回过神让她说正事：“没断，听着呢。趁线好帮我把时限信号稳住”", "say": "没断，我听着呢。……小芳，趁这条线顺，帮我看能不能把话机剩余时间再多留一会儿。", "goto": "end_record", "outcome": "success", "effects": {"turns": 8, "trust": 5, "set_flag": "sub_beacon_log"}},
-					{"id": "mute_and_run", "tag": "言语", "tone": TONE_NORMAL, "text": "只让她把背景广播音滤掉：“把杂音滤了，先干活”", "say": "把背景那点儿杂声给我滤掉吧，吵得人分心，先帮我把时限看清。", "goto": "end_mute", "outcome": "partial", "effects": {"turns": 4, "heal": 20}},
+					{"id": "record_and_go", "tag": "求助", "tone": TONE_WORDS, "text": "“没断，听着呢。趁线好帮我把时限信号稳住。”", "say": "没断，我听着呢。……小芳，趁这条线顺，帮我看能不能把话机剩余时间再多留一会儿。", "goto": "end_record", "outcome": "success", "effects": {"turns": 8, "trust": 5, "set_flag": "sub_beacon_log"}},
+					{"id": "mute_and_run", "tag": "安排", "tone": TONE_NORMAL, "text": "“把杂音滤了，先帮我看清时限。”", "say": "把背景那点儿杂声给我滤掉吧，吵得人分心，先帮我把时限看清。", "goto": "end_mute", "outcome": "partial", "effects": {"turns": 4, "heal": 20}},
 					{"id": "call_07", "tag": "联系", "tone": TONE_RELAY, "text": "让邮电方姐从总机查一下这条串音线接的是哪片区的线路（以线路维护为名）", "say": "请方姐顺手查一下刚才串过来的是哪一片区的线，只说线路维护要核对，别提别的。", "goto": "end_07_verify", "outcome": "success", "effects": {"turns": 6, "energy": 3, "set_flag": "sub_beacon_log"}},
 				],
 			},
@@ -916,7 +916,7 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "巷道风门一开的怪动静 → 皮包老白闻到了铜电缆的买卖味",
 				"text": "喂喂，小陈！我刚才呼你你怎么才回话？我听别人说你正往老矿区北头那边钻呢！那地方这几天有人收高价废电缆和旧电机铜线——你要是顺手能弄点儿出来，我包销路，咱爷俩五五分账！",
 				"options": [
-					{"id": "haggle", "tag": "言语", "tone": TONE_WORDS, "text": "先跟他砍分成：“五五分？那我下去替你担的风险算什么？”", "say": "老白，我下去担惊受怕，你站街上打个电话就要拿一半？", "goto": "price_talk"},
+					{"id": "haggle", "tag": "谈判", "tone": TONE_WORDS, "text": "“五五分？那我下去替你担的风险算什么？”", "say": "老白，我下去担惊受怕，你站街上打个电话就要拿一半？", "goto": "price_talk"},
 					{"id": "wire", "tag": "物资", "tone": TONE_SUPPLY, "text": "不白帮他跑，要点定金材料费（铜线 ×2）", "say": "想让我帮你多弄，你先拿点定金材料钱出来。", "item": "copper_wire", "count": 2, "goto": "filter_pay"},
 					{"id": "ref_sparks", "tag": "联系", "tone": TONE_RELAY, "text": "拉小芳做中间见证人：“要有合同白纸黑字写清楚”", "say": "空口无凭我不信。拉小芳进来作个见证，怎么收怎么分白纸黑字写清楚。", "goto": "joint_read"},
 				],
@@ -940,9 +940,9 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "谈的是废铜生意 → 手电照到的一截红毛线让空气微微一顿",
 				"text": "（风道旁边挂着一捆拆下来的旧矿用电缆，外皮烂了大半，头上却用一小截洗得发白的红毛线整整齐齐扎了个结——不像现在随便捆东西的粗绳）老白在那头听你半晌没说话，问：「你那边咋没动静了？看到啥了？」",
 				"options": [
-					{"id": "deal_truth", "tag": "言语", "tone": TONE_SUPPLY, "text": "收回视线继续谈钱：“看错了，就是个旧线头。分成按三七写死。”", "say": "风大看花了眼。把三七分成写死，货款结了再来找我谈下一笔。", "goto": "end_deal", "outcome": "success", "effects": {"credits": 150, "trust": 5, "set_flag": "buyer_alias"}},
-					{"id": "demand_repay", "tag": "言语", "tone": TONE_WORDS, "text": "多问一句：“老白，以前井下工人系红毛线，是干什么用的？”", "say": "老白，问你个老行当的事。以前井下干活的，为什么在东西上系红毛线？", "goto": "end_repay", "outcome": "success", "effects": {"credits": 60, "trust": 9, "set_flag": "buyer_alias"}},
-					{"id": "just_power", "tag": "言语", "tone": TONE_DANGER, "text": "懒得管闲篇：“别扯闲篇，先把货款打来”", "say": "少说这些有的没的，把你答应的货款先打过来，我这儿忙着呢。", "goto": "end_power", "outcome": "partial", "effects": {"energy": 5, "trust": -4}},
+					{"id": "deal_truth", "tag": "谈判", "tone": TONE_SUPPLY, "text": "“看错了，就是个旧线头。分成按三七写死。”", "say": "风大看花了眼。把三七分成写死，货款结了再来找我谈下一笔。", "goto": "end_deal", "outcome": "success", "effects": {"credits": 150, "trust": 5, "set_flag": "buyer_alias"}},
+					{"id": "demand_repay", "tag": "追问", "tone": TONE_WORDS, "text": "“老白，以前井下工人系红毛线，是干什么用的？”", "say": "老白，问你个老行当的事。以前井下干活的，为什么在东西上系红毛线？", "goto": "end_repay", "outcome": "success", "effects": {"credits": 60, "trust": 9, "set_flag": "buyer_alias"}},
+					{"id": "just_power", "tag": "催款", "tone": TONE_DANGER, "text": "“别扯闲篇，先把货款打来。”", "say": "少说这些有的没的，把你答应的货款先打过来，我这儿忙着呢。", "goto": "end_power", "outcome": "partial", "effects": {"energy": 5, "trust": -4}},
 				],
 			},
 			"end_deal": {
@@ -975,7 +975,7 @@ const CALLS := {
 				"beat": BEAT_OPEN, "value_shift": "机关轰鸣的危险 → 一位老矿工的耳朵成了你的避雷针",
 				"text": "小陈，刚才电话里「哐当」那一声是七十年代装的那种老联动泵阀吧？那东西爱卡半拍！你听着它的动静走，别硬闯，要不要叔给你念个节奏？",
 				"options": [
-					{"id": "rhythm", "tag": "言语", "tone": TONE_WORDS, "text": "听陈伯报节拍，卡它的空档走", "say": "陈伯您报，我踩着您的点儿走！", "goto": "beat_safe"},
+					{"id": "rhythm", "tag": "配合", "tone": TONE_WORDS, "text": "听陈伯报节拍，卡它的空档走", "say": "陈伯您报，我踩着您的点儿走！", "goto": "beat_safe"},
 					{"id": "ref_sparks", "tag": "联系", "tone": TONE_RELAY, "text": "请小芳在远端电话配电箱里帮你掐一下闸", "say": "我把小芳也叫上，让她试试能不能在地面电箱里帮您断它半拍。", "goto": "coil_lock"},
 					{"id": "pay", "tag": "垫付", "tone": TONE_PAY, "text": "花 80 块钱托陈伯找地面机修工帮你拉一条临时旁路管", "say": "我出八十块钱，陈伯您找相熟的机修师傅在地表给那段支管加个旁通阀。", "credits": 80, "goto": "bypass_on"},
 					{"id": "own", "text": "“不用，我自己能看准。”", "say": "我自己能看准时机，不用麻烦您。", "goto": "end_alone", "outcome": "failed"},
@@ -1000,9 +1000,9 @@ const CALLS := {
 				"beat": BEAT_TURN, "value_shift": "机器还是那台老机器 → 用机器的人却都老了",
 				"text": "可不是嘛，二十多年了。那阵子我才二十来岁，跟你现在差不多大，下了井一身使不完的劲儿，工友们在底下喊一嗓子，隔着两条巷子都能答应。总觉着日子长着呢，一碗酒能喝到月亮上来。现在机器还在转，当年一个班的人，有的退休了，有的去南方了，有的……早就不在这世上了。小陈，你说时间这东西，咋过得这么快呢？",
 				"options": [
-					{"id": "with_him", "tag": "言语", "tone": TONE_WORDS, "text": "耐心回一句：“人还在的老兄弟好好处，日子照样过得热乎”", "say": "陈伯，走散的人咱记着，还在身边的更得好好处。今晚下班您别在传达室凑活了，我拎半斤猪头肉去找您喝一口。", "goto": "end_together", "outcome": "success", "effects": {"heal": 25, "turns": 5, "trust": 10}},
+					{"id": "with_him", "tag": "安慰", "tone": TONE_WORDS, "text": "“人还在的老兄弟好好处，日子照样过得热乎。”", "say": "陈伯，走散的人咱记着，还在身边的更得好好处。今晚下班您别在传达室凑活了，我拎半斤猪头肉去找您喝一口。", "goto": "end_together", "outcome": "success", "effects": {"heal": 25, "turns": 5, "trust": 10}},
 					{"id": "ref_ash", "tag": "联系", "tone": TONE_RELAY, "text": "把林护士也拉进来劝劝他，顺便帮你处理一下伤口", "say": "陈伯，我把卫生院的兰姐也喊上，她最会劝人，顺便让她看看我胳膊蹭破的地方。", "goto": "end_ash", "outcome": "success", "effects": {"heal": 30, "turns": 4, "other_contact": "sister_ash", "other_trust": 3}},
-					{"id": "only_clock", "tag": "言语", "tone": TONE_NORMAL, "text": "笑一声接着问正事：“等回去喝，先给我报下一拍”", "say": "酒先欠着，回去一定喝！先给我报下一拍空隙在哪儿。", "goto": "end_clock", "outcome": "partial", "effects": {"turns": 6}},
+					{"id": "only_clock", "tag": "转题", "tone": TONE_NORMAL, "text": "“等回去喝，先给我报下一拍。”", "say": "酒先欠着，回去一定喝！先给我报下一拍空隙在哪儿。", "goto": "end_clock", "outcome": "partial", "effects": {"turns": 6}},
 				],
 			},
 			"end_together": {
