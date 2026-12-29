@@ -164,7 +164,7 @@ Ovani 工业曲通常带 `Main` / `Intensity 1` / `Intensity 2` / `Cut 30` / `Cu
 8. 失败：`Signal Negative A 001.wav`
 9. 雨窗循环：`Rain On Window Loop A.wav`
 
-试听副本已放到 `assets/audio/_audition/`。侧边栏展开该目录，点 wav 即可播放。这些文件还没有接到游戏逻辑。正式入库时再拷到 `assets/audio/` 并改名，例如 `bgm_hub_night_rain.wav`、`sfx_chest_open.wav`。不要把整个购买库直接塞进游戏工程。
+试听副本已随工程入库到 `assets/audio/_audition/`（13 首 BGM + 26 个 SFX）。侧边栏展开该目录，点 wav 即可播放。其中 3 首 BGM 已由 `core/game_flow.gd` 的 `PHASE_MUSIC` 按场景播放，8 个接入游戏的音效已拷到 `assets/audio/sfx_*.wav` 避免依赖试听目录；其余仍作备选曲库，后续按场景需要再拷出改名。`D:\GameAsset` 整库不要提交进游戏仓库。
 
 ---
 
