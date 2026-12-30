@@ -28,6 +28,9 @@ const PHONE_KEY := KEY_C
 const FINAL_CALL_ID := "final_unlisted_call"
 const FINAL_CALL_MIN_COMPLETED := 3
 const FOREMAN_CHECKIN_ID := "foreman_checkin"
+## 电话交易员（信托商店）：动态交易伪剧本，不进 CALLS；通讯录常驻、可反复拨通。
+const TRADER_CONTACT := "trader"
+const TRADER_CALL_ID := "trader_trade"
 
 ## 主线派活电话（主要任务由大厅电话接取；与委托板撤离指标双轨）
 const MAIN_CALL_ORDER := ["main_signal_call", "main_supply_call"]
@@ -44,7 +47,7 @@ const CORE_THEME := {
 	"note": "遗憾不明说原则：任何人（包括旁白）都不正面解释陈默当年经历了什么、失去的是谁；只写可见的动作、停顿与旧物件。",
 }
 
-const CONTACT_ORDER := ["foreman", "mole", "sister_ash", "sparks", "harbor", "broker", "dispatch"]
+const CONTACT_ORDER := ["foreman", "mole", "sister_ash", "sparks", "harbor", "broker", "dispatch", "trader"]
 
 ## freq 字段存放号码与线路说明（PhoneLayer 原样显示，不加「频段」前缀）
 const CONTACTS := {
@@ -110,6 +113,16 @@ const CONTACTS := {
 		"freq": "号码 112 转 · 邮电总机",
 		"note": "在总机绿灯罩台灯下接转长途线路十几年，声音稳、记性太好——有些话她知道，但从不多嘴。",
 		"default_trust": 60,
+	},
+	# 电话交易员：回收物资、求购装备与常用物资、以物换物（动态交易伪剧本，不写 completed）
+	"trader": {
+		"name": "信托商店·老周",
+		"role": "信托商店掌柜 / 回收旧货与换购装备",
+		"glyph": "周",
+		"color": Color(0.84, 0.72, 0.48),
+		"freq": "号码 3386 · 矿区信托商店柜台",
+		"note": "收旧货、卖旧装备的信托商店掌柜。带回来的闲货他按成色回收，柜台里的旧装备也能用信用或材料换。",
+		"default_trust": 50,
 	},
 	# 终局一次性来电人（不进通讯录常驻列表）
 	"stranger": {

@@ -905,8 +905,10 @@ func _t_chest_reveal_blocks_pickup_until_loaded() -> int:
 func _t_stash_is_a_grid_with_footprints() -> int:
 	var inventory := InventorySystem.new()
 	var stash := StashModel.new()
+	if stash.width != 6 or stash.height != 12:
+		return _fail("stash should start as a 6x12 (72-cell) grid, got %dx%d" % [stash.width, stash.height])
 	if not inventory.auto_place(stash, {"uid": 1, "def_id": "saw_disk"}):
-		return _fail("stash should auto-place a 2x2 item on its 6x4 grid")
+		return _fail("stash should auto-place a 2x2 item on its 6x12 grid")
 	if inventory.used_cells(stash) != 4:
 		return _fail("a 2x2 item should occupy 4 cells in the stash, got %d" % inventory.used_cells(stash))
 	var placed: Dictionary = stash.item_by_uid(1)
@@ -914,10 +916,19 @@ func _t_stash_is_a_grid_with_footprints() -> int:
 		return _fail("stored stash items must carry grid coordinates")
 	if not inventory.auto_place(stash, {"uid": 2, "def_id": "kings_crown"}):
 		return _fail("stash should accept a 3x4 crown beside the 2x2 item")
-	if inventory.auto_place(stash, {"uid": 3, "def_id": "kings_crown"}):
-		return _fail("stash has only 8 cells left and must reject a second 3x4 crown")
+	if not inventory.auto_place(stash, {"uid": 3, "def_id": "kings_crown"}):
+		return _fail("a 72-cell stash should still accept a second 3x4 crown")
 	if not inventory.auto_place(stash, {"uid": 4, "def_id": "bolt"}):
 		return _fail("a 1x2 bolt should still fit in the remaining stash space")
+	# 容量硬边界仍在：改回 6x4 时只剩 8 格，第二顶王冠放不下
+	var small := StashModel.new()
+	small.width = 6
+	small.height = 4
+	if not inventory.auto_place(small, {"uid": 11, "def_id": "saw_disk"}) \
+			or not inventory.auto_place(small, {"uid": 12, "def_id": "kings_crown"}):
+		return _fail("a 6x4 stash should hold a 2x2 item beside one 3x4 crown")
+	if inventory.auto_place(small, {"uid": 13, "def_id": "kings_crown"}):
+		return _fail("a 6x4 stash has only 8 cells left and must reject a second 3x4 crown")
 	return 0
 
 

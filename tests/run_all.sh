@@ -33,6 +33,7 @@ SUITES=(
 	test_inventory_art
 	test_raid_hud
 	test_night_orders
+	test_narrative_pack
 	test_quest_workshop
 	test_profile
 	test_profile_flow

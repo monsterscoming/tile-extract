@@ -46,7 +46,9 @@ func _on_execute() -> void:
 			base.levels[_id] = level + 1
 			if _id == "storage":
 				var stash := get_model(StashModel) as StashModel
-				stash.height = GridModel.DEFAULT_HEIGHT + level * 2
+				var stash_size := StashModel.size_for_level(level + 1)
+				stash.width = stash_size.x
+				stash.height = stash_size.y
 				stash.revision.set_value(int(stash.revision.get_value()) + 1)
 			elif _id == "vault":
 				var vault := get_model(VaultModel) as VaultModel

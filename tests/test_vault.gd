@@ -2,7 +2,7 @@ extends SceneTree
 ## 保险箱（v1.2 P1）：
 ## 1) 四档规格 1×2 / 2×2 / 2×3 / 3×3（2/4/6/9 格）与驻地工坊「保险库」4 级同步；
 ## 2) 背包 ↔ 安全箱搬运（放入 / 取出 / 压物交换 / 保险箱内整理 / 越界拒绝 / 容量硬边界 kings_crown）；
-## 3) 死亡/放弃失败只清背包本局新得、安全箱全留，报告单列 vault_names / vault_value；
+## 3) 死亡/放弃失败清空背包全部物资（含本局带入）与四个装备槽，安全箱与安全仓库保留，报告单列 vault_names / vault_value；
 ## 4) 成功撤离的任务 metric 不重复计入安全箱物品；副本快照不含安全箱；
 ## 5) 真实场景：大厅仓库页保险箱网格随升级扩容，可从仓库拖入安全箱。
 
@@ -41,6 +41,8 @@ func _run() -> void:
 	_stash = a.get_model(StashModel) as StashModel
 	_ops = a.get_model(OperationsModel) as OperationsModel
 	_inv = a.get_system(InventorySystem) as InventorySystem
+	# 开局配发整套装备（四槽各穿默认件，其余备件进仓库），供失败全损用例验证装备一并丢失
+	a.send_command(RigCommand.new())
 	var handler := func(event: RaidFinishedEvent) -> void:
 		_metrics = event.metrics.duplicate()
 	a.register_event(RaidFinishedEvent, handler)
@@ -229,7 +231,10 @@ func _test_transfer() -> void:
 
 
 func _test_failure_keeps_vault() -> void:
-	# 1) 放弃行动：只清背包本局新得，安全箱（含本局新得）全留
+	var rig := a.get_model(RigModel) as RigModel
+	_check(rig.issued and rig.current() == Vector3i(0, 1, 0) and rig.sockets[3].get_items().size() == 1,
+		"配发后四槽到位、默认整备 (0,1,0) + 标准外勤包")
+	# 1) 放弃行动：背包全部物资（含本局带入）与装备槽全丢，安全箱与仓库全留
 	var old := _next_uid()
 	_enter_raid([{"uid": old, "def_id": "ration", "x": 0, "y": 0}])
 	var fresh_item := _next_uid()
@@ -240,16 +245,26 @@ func _test_failure_keeps_vault() -> void:
 	_vault.add_item({"uid": v1, "def_id": "ap_mag", "x": 0, "y": 0})
 	_vault.add_item({"uid": v2, "def_id": "ration", "x": 0, "y": 1})
 	GxWriteGuard.end()
+	var stash_before: Array[Dictionary] = _stash.get_items()
 	a.send_command(FinishRaidCommand.new(true))
 	_check(not bool(_model.report.get("success", true)) and _model.report.get("cause", "") == "放弃行动", "放弃行动 → 失败结算")
-	_check(not _bag.item_by_uid(old).is_empty(), "失败保留带入物（start_uids）")
-	_check(_bag.item_by_uid(fresh_item).is_empty(), "失败清掉背包里的本局新得")
+	_check(_bag.get_items().is_empty() and _bag.item_by_uid(old).is_empty() and _bag.item_by_uid(fresh_item).is_empty(),
+		"失败清空背包全部物资（含带入物）")
 	_check(not _vault.item_by_uid(v1).is_empty() and not _vault.item_by_uid(v2).is_empty(), "失败后安全箱内物品全部保留")
 	var vault_names: PackedStringArray = _model.report.get("vault_names", PackedStringArray())
 	_check(vault_names.size() == 2 and vault_names.has("破甲弹") and vault_names.has("军粮"), "报告 vault_names 列出保底物品：%s" % str(vault_names))
 	_check(int(_model.report.get("vault_value", 0)) == 110 + 50, "报告 vault_value = 160，实际 %d" % int(_model.report.get("vault_value", -1)))
-	_check(_model.report.get("names", PackedStringArray()).size() == 1, "报告损失清单只列背包新得（1 件）")
-	# 2) 行动中倒下：同样只丢背包新得
+	var lost: PackedStringArray = _model.report.get("names", PackedStringArray())
+	_check(lost.size() == 2 and lost.has("军粮") and lost.has("铜线"), "报告损失清单列出背包全部物资（含带入，共 2 件）：%s" % str(lost))
+	var lost_gear: PackedStringArray = _model.report.get("gear_names", PackedStringArray())
+	_check(lost_gear.size() == 4 and lost_gear.has("折锋阔剑") and lost_gear.has("蓄能背心") and lost_gear.has("共振") and lost_gear.has("标准外勤包"),
+		"报告损失装备列出四槽装备：%s" % str(lost_gear))
+	_check(rig.sockets[0].get_items().is_empty() and rig.sockets[1].get_items().is_empty()
+		and rig.sockets[2].get_items().is_empty() and rig.sockets[3].get_items().is_empty(), "失败后四个装备槽全部清空")
+	_check(not _model.has_gear and _model.kit == Vector3i(-1, -1, -1) and _model.equipped_color == "",
+		"失败后出击整备失效（无装备 / 无武器色）")
+	_check(_stash.get_items() == stash_before, "失败后安全仓库原样保留")
+	# 2) 行动中倒下：同样背包全损、装备槽全空、安全箱全留
 	var old2 := _next_uid()
 	_enter_raid([{"uid": old2, "def_id": "ration", "x": 0, "y": 0}])
 	var fresh2 := _next_uid()
@@ -263,8 +278,10 @@ func _test_failure_keeps_vault() -> void:
 	GxWriteGuard.end()
 	a.send_command(FinishRaidCommand.new())
 	_check(_model.report.get("cause", "") == "行动中倒下", "HP 归零 → 倒下结算")
-	_check(_bag.item_by_uid(fresh2).is_empty() and not _bag.item_by_uid(old2).is_empty(), "倒下：只清背包新得")
+	_check(_bag.get_items().is_empty() and _bag.item_by_uid(fresh2).is_empty() and _bag.item_by_uid(old2).is_empty(),
+		"倒下：清空背包全部物资（含带入）")
 	_check(not _vault.item_by_uid(v3).is_empty() and not _vault.item_by_uid(v4).is_empty(), "倒下：安全箱内容保留")
+	_check(_model.report.get("gear_names", PackedStringArray()).is_empty(), "倒下：已无装备可丢时损失装备为空")
 
 
 func _test_success_metrics_exclude_vault() -> void:

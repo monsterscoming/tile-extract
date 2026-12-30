@@ -322,7 +322,8 @@ func _test_sub_timeout_fails_raid() -> void:
 	_check(not _model.report.is_empty() and _model.report.get("cause") == "副本超时" and not bool(_model.report.get("success", true)), "副本时限耗尽 → 整局失败，原因「副本超时」")
 	_check(_model.phase == "lose", "失败阶段")
 	_check(_bag.item_by_uid(gear_uid).is_empty(), "副本里新捡的齿轮随失败丢失")
-	_check(not _bag.item_by_uid(ration_uid).is_empty(), "出击前已有且仍在背包的军粮保留")
+	_check(_bag.get_items().is_empty() and _bag.item_by_uid(ration_uid).is_empty(),
+		"失败全损：出击前带入的军粮也一并丢失")
 	_check(_model.selected_room == _room, "失败后 selected_room 仍是主图（回大厅整备校验不炸）")
 	# 副本里死亡/超时后：立刻撤掉副本上下文、主图快照恢复（active_room 回主图），不会「重进游戏还在副本里」
 	_check(not _model.in_sub_room() and _model.active_room == _room, "副本失败后 active_room 回到主图、in_sub_room() 为假")

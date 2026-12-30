@@ -83,7 +83,8 @@ static func rank_color(level: int) -> Color:
 static func effect(id: String, level: int) -> String:
 	match id:
 		"storage":
-			return "库房容量  %d 格" % (24 + (level - 1) * 12)
+			var cells := StashModel.size_for_level(level)
+			return "库房容量  %d 格" % (cells.x * cells.y)
 		"training":
 			return "出击生命  +%d" % ((level - 1) * 10)
 		"power":

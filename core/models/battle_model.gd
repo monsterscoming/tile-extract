@@ -276,11 +276,20 @@ func configure_raid(room: RaidRoom, items: Array[Dictionary]) -> void:
 	_terrain_turns.clear()
 	_refresh_weather_sight()
 	_reveal()
-	has_gear = true
-	player_max_hp = FieldKit.HP[kit.y]
-	player_hp = player_max_hp
-	energy = FieldKit.ENERGY[kit.y]
-	equipped_color = BattleCatalog.COLOR_ORDER[kit.x]
+	# 失败结算会清空装备槽：没有合法整备时仍允许开一局（例如测试直接 SetupBattleCommand），
+	# 但按无装备基线（生命 100 / 能量 0 / 无武器色）走，不能拿 -1 当索引取到数组末项。
+	if FieldKit.valid(kit):
+		has_gear = true
+		player_max_hp = FieldKit.HP[kit.y]
+		player_hp = player_max_hp
+		energy = FieldKit.ENERGY[kit.y]
+		equipped_color = BattleCatalog.COLOR_ORDER[kit.x]
+	else:
+		has_gear = false
+		player_max_hp = 100
+		player_hp = player_max_hp
+		energy = 0
+		equipped_color = ""
 	_bump()
 
 

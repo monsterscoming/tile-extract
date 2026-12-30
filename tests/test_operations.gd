@@ -31,6 +31,8 @@ func _rules() -> void:
 	var loot := a.get_model(LootModel) as LootModel
 	var inv := a.get_system(InventorySystem) as InventorySystem
 	var room := load("res://core/data/relay.tres") as RaidRoom
+	# 开局配发整套装备：四槽各穿默认件，其余 8 件备件进仓库（失败全损后要从这些备件里重新穿回）
+	a.send_command(RigCommand.new())
 	_check(OperationsCatalog.task("signal").department == "调度所"
 		and OperationsCatalog.task("survey").department == "勘探组"
 		and OperationsCatalog.task("salvage").department == "补给组",
@@ -55,10 +57,12 @@ func _rules() -> void:
 	GxWriteGuard.end()
 	var before := stash.get_items()
 	a.send_command(OperationsCommand.new("upgrade", "storage"))
-	_check(stash.height == 6 and stash.get_items() == before, "expansion keeps inventory intact")
+	_check(stash.height == StashModel.size_for_level(2).y and stash.get_items() == before,
+		"expansion keeps inventory intact")
 	_check(base.credits == 600 and base.levels.storage == 2, "upgrade charges exactly once")
 	a.send_command(OperationsCommand.new("upgrade", "storage"))
-	_check(stash.height == 6 and base.credits == 600, "insufficient funds do not upgrade")
+	_check(stash.height == StashModel.size_for_level(2).y and base.credits == 600,
+		"insufficient funds do not upgrade")
 	a.send_command(OperationsCommand.new("upgrade", "power"))
 	_check(base.credits == 100 and base.energy_bonus() == 1, "power upgrade")
 	a.send_command(OperationsCommand.new("accept", "salvage"))
@@ -88,6 +92,8 @@ func _rules() -> void:
 	_check(battle.player_max_hp == FieldKit.HP[battle.kit.y] + 10, "training grants health")
 	a.send_command(FinishRaidCommand.new(true))
 	_check(base.extractions == 1 and base.credits == 50, "abandon gives no salary or progress")
+	# 失败全损后装备槽被清空：重新从仓库备件里穿回装备，才能继续验证出击加成
+	_rearm(a)
 	a.send_command(SetupBattleCommand.new("raid", room))
 	_check(battle.player_max_hp == FieldKit.HP[battle.kit.y] + 10,
 		"repeated deployment does not stack bonuses")
@@ -97,12 +103,25 @@ func _rules() -> void:
 	GxWriteGuard.end()
 	for i: int in range(8):
 		a.send_command(OperationsCommand.new("upgrade", "storage"))
-	_check(base.levels.storage == 4 and stash.height == 10, "warehouse caps at 60 cells")
+	_check(base.levels.storage == 4 and stash.height == 18, "warehouse caps at 108 cells")
 	var cap_credits := base.credits
 	a.send_command(OperationsCommand.new("upgrade", "storage"))
 	a.send_command(OperationsCommand.new("upgrade", "unknown"))
 	_check(base.credits == cap_credits, "invalid and capped upgrades do not charge")
 	a.deinitialize()
+
+
+## 失败结算清空四个装备槽后，把仓库里的同槽备件重新穿上（每槽穿第一件可用备件）。
+func _rearm(a: GameArchitecture) -> void:
+	var rig := a.get_model(RigModel) as RigModel
+	var stash := a.get_model(StashModel) as StashModel
+	for item: Dictionary in stash.get_items():
+		var gear := FieldKit.lookup(String(item.get("def_id", "")))
+		if gear.x < 0 or gear.x >= RigModel.PORTS.size():
+			continue
+		if not rig.sockets[gear.x].get_items().is_empty():
+			continue
+		a.send_command(RigCommand.new("stash", String(RigModel.PORTS[gear.x]), int(item.get("uid", -1))))
 
 
 func _click_control(main: Node, id: String) -> void:
@@ -161,7 +180,7 @@ func _navigation() -> void:
 	_check(base.credits == 1200, "cancel upgrade preserves funds")
 	main.get_node("%FacilitiesPage").action_requested.emit("upgrade", "storage")
 	ui.get_top().get_node("%Accept").pressed.emit()
-	_check(base.credits == 600 and main.get_node("%StashGrid").grid_height == 6,
+	_check(base.credits == 600 and main.get_node("%StashGrid").grid_height == StashModel.size_for_level(2).y,
 		"confirmed upgrade refreshes the real grid")
 	main.get_node("%StashTab").pressed.emit()
 	await process_frame

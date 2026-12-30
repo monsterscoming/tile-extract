@@ -18,8 +18,9 @@ func status(id: String) -> String:
 		return "不存在"
 	if id in claimed:
 		return "已完成"
-	if not String(def.requires).is_empty() and not String(def.requires) in claimed:
-		return "未解锁"
+	for prior: String in NarrativePack.dependencies(def):
+		if prior not in claimed:
+			return "未解锁"
 	if not id in accepted:
 		return "可接取"
 	return "可领取" if int(progress.get(id, 0)) >= int(def.target) else "进行中"

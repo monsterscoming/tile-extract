@@ -106,6 +106,8 @@ func _catalog() -> void:
 		var tag := "自制" if task.metric == "stages" else "原版"
 		if task.id in _locked:
 			tag = "锁定"
+		elif task.has("requires_all"):
+			tag = "叙事"
 		elif task in NightOrders.TASKS:
 			tag = "原版"
 			_locked.append(task.id)
@@ -123,7 +125,23 @@ func _source_changed() -> void:
 
 
 func _can_edit(id: String) -> bool:
-	return _tasks.has(id) and _tasks[id].metric == "stages" and id not in _locked
+	return _tasks.has(id) and _tasks[id].metric == "stages" and id not in _locked and not _tasks[id].has("requires_all")
+
+
+func _transfer() -> void:
+	var window := get_node_or_null("NarrativeTransfer") as ConfirmationDialog
+	if window == null:
+		window = preload("res://scenes/ui/narrative_transfer.gd").new()
+		window.name = "NarrativeTransfer"
+		add_child(window)
+		window.connect("message", _sheet.notice)
+		window.connect("imported", _on_imported)
+	window.call("open", _rooms, _locked, _clean != _draft)
+
+
+func _on_imported(id: String) -> void:
+	saved.emit(id)
+	_pop()
 
 
 func _next_id() -> String:
@@ -475,10 +493,15 @@ func _action(key: String) -> void:
 		return
 	_stop_typing()
 	match key:
+		"bundle":
+			_transfer()
 		"close", "new", "load", "copy":
 			var id := _sheet.selected("source")
 			if key == "load" and not _can_edit(id):
-				_sheet.notice("原版和锁定任务只能复制为新工单。", true)
+				_sheet.notice("网站工单请在叙事工坊修改；原版和锁定任务只能复制。", true)
+				return
+			if key == "copy" and _tasks.has(id) and NarrativePack.dependencies(_tasks[id]).size() > 1:
+				_sheet.notice("多前置汇合任务请在网站复制，游戏内单前置编辑会丢失条件。", true)
 				return
 			var next := _open.bind("" if key == "new" else id, key == "copy")
 			if key == "close":

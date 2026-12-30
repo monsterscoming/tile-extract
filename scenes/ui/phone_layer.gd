@@ -152,6 +152,12 @@ func _apply_styles() -> void:
 		scroll_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 		scroll_bar.value_changed.connect(_on_log_scroll_changed)
 		scroll_bar.scrolling.connect(_on_log_scroll_started)
+	# 选项区的按钮是 MOUSE_FILTER_STOP，会吞掉滚轮事件；选项区同样由 _input 统一接管滚轮。
+	options_scroll.gui_input.connect(_on_options_gui_input)
+	options_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	var options_bar := _options_scroll_bar()
+	if options_bar != null:
+		options_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _update_trust_bar_style() -> void:
@@ -602,13 +608,74 @@ func _move_highlight(step: int) -> void:
 		if not bool(_options[idx].get("disabled", false)):
 			_highlight = idx
 			_refresh_highlight()
+			_ensure_option_visible(idx)
 			return
+
+
+func _ensure_option_visible(index: int) -> void:
+	if options_scroll == null or not is_instance_valid(options_scroll):
+		return
+	if index < 0 or index >= _buttons.size():
+		return
+	var btn := _buttons[index]
+	if not is_instance_valid(btn):
+		return
+	var bar := _options_scroll_bar()
+	if bar == null or bar.max_value <= bar.page:
+		return
+	var view_rect := options_scroll.get_global_rect()
+	var btn_rect := btn.get_global_rect()
+	var delta := 0.0
+	if btn_rect.position.y < view_rect.position.y:
+		delta = btn_rect.position.y - view_rect.position.y
+	elif btn_rect.end.y > view_rect.end.y:
+		delta = btn_rect.end.y - view_rect.end.y
+	if absf(delta) > 0.5:
+		_set_options_scroll_value(bar.value + delta)
 
 
 func _on_log_gui_input(event: InputEvent) -> void:
 	if not _handle_log_wheel(event):
 		return
 	accept_event()
+
+
+func _on_options_gui_input(event: InputEvent) -> void:
+	if _handle_options_wheel(event):
+		accept_event()
+
+
+func _handle_options_wheel(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton):
+		return false
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return false
+	if mb.button_index != MOUSE_BUTTON_WHEEL_UP and mb.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		return false
+	var bar := _options_scroll_bar()
+	if bar == null or bar.max_value <= bar.page:
+		return false
+	var step := 48.0
+	var target := bar.value - step if mb.button_index == MOUSE_BUTTON_WHEEL_UP else bar.value + step
+	_set_options_scroll_value(target)
+	return true
+
+
+func _set_options_scroll_value(value: float) -> void:
+	var bar := _options_scroll_bar()
+	if bar == null:
+		return
+	var bottom := maxf(bar.min_value, bar.max_value - bar.page)
+	var target := clampf(value, bar.min_value, bottom)
+	bar.value = target
+	options_scroll.scroll_vertical = roundi(target)
+
+
+func _options_scroll_bar() -> VScrollBar:
+	if options_scroll == null or not is_instance_valid(options_scroll):
+		return null
+	return options_scroll.get_v_scroll_bar()
 
 
 func _input(event: InputEvent) -> void:
@@ -624,10 +691,15 @@ func _input(event: InputEvent) -> void:
 	var pointer := mb.position
 	if pointer == Vector2.ZERO:
 		pointer = get_viewport().get_mouse_position()
-	if not log_box.get_global_rect().has_point(pointer):
+	# 滚轮先给通话记录区，再给选项区（两块区域不重叠）；子控件吞掉滚轮时仍由这里兜底。
+	if log_box.get_global_rect().has_point(pointer):
+		if _handle_log_wheel(event):
+			get_viewport().set_input_as_handled()
 		return
-	if _handle_log_wheel(event):
-		get_viewport().set_input_as_handled()
+	if options_scroll != null and is_instance_valid(options_scroll) \
+			and options_scroll.get_global_rect().has_point(pointer):
+		if _handle_options_wheel(event):
+			get_viewport().set_input_as_handled()
 
 
 func _handle_log_wheel(event: InputEvent) -> bool:
@@ -803,6 +875,8 @@ func _set_options(options: Array) -> void:
 	_clear_buttons()
 	_options.clear()
 	_highlight = 0
+	if options_scroll != null and is_instance_valid(options_scroll):
+		options_scroll.scroll_vertical = 0
 	var first_enabled := -1
 	for raw: Variant in options:
 		if not (raw is Dictionary):
@@ -901,7 +975,7 @@ func _on_button_hover(index: int) -> void:
 
 
 func _portrait_style_for(contact: Dictionary) -> int:
-	var styles := {"mole": 0, "sister_ash": 1, "sparks": 2, "harbor": 3, "broker": 4, "dispatch": 5, "foreman": 5, "stranger": 4}
+	var styles := {"mole": 0, "sister_ash": 1, "sparks": 2, "harbor": 3, "broker": 4, "trader": 4, "dispatch": 5, "foreman": 5, "stranger": 4}
 	return int(styles.get(_contact_key_from(contact), 5))
 
 

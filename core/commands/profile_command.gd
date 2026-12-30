@@ -108,7 +108,9 @@ func _capture_phone() -> Dictionary:
 	var phone := get_model(PhoneModel) as PhoneModel
 	var resume := {}
 	# 只保存未完剧情的定位点，不保存 UI、外勤触发器或对白文本。承诺由 promises 重建。
-	if phone.state in [PhoneModel.STATE_RINGING, PhoneModel.STATE_ACTIVE] and not phone.call_id.begins_with("promise_"):
+	# 交易员是随库存/信用现算的常驻伪剧本，不存定位点（重读后回 idle，再次拨通即可）。
+	if phone.state in [PhoneModel.STATE_RINGING, PhoneModel.STATE_ACTIVE] and not phone.call_id.begins_with("promise_") \
+			and phone.call_id != PhoneCatalog.TRADER_CALL_ID:
 		resume = {"call_id": phone.call_id, "contact_id": phone.contact_id, "node_id": phone.node_id,
 			"outcome": phone.pending_outcome, "ringing": phone.state == PhoneModel.STATE_RINGING}
 	return {
@@ -119,7 +121,7 @@ func _capture_phone() -> Dictionary:
 
 
 func _stash_size(levels: Dictionary) -> Vector2i:
-	return Vector2i(GridModel.DEFAULT_WIDTH, GridModel.DEFAULT_HEIGHT + 2 * (int(levels.get("storage", 1)) - 1))
+	return StashModel.size_for_level(int(levels.get("storage", 1)))
 
 
 ## 不改真实 Model。用临时网格和现有摆放判定检查类型、占格、槽位、全档唯一 UID。

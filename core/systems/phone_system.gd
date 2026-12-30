@@ -11,13 +11,151 @@ func contact_def(contact_id: String) -> Dictionary:
 	return PhoneCatalog.contact(contact_id)
 
 
-## 统一取剧本文本：普通剧情查 PhoneCatalog；promise_<contact_id> 从 PhoneModel.promises 合成。
+## 统一取剧本文本：普通剧情查 PhoneCatalog；promise_<contact_id> 从 PhoneModel.promises 合成；
+## foreman_checkin 与 trader_trade 是按当前库存/信用现算的常驻伪剧本。
 func call_def(call_id: String) -> Dictionary:
 	if call_id.begins_with(PROMISE_PREFIX):
 		return _promise_def(call_id.substr(PROMISE_PREFIX.length()))
 	if call_id == PhoneCatalog.FOREMAN_CHECKIN_ID:
 		return _foreman_checkin_def()
+	if call_id == PhoneCatalog.TRADER_CALL_ID:
+		return _trader_def()
 	return PhoneCatalog.call_def(call_id)
+
+
+## 电话交易员「信托商店·老周」动态伪剧本：每次取用都按当前背包/仓库/保险箱与信用现算回收清单与货架。
+## 交易选项走 action = "trade"：即时结清、可重复，不写 used_options / completed，也不计帮人次数。
+func _trader_def() -> Dictionary:
+	var credits := credits_now()
+	var sell_ids := _trade_sell_ids()
+	var nodes := {
+		"root": {
+			"beat": PhoneCatalog.BEAT_OPEN, "value_shift": "清点手里剩下的家当 → 换成还能再出发的本钱",
+			"text": "信托商店，我老周。是服务站的小陈吧？电话里就能说——你用不上的旧货我按成色收，柜台里的装备和常用物资明码标价，材料凑得齐也能直接换件家伙。你现在手头有 %d 信用，慢慢挑。" % credits,
+			"options": [
+				{"id": "to_sell", "tag": "回收", "tone": PhoneCatalog.TONE_PAY,
+					"text": "出清物资 · 回收换信用（现有 %d 种可回收）" % sell_ids.size(),
+					"say": "老周，我这儿有几样东西想出手，你给报个价。", "goto": "sell"},
+				{"id": "to_gear", "tag": "求购", "tone": PhoneCatalog.TONE_SUPPLY,
+					"text": "求购装备 · 主武器 / 护具 / 核心 / 背包（用信用换）",
+					"say": "老周，柜台上有什么能用的装备，我挑挑。", "goto": "gear_menu"},
+				{"id": "to_stock", "tag": "求购", "tone": PhoneCatalog.TONE_SUPPLY,
+					"text": "求购常用物资 · 胶带、保险丝、军粮等（用信用换）",
+					"say": "日常用的消耗品和材料还有货吗？", "goto": "stock"},
+				{"id": "to_barter", "tag": "换物", "tone": PhoneCatalog.TONE_RELAY,
+					"text": "以物换物 · 拿材料直接换装备（不花信用）",
+					"say": "我手里攒了些材料，能不能直接换件装备？", "goto": "barter"},
+				{"id": "end", "tone": PhoneCatalog.TONE_NORMAL,
+					"text": "挂了，回头再联系", "say": "成，老周，有需要我再打给你。", "action": "end", "outcome": "success"},
+			],
+		},
+		"sell": _trader_sell_node(sell_ids),
+		"gear_menu": {
+			"beat": PhoneCatalog.BEAT_BUILD, "value_shift": "不知道该补哪一件 → 一槽一槽挑回能穿上的家伙",
+			"text": "柜台上就这几样老货：主武器、护具、核心、背包，都是矿区里收来的正经家伙，性能不掺假。你想先看哪一槽？",
+			"options": [
+				{"id": "gear_weapon", "tag": "主武器", "tone": PhoneCatalog.TONE_SUPPLY, "text": "看主武器", "say": "先看看主武器。", "goto": "gear_weapon"},
+				{"id": "gear_armor", "tag": "护具", "tone": PhoneCatalog.TONE_SUPPLY, "text": "看护具", "say": "护具还有什么好的？", "goto": "gear_armor"},
+				{"id": "gear_core", "tag": "核心", "tone": PhoneCatalog.TONE_SUPPLY, "text": "看核心", "say": "核心也拿出来看看。", "goto": "gear_core"},
+				{"id": "gear_pack", "tag": "背包", "tone": PhoneCatalog.TONE_SUPPLY, "text": "看背包", "say": "背包装备呢？", "goto": "gear_pack"},
+				{"id": "back", "tone": PhoneCatalog.TONE_NORMAL, "text": "回到柜台", "say": "先回柜台看看别的。", "goto": "root"},
+			],
+		},
+		"gear_weapon": _trader_gear_node(0, "主武器"),
+		"gear_armor": _trader_gear_node(1, "护具"),
+		"gear_core": _trader_gear_node(2, "核心"),
+		"gear_pack": _trader_gear_node(3, "背包"),
+		"stock": _trader_stock_node(credits),
+		"barter": _trader_barter_node(),
+	}
+	return {"contact": PhoneCatalog.TRADER_CONTACT, "scope": PhoneCatalog.SCOPE_HUB,
+		"title": "信托商店 · 回收与换购",
+		"teaser": "你拨通信托商店柜台的号码，算盘声停了，老周在那头接起。",
+		"start": "root", "nodes": nodes}
+
+
+func _trade_sell_ids() -> Array[String]:
+	var seen := {}
+	for grid: GridModel in item_sources(PhoneCatalog.SCOPE_HUB):
+		for item: Dictionary in grid.get_items():
+			var def_id := String(item.get("def_id", ""))
+			if not def_id.is_empty() and not seen.has(def_id) and TraderCatalog.sell_price(def_id) > 0:
+				seen[def_id] = true
+	var ids: Array[String] = []
+	for def_id: String in seen:
+		ids.append(def_id)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var pa := TraderCatalog.sell_price(a)
+		var pb := TraderCatalog.sell_price(b)
+		return pa > pb if pa != pb else a < b)
+	return ids
+
+
+func _trader_sell_node(ids: Array[String]) -> Dictionary:
+	var opts: Array = []
+	for def_id: String in ids:
+		var item_name := String(LootCatalog.item_def(def_id).get("name", def_id))
+		var price := TraderCatalog.sell_price(def_id)
+		opts.append({"id": "sell_" + def_id, "tag": "回收", "tone": PhoneCatalog.TONE_PAY,
+			"text": "回收 %s ×1（+%d 信用 · 持有 %d）" % [item_name, price, held_count(def_id, PhoneCatalog.SCOPE_HUB)],
+			"say": "%s 出一件，你按成色给个价。" % item_name,
+			"item": def_id, "count": 1, "action": "trade", "effects": {"credits": price}})
+	opts.append({"id": "back", "tone": PhoneCatalog.TONE_NORMAL, "text": "回到柜台", "say": "先不卖了，再看看别的。", "goto": "root"})
+	var text := "行，东西你一件件报。旧货按成色收，价就写在下头，卖一件结一件，现钱现结。" if not ids.is_empty() else "柜台这边这会儿没瞧见什么可收的——背包、仓库、保险箱都是空的，先去弄点货再来。"
+	return {"beat": PhoneCatalog.BEAT_BUILD, "value_shift": "清点能换钱的家当 → 一件件换成现钱", "text": text, "options": opts}
+
+
+func _trader_gear_node(slot: int, label: String) -> Dictionary:
+	var opts: Array = []
+	for j: int in range(FieldKit.GEAR[slot].size()):
+		var def_id := FieldKit.item_id(slot, j)
+		var def := LootCatalog.item_def(def_id)
+		var item_name := String(def.get("name", def_id))
+		var price := TraderCatalog.buy_price(def_id)
+		opts.append({"id": "buy_" + def_id, "tag": label, "tone": PhoneCatalog.TONE_SUPPLY,
+			"text": "换 %s  -%d 信用（%s）" % [item_name, price, String(def.get("desc", ""))],
+			"say": "老周，%s 给我留着，钱我付。" % item_name,
+			"credits": price, "action": "trade", "effects": {"give": def_id}})
+	opts.append({"id": "back", "tone": PhoneCatalog.TONE_NORMAL, "text": "回到柜台", "say": "看看别的东西。", "goto": "gear_menu"})
+	return {"beat": PhoneCatalog.BEAT_BUILD, "value_shift": "挑一件合用的旧家伙 → 钱货两清",
+		"text": "柜台上的%s就这几件，标价都是信用价，看中哪件直接说。" % label, "options": opts}
+
+
+func _trader_stock_node(credits: int) -> Dictionary:
+	var opts: Array = []
+	for def_id: String in TraderCatalog.STOCK:
+		var def := LootCatalog.item_def(def_id)
+		var item_name := String(def.get("name", def_id))
+		var price := TraderCatalog.buy_price(def_id)
+		opts.append({"id": "stock_" + def_id, "tag": "物资", "tone": PhoneCatalog.TONE_SUPPLY,
+			"text": "买 %s ×1  -%d 信用（%s）" % [item_name, price, String(def.get("tag", "物资"))],
+			"say": "老周，%s 来一份。" % item_name,
+			"credits": price, "action": "trade", "effects": {"give": def_id}})
+	opts.append({"id": "back", "tone": PhoneCatalog.TONE_NORMAL, "text": "回到柜台", "say": "再看看别的。", "goto": "root"})
+	return {"beat": PhoneCatalog.BEAT_BUILD, "value_shift": "补齐手头缺的消耗品 → 下次出门心里有底",
+		"text": "常用物资柜台上有这几样现货，信用价写在标牌上。你现在有 %d 信用，看要哪样？" % credits, "options": opts}
+
+
+func _trader_barter_node() -> Dictionary:
+	var opts: Array = []
+	for offer: Dictionary in TraderCatalog.BARTER:
+		var give_id := String(offer.get("give", ""))
+		var give_name := String(LootCatalog.item_def(give_id).get("name", give_id))
+		var need: Dictionary = {}
+		var parts: PackedStringArray = []
+		var raw_items: Variant = offer.get("items", {})
+		if raw_items is Dictionary:
+			for iid: Variant in raw_items:
+				var iid_s := String(iid)
+				need[iid_s] = maxi(1, int(raw_items[iid]))
+				parts.append("%s×%d" % [String(LootCatalog.item_def(iid_s).get("name", iid_s)), maxi(1, int(raw_items[iid]))])
+		opts.append({"id": "barter_" + give_id, "tag": "换物", "tone": PhoneCatalog.TONE_RELAY,
+			"text": "换 %s：交 %s" % [give_name, " + ".join(parts)],
+			"say": "老周，这些材料你点点，换那件 %s。" % give_name,
+			"items": need, "action": "trade", "effects": {"give": give_id}})
+	opts.append({"id": "back", "tone": PhoneCatalog.TONE_NORMAL, "text": "回到柜台", "say": "先不换了，再看看。", "goto": "root"})
+	return {"beat": PhoneCatalog.BEAT_BUILD, "value_shift": "手头的零碎材料 → 换成一件能穿上的装备",
+		"text": "行，材料换装备，我这儿有几样现成的换法：交齐东西就直接给你拿货，不花信用。缺什么下头会写着。", "options": opts}
 
 
 ## 马站长常驻「问活 / 汇报进度」伪剧本：没新主线可接时也能在通讯录里问他当前进展（不写 completed 防刷）。
@@ -110,7 +248,7 @@ func is_call_open(call_id: String) -> bool:
 		return false
 	if is_promise_call(call_id):
 		return phone.promises.has(call_id.substr(PROMISE_PREFIX.length()))
-	if call_id == PhoneCatalog.FOREMAN_CHECKIN_ID:
+	if call_id == PhoneCatalog.FOREMAN_CHECKIN_ID or call_id == PhoneCatalog.TRADER_CALL_ID:
 		return true
 	return not phone.completed.has(call_id)
 
@@ -134,7 +272,8 @@ func node_text(call_id: String, node_id: String) -> String:
 	return String(node_def(call_id, node_id).get("text", ""))
 
 
-## 当前可用于电话求助的物品来源：大厅 = 背包 + 仓库 + 保险箱；局内 = 背包 + 保险箱。
+## 当前可用于电话求助 / 交易的物品来源：大厅 = 背包 + 仓库 + 保险箱；局内 = 背包 + 保险箱。
+## 顺序固定为 背包 → 仓库 → 保险箱：扣物时先动背包，其次仓库，最后才动保险箱里的保底物资。
 func item_sources(context: String) -> Array[GridModel]:
 	var out: Array[GridModel] = []
 	var bag := get_model(BackpackModel) as BackpackModel
@@ -142,10 +281,10 @@ func item_sources(context: String) -> Array[GridModel]:
 	var stash := get_model(StashModel) as StashModel
 	if bag != null:
 		out.append(bag as GridModel)
-	if vault != null:
-		out.append(vault as GridModel)
 	if context == PhoneCatalog.SCOPE_HUB and stash != null:
 		out.append(stash as GridModel)
+	if vault != null:
+		out.append(vault as GridModel)
 	return out
 
 
@@ -168,7 +307,10 @@ func used_key(call_id: String, node_id: String, opt_id: String) -> String:
 
 
 func _has_payload(opt: Dictionary) -> bool:
-	return (not (opt.get("effects", {}) as Dictionary).is_empty()) or int(opt.get("credits", 0)) > 0 or String(opt.get("item", "")) != "" or String(opt.get("action", "")) == "promise"
+	var extra_items: Variant = opt.get("items", {})
+	return (not (opt.get("effects", {}) as Dictionary).is_empty()) or int(opt.get("credits", 0)) > 0 \
+		or String(opt.get("item", "")) != "" or (extra_items is Dictionary and not (extra_items as Dictionary).is_empty()) \
+		or String(opt.get("action", "")) == "promise"
 
 
 func can_place_reward(def_id: String, context: String) -> bool:
@@ -223,6 +365,16 @@ func unavailable_reason(call_id: String, node_id: String, opt: Dictionary, conte
 		var have := held_count(item_id, context)
 		if have < count:
 			return "缺少 %s（%d/%d）" % [String(LootCatalog.item_def(item_id).get("name", item_id)), have, count]
+	var extra_cost: Variant = opt.get("items", {})
+	if extra_cost is Dictionary:
+		for iid: Variant in extra_cost:
+			var need_id := String(iid)
+			var need_count: int = maxi(1, int(extra_cost[iid]))
+			if LootCatalog.item_def(need_id).is_empty():
+				return "未知物资编号"
+			var have_extra := held_count(need_id, context)
+			if have_extra < need_count:
+				return "缺少 %s（%d/%d）" % [String(LootCatalog.item_def(need_id).get("name", need_id)), have_extra, need_count]
 	var credit_cost: int = maxi(0, int(opt.get("credits", 0)))
 	if credit_cost > credits_now():
 		return "信用不足（需 %d）" % credit_cost
@@ -380,6 +532,8 @@ func actionable_call_for_contact(contact_id: String, context: String) -> String:
 				return call_id
 		if contact_id == "foreman":
 			return PhoneCatalog.FOREMAN_CHECKIN_ID
+		if contact_id == PhoneCatalog.TRADER_CONTACT:
+			return PhoneCatalog.TRADER_CALL_ID
 	return ""
 
 

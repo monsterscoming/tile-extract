@@ -12,7 +12,13 @@ static var _loaded := false
 static func _folder() -> String:
 	var tree := Engine.get_main_loop()
 	if DisplayServer.get_name() == "headless" or (tree != null and tree.get_script() != null) or Engine.is_editor_hint():
-		return "user://quest_tests/" + str(OS.get_process_id()) + "/"
+		# 不在脚本类静态初始化时取时间：--script 和场景载入可能拥有不同的类初始化时机。
+		var sandbox := "user://quest_tests/" + str(OS.get_process_id()) + "/"
+		if tree != null:
+			if not tree.has_meta(&"tile_order_sandbox"):
+				tree.set_meta(&"tile_order_sandbox", str(Time.get_ticks_usec()))
+			sandbox += str(tree.get_meta(&"tile_order_sandbox")) + "/"
+		return sandbox
 	return ROOT
 
 
@@ -96,7 +102,9 @@ static func _text(d: Dictionary, key: String, limit: int) -> bool:
 static func _structure(task: Dictionary) -> String:
 	if not task.get("id") is String or not _valid_id(task.id):
 		return "编号限 1 至 48 位小写英文、数字与下划线"
-	if task.get("kind") not in ["支线", "委托"] or task.get("metric") != "stages" or not task.get("requires") is String:
+	if not task.get("kind") is String or not task.get("metric") is String or not task.get("requires") is String:
+		return "任务类型及前置编号必须为文本"
+	if task.kind not in ["支线", "委托"] or task.metric != "stages":
 		return "任务类型或前置编号无效"
 	if not _text(task, "title", 32) or not _text(task, "department", 16) or not _text(task, "brief", 240) or not _text(task, "objective", 80):
 		return "请填写标题、部门、简述、总目标（长度上限为 32、16、240、80 字）"
@@ -105,16 +113,16 @@ static func _structure(task: Dictionary) -> String:
 	if not task.get("stages") is Array or not _integer(task.get("target"), 1, 32) or task.stages.size() != int(task.target):
 		return "流程需要 1 至 32 个阶段，且总数正确"
 	for raw: Variant in task.stages:
-		if not raw is Dictionary or not _text(raw, "objective", 80) or raw.get("goal") not in QuestLayers.GOALS or not _coords(raw):
+		if not raw is Dictionary or not _text(raw, "objective", 80) or not raw.get("goal") is String or raw.goal not in QuestLayers.GOALS or not _coords(raw):
 			return "阶段需填写目标（最多 80 字）并指定有效坐标与类型"
 		if not raw.get("map") is String or not is_room_key(raw.map) or raw.map in [NightOrders.EXCHANGE, "res://core/data/sunk_hold.tres"]:
 			return "阶段必须选择可出击的主图"
 		if not raw.get("ops") is Array or raw.ops.size() > 256 or not raw.get("line", "") is String:
 			return "阶段改动不得超过 256 项，台词必须是文本"
 		for op: Variant in raw.ops:
-			if not op is Dictionary or not _coords(op) or not op.get("value") is String:
+			if not op is Dictionary or not _coords(op) or not op.get("value") is String or not op.get("kind") is String:
 				return "点位需要有效坐标和参数"
-			if op.get("kind") not in RaidRoom.EXTRAS and op.get("kind") not in ["hide", "portal", "item"]:
+			if op.kind not in RaidRoom.EXTRAS and op.kind not in ["hide", "portal", "item"]:
 				return "未知画笔"
 			if op.kind == "item" and not _text(op, "value", 28):
 				return "请输入 1 至 28 字的任务物名"
@@ -167,13 +175,22 @@ static func reload() -> void:
 	if not DirAccess.dir_exists_absolute(folder):
 		return
 	for name: String in DirAccess.get_files_at(folder):
-		if not name.ends_with(".json"):
+		if not name.ends_with(".json") or name == NarrativePack.FILE:
 			continue
 		var task := _read(folder + name)
 		if task.is_empty() or name != "order_" + task.id + ".json" or _reserved(task.id):
 			push_warning("无法识别的工作票，已跳过：" + name)
 			continue
 		_custom[task.id] = task
+	var bundle := NarrativePack.load_store(folder)
+	if bundle.has("error"):
+		push_warning("叙事任务库读取失败：" + str(bundle.error))
+		return
+	for id: String in bundle.orders:
+		if _custom.has(id):
+			push_warning("本地工单编号与叙事库冲突：" + id)
+			continue
+		_custom[id] = bundle.orders[id]
 
 
 static func _read(path: String) -> Dictionary:
@@ -184,10 +201,10 @@ static func _read(path: String) -> Dictionary:
 	if parser.parse(f.get_as_text()) != OK:
 		return {}
 	var data: Variant = parser.data
-	if not data is Dictionary or data.get("version") != VERSION or not data.get("task") is Dictionary:
+	if not data is Dictionary or not _integer(data.get("version"), VERSION, VERSION) or not data.get("task") is Dictionary:
 		return {}
 	var task: Dictionary = data.task
-	if not _structure(task).is_empty():
+	if task.has("requires_all") or not _structure(task).is_empty():
 		return {}
 	# 只检查结构；已接工单的自制地图暂时移走时不破坏整份玩家档案。
 	task.target = int(task.target)
@@ -208,6 +225,8 @@ static func save_task(task: Dictionary) -> String:
 	if _reserved(task.id):
 		return "原版工单只能复制，不能覆盖"
 	_ensure_loaded()
+	if _custom.get(task.id, {}).has("requires_all") or task.has("requires_all"):
+		return "请在叙事工坊修改并重新导出游戏包"
 	var folder := _folder()
 	if DirAccess.make_dir_recursive_absolute(folder) != OK:
 		return "无法建立工单目录"

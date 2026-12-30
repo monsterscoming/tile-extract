@@ -372,10 +372,10 @@ func _preview_gear() -> void:
 		%PackSpec.text = "%s %d×%d" % [String(FieldKit.GEAR[3][pack]["name"]), pack_cells.x, pack_cells.y]
 	_readiness_grid.set_state(readiness_items)
 	var complete := FieldKit.valid(_slots, pack)
-	%GearName.text = "生命 %d  /  初始能量 %d  /  %s" % [FieldKit.HP[_slots.y] + _operations.hp_bonus(), mini(BattleModel.ENERGY_MAX, FieldKit.ENERGY[_slots.y] + _operations.energy_bonus()), FieldKit.GEAR[2][_slots.z]["desc"]] if complete else "装备未齐全"
+	%GearName.text = "生命 %d  /  初始能量 %d  /  %s" % [FieldKit.HP[_slots.y] + _operations.hp_bonus(), mini(BattleModel.ENERGY_MAX, FieldKit.ENERGY[_slots.y] + _operations.energy_bonus()), FieldKit.GEAR[2][_slots.z]["desc"]] if complete else "装备未齐全 · 拨电话找信托商店老周换购，或把备件拖进装备槽"
 	%BattleButton.disabled = not complete or not _map_ok
 	%BattleButton.text = "行动准备" if complete else "请先完成装备整备"
-	%BattleButton.tooltip_text = "" if not %BattleButton.disabled else ("装备未齐全" if not complete else "关卡配置有误")
+	%BattleButton.tooltip_text = "" if not %BattleButton.disabled else ("装备未齐全：拨电话找信托商店老周换购，或把背包 / 仓库里的备件拖进装备槽" if not complete else "关卡配置有误")
 
 
 func _select_map(index: int) -> void:
@@ -471,7 +471,7 @@ func _confirm() -> void:
 	var projection := QuestLayers.compose(_room, _operations)
 	if not projection.skipped.is_empty():
 		msg += "\n本次未加载 %d 张工单 · %s" % [projection.skipped.size(), projection.skipped[0]]
-	msg += "\n\n行动失败将失去本局新拾取的物资。"
+	msg += "\n\n行动失败将失去背包内全部物资与身上装备（保险箱与安全仓库保留）。"
 	panel.present(_room.title + "   /   行动简报", msg, "确认出击", "继续整备")
 
 
@@ -680,6 +680,10 @@ func _refresh_phone_ui() -> void:
 				state_word = "问活 / 聊进度"
 				tag = "问活"
 				tone = PhoneCatalog.TONE_RELAY
+			elif cid == PhoneCatalog.TRADER_CONTACT:
+				state_word = "回收物资 / 求购装备 / 以物换物"
+				tag = "交易"
+				tone = PhoneCatalog.TONE_PAY
 			elif not act.is_empty():
 				state_word = "有话等你回"
 				tag = "回拨"

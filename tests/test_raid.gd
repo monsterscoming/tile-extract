@@ -79,8 +79,14 @@ func _run() -> void:
 		_a.send_command(PickupLootCommand.new(box, int(_loot.get_loot(box)[0]["uid"])))
 	_check(_pack.item_count() == 2, "pickup")
 	_a.send_command(FinishRaidCommand.new(true))
-	_check(_pack.item_count() == 1 and not _pack.item_by_uid(initial).is_empty(), "abandon removes only raid loot")
+	_check(_pack.item_count() == 0 and _pack.item_by_uid(initial).is_empty(),
+		"abandon loses all backpack loot including brought-in")
 	_check(_m.phase == "lose" and _m.report.get("value", 0) > 0, "lost value reported")
+	# 新一局再带一份军粮进去，验证局内用掉后超时照样无返还
+	GxWriteGuard.begin()
+	var supply := _loot.new_uid()
+	_pack.add_item({"uid": supply, "def_id": "ration"})
+	GxWriteGuard.end()
 	_begin()
 	GxWriteGuard.begin()
 	_m.set_turn(_m.turn_limit - 1)

@@ -1109,7 +1109,7 @@ func _confirm_leave(destination: String) -> void:
 		send_command(FinishRaidCommand.new(true))
 		_show_report()
 	)
-	panel.present("放弃本次行动？", "本局新拾取的物资将丢失。已消耗或留在箱内的物品不会返还。安全仓库不受影响。", "确认放弃")
+	panel.present("放弃本次行动？", "背包内全部物资和身上装备都会丢失（保险箱与安全仓库保留）。已消耗的物品不会返还。", "确认放弃")
 	_sync_chest_timer()
 
 
@@ -1126,8 +1126,11 @@ func _show_report() -> void:
 	var success := bool(r.get("success", false))
 	var names: PackedStringArray = r["names"]
 	# 副本里失败后主图快照已恢复，回合上限取结算时记下的值（否则会拿主图上限去配副本用时）
-	var detail := "行动完成\n用时 %d / %d 回合    ·    背包 %d 件" % [r["turn"], int(r.get("limit", _model.turn_limit)), r["remaining"]]
-	detail += "\n\n%s\n%d 件    /    价值 %d\n%s" % ["新带出物资" if success else "本局损失物资", names.size(), r["value"], "无新增物资" if names.is_empty() else "、".join(names)]
+	var detail := "%s\n用时 %d / %d 回合    ·    背包 %d 件" % ["行动完成" if success else "行动中止", r["turn"], int(r.get("limit", _model.turn_limit)), r["remaining"]]
+	detail += "\n\n%s\n%d 件    /    价值 %d\n%s" % ["新带出物资" if success else "损失物资", names.size(), r["value"], "无新增物资" if success and names.is_empty() else ("背包已空" if names.is_empty() else "、".join(names))]
+	var gear_names: PackedStringArray = r.get("gear_names", PackedStringArray())
+	if not gear_names.is_empty():
+		detail += "\n\n损失装备\n%d 件\n%s" % [gear_names.size(), "、".join(gear_names)]
 	var vault_names: PackedStringArray = r.get("vault_names", PackedStringArray())
 	if not vault_names.is_empty():
 		detail += "\n\n保险箱保留 %d 件    /    价值 %d\n%s" % [vault_names.size(), int(r.get("vault_value", 0)), "、".join(vault_names)]
@@ -1166,13 +1169,24 @@ func _show_report() -> void:
 	details.minimum_size_changed.connect(func() -> void:
 		scroll.custom_minimum_size.y = clampf(details.get_minimum_size().y + 8.0, 180.0, 260.0))
 	panel.decided.connect(_report_closed)
+	# 装备随失败全损后不能再原地「重新出击」，先回大厅整备（或找电话交易员换购）。
+	if _next_action == "retry" and not _can_rearm():
+		_next_action = "main"
 	panel.present("撤离成功" if success else String(r["cause"]), detail, {"main":"返回大厅", "retry":"重新出击", "start":"返回标题"}[_next_action], "")
+
+
+## 当前装备是否足以再次出击（三个战斗槽 + 背包槽齐全）。
+func _can_rearm() -> bool:
+	return _rig != null and FieldKit.valid(_rig.current(), _rig.current_pack())
 
 
 func _report_closed(_accepted: bool) -> void:
 	match _next_action:
 		"retry":
-			_start_raid()
+			if _can_rearm():
+				_start_raid()
+			else:
+				send_command(ReturnToMainCommand.new())
 		"start":
 			send_command(ReturnToStartCommand.new())
 		_:
@@ -1616,6 +1630,10 @@ func _refresh_phone_ui() -> void:
 				state_word = "承诺待交付"
 				tag = "承诺"
 				tone = PhoneCatalog.TONE_SUPPLY
+			elif cid == PhoneCatalog.TRADER_CONTACT:
+				state_word = "回大厅再拨"
+				tag = "交易"
+				tone = PhoneCatalog.TONE_PAY
 			elif not act.is_empty():
 				state_word = "可回拨通讯"
 				tag = "回拨"
@@ -1626,7 +1644,7 @@ func _refresh_phone_ui() -> void:
 				"tone": tone,
 				"text": "%s  ·  交情 %d   ·   %s" % [String(cd.get("name", cid)), _phone.trust_of(cid), state_word],
 				"disabled": act.is_empty(),
-				"reason": "当前没有可回的话",
+				"reason": "外勤时接不进商店柜台线，回大厅再拨" if cid == PhoneCatalog.TRADER_CONTACT else "当前没有可回的话",
 			})
 		var summary := "待回拨 %d 条  ·  待兑现承诺 %d 笔  ·  已办结 %d 通" % [_phone.inbox.size(), _phone.promises.size(), _phone.history.size()]
 		_phone_layer.present_directory(rows, summary, origin_label, turn_info, _phone_notice)

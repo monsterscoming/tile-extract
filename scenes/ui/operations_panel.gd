@@ -148,7 +148,11 @@ func _tasks() -> void:
 	var status := _base.status(_selected)
 	var objective := QuestLibrary.objective(def, int(_base.progress.get(_selected, 0)))
 	if status == "未解锁":
-		objective = "前置任务：" + str(OperationsCatalog.task(def.requires).get("title", "缺失的工作票"))
+		var missing := PackedStringArray()
+		for prior: String in NarrativePack.dependencies(def):
+			if prior not in _base.claimed:
+				missing.append(str(OperationsCatalog.task(prior).get("title", "缺失的工作票")))
+		objective = "尚需交差：" + "、".join(missing)
 	var goal := _label(detail, objective, Rect2(32, 204, 730, 50), 17)
 	goal.max_lines_visible = 2
 	goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

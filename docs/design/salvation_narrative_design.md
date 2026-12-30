@@ -100,7 +100,7 @@
 
 ## 4. 人物与通讯录（`PhoneCatalog.CONTACTS`）
 
-`CONTACT_ORDER` 为 **7 位常驻联系人**（在电话本里可点选）；终局一次性来电人 `stranger` 在 `CONTACTS` 中有定义但不进通讯录列表。
+`CONTACT_ORDER` 为 **8 位常驻联系人**（在电话本里可点选；v1.4 新增交易员 `trader`）；终局一次性来电人 `stranger` 在 `CONTACTS` 中有定义但不进通讯录列表。
 
 | contact_id | 显示名 / 线路 | 身份与时代质感 | 性格与心病（对方自己的） | 在系统里的功能 |
 |---|---|---|---|---|
@@ -111,6 +111,7 @@
 | `harbor` | **老班长·陈伯** · 号码 2085（码头传达室） | 老矿工转码头装卸队老班长，硬骨头讲义气 | 最见不得兄弟吃亏，火气上来要抡铁棍，心里其实厚道 | 日常解忧 `hub_harbor_wage`（借款链） + 还钱回访 `hub_harbor_repay` + 局内 `raid_device_shock` |
 | `broker` | **皮包老白** · BP机转呼 / 汉显 8814 | 倒钢材指标、跑长途货源的中间人，夹皮包别 BP 机 | 精于算计却拖着一封三年没送出去的家书不敢碰 | 日常解忧 `hub_broker_auction`（交情 ≥45 门槛分支） + 局内 `raid_portal_open`（红毛线暗针） |
 | `dispatch` | **邮电方姐** · 号码 112 转（邮电总机） | 邮电支局话务员，绿灯罩台灯下接转长途十几年 | 记性太好、话却极稳；知道线路背后的旧故事从不多嘴 | 日常解忧/暗针 `hub_dispatch_audit`（空号话费单） + 可转接求助的活线路 |
+| `trader`（v1.4） | **信托商店·老周** · 号码 3386（矿区信托商店柜台） | 收旧货、卖旧装备的信托商店掌柜，算盘声里接电话 | 只认成色与现钱，但给落难的外勤留一条换购的活路 | **电话交易员** `trader_trade` 动态伪剧本：回收物资换信用 / 信用求购装备与常备物资 / 以物换物（大厅可拨通，局内接不通；不写 `completed`） |
 | `stranger`（仅终局） | **公用电话亭 · 陌生女人** · 长途投币电话 | 外地公用电话亭里照着旧通讯录拨号的女人 | 找人、号码旧了、硬币不够 | 仅用于终局来电 `final_unlisted_call` |
 
 ---
@@ -266,10 +267,11 @@ Space：展开全文（绝不选分支）       ↑↓ / W S：移动高亮（�
 
 | 层 | 文件 / 类 | 本轮更新点 |
 |---|---|---|
-| 数据 | `core/data/phone_catalog.gd` | 1993 云岭 7 常驻联系人 + `stranger`；`CORE_THEME`（`city`/`year`/`protagonist`/`principle`）；`MAIN_CALL_ORDER`、`MAIN_TASK_FOR_CALL`、`FINAL_CALL_ID`、`FINAL_CALL_MIN_COMPLETED`、`FOREMAN_CHECKIN_ID`；14 个四拍剧本 |
+| 数据 | `core/data/phone_catalog.gd` | 1993 云岭 8 常驻联系人（含 v1.4 交易员 `trader`：`TRADER_CONTACT` / `TRADER_CALL_ID`）+ `stranger`；`CORE_THEME`（`city`/`year`/`protagonist`/`principle`）；`MAIN_CALL_ORDER`、`MAIN_TASK_FOR_CALL`、`FINAL_CALL_ID`、`FINAL_CALL_MIN_COMPLETED`、`FOREMAN_CHECKIN_ID`；14 个四拍剧本（交易员动态伪剧本不进 `CALLS`） |
+| 数据 | `core/data/trader_catalog.gd`（v1.4 新） | 电话交易员占位定价（`[PLACEHOLDER]`）：回收 `SELL_RATIO = 0.6`、装备柜台价 `GEAR_PRICES` 12 件、常备物资 `STOCK`（5 种，`STOCK_MARKUP = 2`）、以物换物 `BARTER` 4 条配方；`sell_price / stock_price / buy_price` |
 | 模型 | `core/models/phone_model.gd` | 不变（会话/队列/未接箱/信任 `trust`/`completed`/`promises`/`flags`/`eased_regrets`/`pending_outcome`） |
-| 规则 | `core/systems/phone_system.gd` | `foreman_checkin` 合成伪剧本；`accept_task` 与 `open_call` 可用性校验；`task_done` 条件；`pick_hub_call` 三级优先级（终局 → 主线派活 → 日常池）；`actionable_call_for_contact` 马站长常驻入口 |
-| 命令 | `core/commands/choose_phone_option_command.gd` 等 5 个电话命令 | 新动作：`accept_task`（调 `OperationsCommand("accept", task)`，0 回合，写「已接下工作」进结果行，派活完成不虚增 `eased_regrets`）、`open_call`（同会话内切入另一剧本，不办结当前伪剧本）、`close`（只收起不写 `completed`，供「再想想」）；办结 `final_unlisted_call` 发 `OpenEndingRequestedEvent` |
+| 规则 | `core/systems/phone_system.gd` | `foreman_checkin` 与 `trader_trade` 合成伪剧本（交易员按当前背包 / 仓库 / 保险箱与信用现算 9 个节点：`root` / `sell` / `gear_menu` / `gear_weapon` / `gear_armor` / `gear_core` / `gear_pack` / `stock` / `barter`）；`item_sources` 扣物顺序 背包 → 仓库 → 保险箱；`unavailable_reason` 校验多物品代价 `items`；`accept_task` 与 `open_call` 可用性校验；`task_done` 条件；`pick_hub_call` 三级优先级（终局 → 主线派活 → 日常池）；`actionable_call_for_contact` 马站长 / 交易员常驻入口（局内交易员返回空） |
+| 命令 | `core/commands/choose_phone_option_command.gd` 等 5 个电话命令 | 新动作：`accept_task`（调 `OperationsCommand("accept", task)`，0 回合，写「已接下工作」进结果行，派活完成不虚增 `eased_regrets`）、`open_call`（同会话内切入另一剧本，不办结当前伪剧本）、`close`（只收起不写 `completed`，供「再想想」）、`trade`（v1.4 交易员：即时结清、可重复，支持 `credits` / `item`+`count` / `items` 多物品代价与 `effects.give`；整通交易员电话不写 `used_options` / `completed` / `history`、不计 `eased_regrets`，0 回合）；办结 `final_unlisted_call` 发 `OpenEndingRequestedEvent` |
 | 事件 | `core/events/open_ending_requested_event.gd`（新） + `PhoneCallStartedEvent` / `PhoneCallFinishedEvent` | 一次性终局请求事实，解耦模型标志位 |
 | 表现 | `scenes/ui/phone_layer.*`、`phone_portrait.gd`、`scenes/ui/ending_overlay.*`（新）、`scenes/main.gd`、`main.tscn`、`start.tscn`、`battle.gd`、`scenes/ui/operations_panel.gd` | 邮电话务台皮肤、左上卡片年代文案、`EndingOverlay` 顶层过场、委托板主线按钮改「由大厅电话接取」 |
 
@@ -280,6 +282,7 @@ Space：展开全文（绝不选分支）       ↑↓ / W S：移动高亮（�
 | `action: "accept_task"` | 配 `task: "<task_id>"`, `goto: "..."` | 校验委托 `status == "可接取"` → `OperationsCommand("accept", task)` → 跳 `goto` 节点，不立即关窗 |
 | `action: "open_call"` | 配 `target_call: "<call_id>"` | 不办结当前会话，直接切到目标剧本的 `start` 节点（通话记录接续） |
 | `action: "close"` | 无附加字段 | 收起通话回 `idle`，不写 `completed`、不进未接箱，队列有来电照常衔接（用于暂缓主线派活） |
+| `action: "trade"`（v1.4） | 配 `credits` / `item`+`count` / `items` 多物品代价与 `effects.give`；适用于 `trader_trade` | 即时结清：先原子校验并扣代价（信用 / 物资，物资按 背包 → 仓库 → 保险箱 扣），再发 `effects.give` 入背包（放不下进仓库），写「成交」进对话流；留在当前节点按新库存 / 信用重算选项，不写一次性标记、不办结 |
 | `condition.task_done` | 委托 id | 要求 `OperationsModel.status(id)` 为 `"可领取"` 或 `"已完成"`（撤离指标已达标/已领） |
 
 ---
@@ -294,6 +297,7 @@ Space：展开全文（绝不选分支）       ↑↓ / W S：移动高亮（�
   - **回归**：既有核心分支、跨容器扣物、承诺回拨、借款还钱、未接箱续接节点、0 回合与计时器停表、真实战斗场景按键全过。
 - **全项目门禁**：`GODOT="D:/SoftWare/Godot/Godot_v4.7-stable_win64_console.exe" bash scripts/verify.sh` → **`GATE: PASSED (32 suites, clean startup)`**。
 - **非 headless 实机截图复核**：1280×720 实窗截图三张（本文配图与 `ui/ending_open_shot.png`），人工看图确认文字不重叠、按钮完整、过场无通关结算框。
+- **v1.4（2026-12-30）**：新增电话交易员 `trader` / `trader_trade` 动态伪剧本（回收 / 求购装备 / 求购物资 / 以物换物），通讯录 8 位常驻联系人；测试见 `tests/test_trader.gd`（回收折价与扣物顺序、信用求购与灰置原因、以物换物缺件与成交、重复交易不写 `used_options` / 不办结、存档 schema 与真实大厅通讯录拨通），`tests/test_phone.gd` 通讯录人数同步为 8。
 
 ![开放式结局最后一镜](ui/ending_open_shot.png)
 

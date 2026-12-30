@@ -1,6 +1,6 @@
 class_name FinishRaidCommand
 extends GxCommand
-## 统一结算出口；失败仅丢本局新拾取的物品，已消耗和主动留在箱内的物品不返还。
+## 统一结算出口；失败时背包内全部物资与四个装备槽的装备都丢失（保险箱与安全仓库保留），已消耗的物品不返还。
 
 var _abandon: bool
 
@@ -33,19 +33,39 @@ func _on_execute() -> void:
 		if system != null:
 			bonus = system.grant_victory_reward(m, pack, get_model(LootModel) as LootModel, get_system(InventorySystem) as InventorySystem)
 	var names: PackedStringArray = []
+	var gear_names: PackedStringArray = []
 	var value := 0
-	for item: Dictionary in pack.get_items():
-		var uid := int(item.get("uid", -1))
-		if m.start_uids.has(uid):
-			continue
-		var def := LootCatalog.item_def(String(item.get("def_id", "")))
-		names.append(String(def.get("name", "物品")))
-		value += int(def.get("value", 0))
-		if not success:
-			pack.remove_by_uid(uid)
+	var rig := get_model(RigModel) as RigModel
+	if success:
+		for item: Dictionary in pack.get_items():
+			var uid := int(item.get("uid", -1))
+			if m.start_uids.has(uid):
+				continue
+			var def := LootCatalog.item_def(String(item.get("def_id", "")))
+			names.append(String(def.get("name", "物品")))
+			value += int(def.get("value", 0))
+	else:
+		# 失败全损：背包里的全部物资（含本局带入的）与装备槽上的装备一并丢失，只保保险箱与安全仓库。
+		for item: Dictionary in pack.get_items():
+			var def := LootCatalog.item_def(String(item.get("def_id", "")))
+			names.append(String(def.get("name", "物品")))
+			value += int(def.get("value", 0))
+		pack.clear()
+		m.prune_loadout(pack)
+		if rig != null:
+			for i: int in range(rig.sockets.size()):
+				for item: Dictionary in rig.sockets[i].get_items():
+					var gdef := LootCatalog.item_def(String(item.get("def_id", "")))
+					gear_names.append(String(gdef.get("name", "装备")))
+				rig.sockets[i].clear()
+			rig.notify_changed()
+			# 装备清空后出击整备失效：大厅按钮会提示重新整备，装备可向电话交易员回收或换购。
+			m.kit = rig.current()
+		m.has_gear = false
+		m.equipped_color = ""
 	# 撤离成功时结算「上交信用」类条件（中途离开信标 / 失败不扣）
 	var exit_cost: int = system.pay_exit_cost(m, pack) if success and system != null else 0
-	# 保险箱保底：失败只清背包本局新得；安全箱内一切原样保留，报告单列出来让玩家看得见
+	# 保险箱保底：失败不动保险箱；安全箱内一切原样保留，报告单列出来让玩家看得见
 	var vault := get_model(VaultModel) as VaultModel
 	var vault_names: PackedStringArray = []
 	var vault_value := 0
@@ -56,7 +76,7 @@ func _on_execute() -> void:
 			vault_value += int(vdef.get("value", 0))
 	var report_data := {"success": success, "cause": cause, "names": names, "value": value, "bonus": bonus,
 		"turn": m.turn, "limit": m.turn_limit, "remaining": pack.item_count(), "exit_cost": exit_cost,
-		"vault_names": vault_names, "vault_value": vault_value}
+		"gear_names": gear_names, "vault_names": vault_names, "vault_value": vault_value}
 	var loot := get_model(LootModel) as LootModel
 	# 在副本里结束（超时 / 倒下 / 放弃）：先把副本上下文撤掉、主图快照恢复回来，
 	# 这样报告背后和「重新出击 / 返回大厅」看到的都是主图（active_room = 主图），不会卡在副本里。

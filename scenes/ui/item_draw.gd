@@ -22,10 +22,19 @@ static func reveal_spin_count(tier: String) -> int:
 static func draw_reveal_placeholder(canvas: CanvasItem, rect: Rect2, loading: bool, phase: float) -> void:
 	var inner := rect.grow(-1.0)
 	canvas.draw_rect(inner, Color("090b0f"), true)
-	for offset: int in range(-int(inner.size.y) - 8, int(inner.size.x) + 8, 12):
-		var start := Vector2(inner.position.x + offset, inner.position.y)
-		var finish := Vector2(inner.position.x + offset - inner.size.y, inner.end.y)
-		canvas.draw_line(start, finish, Color(0.16, 0.18, 0.22, 0.9), 3.0)
+	# 45° 斜线（x + y = c）：保持原来的起点 phase（c 从 -高-8 起、每 12px 一条）、颜色与线宽，
+	# 只把每条线按矩形四边裁剪后再画——原实现按 y 端点整条画，多格大物品的斜线会溢出物品格/面板铺到屏幕上。
+	var x1: float = inner.position.x
+	var y1: float = inner.position.y
+	var x2: float = inner.end.x
+	var y2: float = inner.end.y
+	var c: float = x1 + y1 - float(int(inner.size.y) + 8)
+	while c <= x2 + y2:
+		var sx: float = maxf(x1, c - y2)
+		var ex: float = minf(x2, c - y1)
+		if sx <= ex:
+			canvas.draw_line(Vector2(sx, c - sx), Vector2(ex, c - ex), Color(0.16, 0.18, 0.22, 0.9), 3.0)
+		c += 12.0
 	canvas.draw_rect(inner, Color(0.28, 0.32, 0.38, 0.95), false, 2.0)
 	if not loading:
 		return

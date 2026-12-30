@@ -197,7 +197,7 @@
       "unit": "格",
       "group": "搜刮",
       "source": "core/models/grid_model.gd · GridModel.DEFAULT_WIDTH",
-      "desc": "GridModel 默认宽度（6×4 = 24 格）；背包、仓库、容器战利品格共用。",
+      "desc": "GridModel 默认宽度（6×4 = 24 格）；背包、仓库、容器战利品格共用（仓库同时用于库房升级后的宽度）。",
       "status": "当前"
     },
     {
@@ -207,7 +207,17 @@
       "unit": "格",
       "group": "搜刮",
       "source": "core/models/grid_model.gd · GridModel.DEFAULT_HEIGHT",
-      "desc": "GridModel 默认高度（6×4 = 24 格）。",
+      "desc": "GridModel 默认高度（6×4 = 24 格）；仓库初始高度另见 stash_height。",
+      "status": "当前"
+    },
+    {
+      "key": "stash_height",
+      "name": "仓库初始行数",
+      "value": 12,
+      "unit": "行",
+      "group": "搜刮",
+      "source": "core/models/stash_model.gd · StashModel.INITIAL_HEIGHT",
+      "desc": "仓库初始高度（6×12 = 72 格）；库房每升一级在初始高度上 +2 行（+12 格）。",
       "status": "当前"
     },
     {
@@ -1039,7 +1049,7 @@
       "cost": 600,
       "max_level": 4,
       "full_cost": 3600,
-      "effect": "仓库容量 24 → 36 → 48 → 60 格（每级 +12 格）",
+      "effect": "仓库容量 72 → 84 → 96 → 108 格（每级 +12 格）",
       "ranks": "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）",
       "brief": "扩建安全库房，为下一次搜刮留出余量。"
     },

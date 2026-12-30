@@ -175,7 +175,7 @@ func _mark_reachable(nodes: Dictionary, cur: String, out: Dictionary) -> void:
 
 
 func _test_catalog_structure() -> void:
-	_check(PhoneCatalog.CONTACT_ORDER.size() == 7, "通讯录 7 位常驻联系人（含马站长；终局陌生来电人另列）")
+	_check(PhoneCatalog.CONTACT_ORDER.size() == 8, "通讯录 8 位常驻联系人（含马站长与信托商店老周；终局陌生来电人另列）")
 	_check(PhoneCatalog.CALLS.size() == 14, "CALLS 共 14 个正式剧本（2 主线 + 1 终局 + 6 日常解忧 + 1 借款回访 + 4 局内）")
 	_check(String(PhoneCatalog.CORE_THEME.get("principle", "")) != "", "核心处世准则已入数据表")
 	_check(OperationsCatalog.task("signal").get("metric", "") == "extract" and String(OperationsCatalog.task("signal").get("title", "")) == "去北岭接通老电话", "主线第一环年代文案落地且撤离 metric 未改（双轨）")
@@ -596,6 +596,66 @@ func _test_layer() -> void:
 	scroll_layer._input(wheel_up)
 	_check(log_bar.value < before_wheel, "鼠标悬停在电话文本区域时滚轮可向上滚动")
 	scroll_layer.queue_free()
+	# 选项区滚轮：选项按钮是 MOUSE_FILTER_STOP 会吞掉滚轮，仍须能把选项列表滚起来（与通话记录同一类问题）
+	var opt_layer := packed.instantiate() as PhoneLayer
+	root.add_child(opt_layer)
+	var dir_rows: Array = []
+	for i: int in range(8):
+		var disabled := i % 3 == 1
+		dir_rows.append({"id": "contact:c%d" % i, "tag": "安稳" if disabled else "回拨",
+			"tone": PhoneCatalog.TONE_RELAY, "text": "联系人 %d · 交情 50 · 有话等你回" % i,
+			"disabled": disabled, "reason": "暂时没找你的事，遇上难事了对方会打来"})
+	dir_rows.append({"id": "__close", "tag": "", "tone": PhoneCatalog.TONE_NORMAL, "text": "收起终端（返回）", "disabled": false})
+	opt_layer.present_directory(dir_rows, "未接来电 0 通", "家里那部电话", "家里座机")
+	await _frames(3)
+	await create_timer(0.16).timeout
+	var opt_bar := opt_layer.options_scroll.get_v_scroll_bar()
+	_check(opt_bar.max_value > opt_bar.page and opt_layer.options_scroll.size.y > 0.0,
+		"选项列表超出窗口并产生可滚动内容（可见高度 %.0f）" % opt_layer.options_scroll.size.y)
+	var opt_btns := opt_layer.get_node("%PhoneOptions")
+	var btn_point := (opt_btns.get_child(0) as Control).get_global_rect().get_center()
+	var opt_wheel_down := InputEventMouseButton.new()
+	opt_wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	opt_wheel_down.pressed = true
+	opt_wheel_down.position = btn_point
+	var opt_before := opt_bar.value
+	opt_layer._input(opt_wheel_down)
+	_check(opt_layer.options_scroll.scroll_vertical > 0 and opt_bar.value > opt_before,
+		"鼠标停在选项按钮上滚轮可向下滚动选项列表")
+	var opt_top := opt_bar.value
+	var opt_wheel_up := InputEventMouseButton.new()
+	opt_wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	opt_wheel_up.pressed = true
+	opt_wheel_up.position = btn_point
+	opt_layer._input(opt_wheel_up)
+	_check(opt_bar.value < opt_top, "鼠标停在选项按钮上滚轮可向上滚动选项列表")
+	for i: int in range(20):
+		opt_layer._input(opt_wheel_up)
+	_check(is_zero_approx(opt_bar.value) and opt_layer.options_scroll.scroll_vertical == 0, "选项列表滚到顶后停住")
+	for i: int in range(40):
+		opt_layer._input(opt_wheel_down)
+	var opt_bottom := maxf(opt_bar.min_value, opt_bar.max_value - opt_bar.page)
+	_check(is_equal_approx(opt_bar.value, opt_bottom), "选项列表滚到底后停住")
+	# 键盘上下移动高亮项时，选项列表自动把当前项滚进视野
+	opt_layer.options_scroll.scroll_vertical = 0
+	await _frames(1)
+	opt_layer.set("_lock_left", 0.0)
+	for i: int in range(6):
+		opt_layer.handle_key(KEY_DOWN)
+		await _frames(1)
+	await _frames(2)
+	var hl := opt_layer.highlight_index()
+	var hl_rect := (opt_btns.get_child(hl) as Control).get_global_rect()
+	var view_rect := opt_layer.options_scroll.get_global_rect()
+	_check(hl > 4 and opt_layer.options_scroll.scroll_vertical > 0
+		and hl_rect.position.y >= view_rect.position.y - 1.0 and hl_rect.end.y <= view_rect.end.y + 1.0,
+		"键盘下移高亮时选项列表自动跟随滚动（高亮 %d，scroll=%d）" % [hl, opt_layer.options_scroll.scroll_vertical])
+	# 切换到另一组选项后滚动位置归零
+	opt_layer.present_directory(dir_rows, "未接来电 0 通", "家里那部电话", "家里座机")
+	await _frames(2)
+	_check(opt_layer.options_scroll.scroll_vertical == 0, "选项列表刷新后回到顶部")
+	opt_layer.queue_free()
+	await _frames(2)
 	layer.present_call("c:1", cdef, transcript, opts, 55, "家里那部电话", "回合 3/40")
 	_check(not layer.is_typing(), "同签名刷新不重播打字机")
 	await create_timer(0.2).timeout

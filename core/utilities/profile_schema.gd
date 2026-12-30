@@ -45,9 +45,9 @@ static func operations_ok(ops: Variant) -> bool:
 		var task := OperationsCatalog.task(id)
 		if task.is_empty():
 			return false
-		var required: String = task.get("requires", "")
-		if not required.is_empty() and not required in claimed:
-			return false
+		for required: String in NarrativePack.dependencies(task):
+			if required not in claimed:
+				return false
 		targets[id] = int(task.get("target", 0))
 	for id: Variant in progress:
 		if not targets.has(id) or not count_ok(progress.get(id), 0, targets.get(id)):
@@ -108,6 +108,8 @@ static func _contact(id: Variant) -> String:
 		return ""
 	if id == PhoneCatalog.FOREMAN_CHECKIN_ID:
 		return "foreman"
+	if id == PhoneCatalog.TRADER_CALL_ID:
+		return PhoneCatalog.TRADER_CONTACT
 	if id.begins_with("promise_"):
 		var contact := String(id).trim_prefix("promise_")
 		return contact if PhoneCatalog.CONTACTS.has(contact) else ""
@@ -132,6 +134,8 @@ static func _entry_ok(entry: Dictionary, key: String) -> bool:
 		return false
 	if id == PhoneCatalog.FOREMAN_CHECKIN_ID:
 		return node == "root"
+	if id == PhoneCatalog.TRADER_CALL_ID:
+		return node in ["root", "sell", "gear_menu", "gear_weapon", "gear_armor", "gear_core", "gear_pack", "stock", "barter"]
 	return PhoneCatalog.call_def(id).get("nodes", {}).has(node)
 
 

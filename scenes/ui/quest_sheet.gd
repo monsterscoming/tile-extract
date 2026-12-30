@@ -55,11 +55,12 @@ func _bar() -> void:
 	_list("source", 158, 11, 266)
 	_button("load", "载入", 432, 11, 80)
 	_button("copy", "复制模板", 520, 11, 108)
-	_button("new", "新建", 636, 11, 80)
-	_button("undo", "撤销", 776, 11, 78)
-	_button("redo", "重做", 862, 11, 78)
-	_button("validate", "校验", 948, 11, 80)
-	_button("save", "保存工单", 1036, 11, 130).theme_type_variation = &"Action"
+	_button("new", "新建", 636, 11, 72)
+	_button("bundle", "叙事互通", 716, 11, 104).tooltip_text = "从叙事工坊导入游戏包，或导出本机地图目录"
+	_button("undo", "撤销", 828, 11, 68)
+	_button("redo", "重做", 904, 11, 68)
+	_button("validate", "校验", 980, 11, 68)
+	_button("save", "保存工单", 1056, 11, 110).theme_type_variation = &"Action"
 	_button("close", "返回", 1174, 11, 90)
 
 

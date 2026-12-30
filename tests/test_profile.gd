@@ -184,7 +184,7 @@ func _verify_process() -> void:
 	_check(battle.selected_room == Command.ROOMS.relay and not battle.in_raid() and battle.report.is_empty(), "only allowlisted deployment, no resumed raid")
 	_check(bag.height == 5 and bag.item_count() == 1 and bag.get_items()[0].rotated and bag.get_items()[0].y == 4, "rotated item on expanded pack")
 	_check(vault.width == 2 and vault.level == 2 and vault.item_count() == 1 and vault.get_items()[0].x == 1, "vault size and item")
-	_check(stash.height == 6 and stash.item_count() == 9 and stash.get_items().back().y == 5, "stash size, order and item")
+	_check(stash.height == StashModel.size_for_level(ops.levels.storage).y and stash.item_count() == 9 and stash.get_items().back().y == 5, "stash size, order and item")
 	_check(dialogue.is_read("scavenger", "root", "deliver_floppy") and not dialogue.active, "dialogue read markers")
 	_check(phone.flags.has("harbor_loan") and phone.used_options.has("hub_harbor_wage:root:pay") and phone.trust.has("harbor"), "trust and one-shot decisions")
 	_check(phone.inbox_index_for_call("hub_broker_auction") >= 0 and phone.has_queue_call("hub_ash_triage"), "pending and queued calls")

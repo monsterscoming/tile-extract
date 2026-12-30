@@ -379,11 +379,15 @@ GLOBAL_SPECS = [
     _spec("grid_width", "背包/仓库/战利品格宽度", "搜刮", "格", "core/models/grid_model.gd",
           "GridModel.DEFAULT_WIDTH",
           r"(^const DEFAULT_WIDTH := )(\d+)(\s*$)",
-          "GridModel 默认宽度（6×4 = 24 格）；背包、仓库、容器战利品格共用。", lo=1, hi=20, flags=re.M),
+          "GridModel 默认宽度（6×4 = 24 格）；背包、仓库、容器战利品格共用（仓库同时用于库房升级后的宽度）。", lo=1, hi=20, flags=re.M),
     _spec("grid_height", "背包/仓库/战利品格高度", "搜刮", "格", "core/models/grid_model.gd",
           "GridModel.DEFAULT_HEIGHT",
           r"(^const DEFAULT_HEIGHT := )(\d+)(\s*$)",
-          "GridModel 默认高度（6×4 = 24 格）。", lo=1, hi=20, flags=re.M),
+          "GridModel 默认高度（6×4 = 24 格）；仓库初始高度另见 stash_height。", lo=1, hi=20, flags=re.M),
+    _spec("stash_height", "仓库初始行数", "搜刮", "行", "core/models/stash_model.gd",
+          "StashModel.INITIAL_HEIGHT",
+          r"(^const INITIAL_HEIGHT := )(\d+)(\s*$)",
+          "仓库初始高度（6×12 = 72 格）；库房每升一级在初始高度上 +2 行（+12 格）。", lo=1, hi=40, flags=re.M),
     _spec("chest_search_tick", "死亡宝箱搜索节拍", "搜刮", "秒", "scenes/battle.tscn",
           "ChestSearchTimer.wait_time",
           r"(\[node name=\"ChestSearchTimer\"[\s\S]*?wait_time = )(\d+(?:\.\d+)?)",
@@ -477,7 +481,7 @@ TERRAIN_ORDER = ["water", "swamp", "lava", "ice", "steam", "fire"]
 FACILITY_RANK_SCHEME = "绿阶 → 蓝阶 → 紫阶 → 金阶（颜色等级，与物品品质同一套色板）"
 # 设施每级效果只用于派生显示列（「每级效果」「满级累计费用」），不回写代码；
 # 数值与 core/data/operations_catalog.gd 的 effect() / core/commands/operations_command.gd 保持一致：
-#   storage  ≡ 仓库高度 = DEFAULT_HEIGHT + (等级-1)*2 → 容量 = 宽 × 高 = 24 + (等级-1)*12 格（每级 +宽×2）
+#   storage  ≡ 仓库高度 = stash_height + (等级-1)*2 → 容量 = 宽 × 高 = 72 + (等级-1)*12 格（每级 +宽×2）
 #   training ≡ 出击生命 + (等级-1)*10 ；power ≡ 初始能量 + (等级-1)*1
 FACILITY_EFFECT_RULES = {
     "storage": "仓库容量 %s 格（每级 +%d 格）",
@@ -1102,7 +1106,7 @@ def facility_effect_text(k: str, snap: dict) -> str:
         return FACILITY_EFFECT_RULES[k]
     if k == "storage":
         w = int(g.get("grid_width", 6))
-        base = w * int(g.get("grid_height", 4))
+        base = w * int(g.get("stash_height", 12))
         per = w * 2
         return FACILITY_EFFECT_RULES[k] % (" → ".join(str(base + (lv - 1) * per) for lv in lvs), per)
     step = 10 if k == "training" else 1
