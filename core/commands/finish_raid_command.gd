@@ -1,6 +1,6 @@
 class_name FinishRaidCommand
 extends GxCommand
-## 统一结算出口；失败时背包内全部物资与四个装备槽的装备都丢失（保险箱与安全仓库保留），已消耗的物品不返还。
+## 统一结算出口；失败时背包内全部物资与四个装备槽的装备都丢失（保险箱、安全仓库与货架保留），已消耗的物品不返还。
 
 var _abandon: bool
 

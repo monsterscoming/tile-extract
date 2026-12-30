@@ -10,6 +10,7 @@ const ARRANGE_STASH := preload("res://core/commands/arrange_stash_command.gd")
 @onready var _pack_view: GridGridView = %BackpackGrid
 @onready var _stash_view: GridGridView = %StashGrid
 @onready var _vault_view: GridGridView = %VaultGrid
+@onready var _cabinet_stash_view: GridGridView = %CabinetStashGrid
 @onready var _equip_views: Array[GridGridView] = [%WeaponSocket, %ArmorSocket, %CoreSocket, %PackSocket]
 @onready var _readiness_grid: GridGridView = %ReadinessGrid
 var _rig: RigModel
@@ -19,6 +20,7 @@ var _settings: SettingsModel
 var _backpack: BackpackModel
 var _stash: StashModel
 var _vault: VaultModel
+var _shelf: ShelfModel
 var _inventory: InventorySystem
 var _battle: BattleModel
 var _drag := GridDragController.new()
@@ -26,6 +28,10 @@ var _kit: Array[Dictionary] = []
 var _slots := Vector3i(0, 1, 0)
 var _room: RaidRoom
 var _operations: OperationsModel
+var _counter: CounterModel
+var _counter_system: CounterSystem
+var _counter_refreshing := false
+@onready var _shop: PawnshopView = %HubPage
 ## 电话系统（2077 风格左侧通话层）：大厅来电文字展开 + 通讯录回拨 / 承诺交付。
 var _phone: PhoneModel
 var _phone_system: PhoneSystem
@@ -42,6 +48,9 @@ var _tabs: Array[Button] = []
 ## 底部日志：静态页面提示与操作结果（toast）分离；toast 2 秒后回落到当前页提示。
 var _log_hint := ""
 var _toast_seq := 0
+const CABINET_DOCK_X := 914.0
+const CABINET_HIDDEN_X := 1288.0
+var _cabinet_tween: Tween
 
 
 func _on_controller_ready() -> void:
@@ -49,34 +58,56 @@ func _on_controller_ready() -> void:
 	_backpack = get_model(BackpackModel) as BackpackModel
 	_stash = get_model(StashModel) as StashModel
 	_vault = get_model(VaultModel) as VaultModel
+	_shelf = get_model(ShelfModel) as ShelfModel
 	_inventory = get_system(InventorySystem) as InventorySystem
 	_battle = get_model(BattleModel) as BattleModel
 	_rig = get_model(RigModel) as RigModel
 	_settings = get_model(SettingsModel) as SettingsModel
 	_operations = get_model(OperationsModel) as OperationsModel
+	_counter = get_model(CounterModel) as CounterModel
+	_counter_system = get_system(CounterSystem) as CounterSystem
+	_shop.destination_chosen.connect(_shop_destination)
+	_shop.customer_served.connect(_serve_customer)
+	_shop.customer_closed.connect(_on_customer_closed)
+	%CloseDeployment.pressed.connect(_close_deployment)
+	%CloseCabinet.pressed.connect(_close_cabinet)
+	%CabinetStoreAllButton.pressed.connect(_store_all)
+	%CabinetArrangeButton.pressed.connect(_arrange_stash)
 	_pages.assign([%HubPage, %WarehousePage, %TasksPage, %FacilitiesPage])
 	_tabs.assign([%HomeTab, %StashTab, %TasksTab, %BaseTab])
 	for i: int in range(_tabs.size()):
 		_tabs[i].toggle_mode = true
 		_tabs[i].pressed.connect(_show_page.bind(i))
 	%OpenStash.pressed.connect(_show_page.bind(1))
-	%OpenTasks.pressed.connect(_show_page.bind(2))
 	%TasksPage.action_requested.connect(_operation_requested)
 	%FacilitiesPage.action_requested.connect(_operation_requested)
 	send_command(RigCommand.new())
 	_slots = _rig.current()
 	var views: Array[GridGridView] = [_pack_view, _stash_view, _vault_view]
 	views.append_array(_equip_views)
-	_drag.setup(%Root, views, _drop)
+	var drag_views: Array[GridGridView] = views.duplicate()
+	drag_views.append(_cabinet_stash_view)
+	drag_views.append_array(_shop.container_views)
+	_drag.click_to_pick = true
+	_drag.setup(%Root, drag_views, _drop)
+	for view: GridGridView in _shop.container_views:
+		view.item_pressed.connect(_drag.on_item_pressed.bind(view))
+		view.item_double_clicked.connect(_quick_transfer.bind(view))
+		view.can_drop_same = _counter_same.bind(view.source)
+		view.can_drop_cross = _counter_between.bind(view.source)
+	_cabinet_stash_view.item_pressed.connect(_drag.on_item_pressed.bind(_cabinet_stash_view))
+	_cabinet_stash_view.item_double_clicked.connect(_quick_transfer.bind(_cabinet_stash_view))
+	_cabinet_stash_view.can_drop_same = _cabinet_same
+	_cabinet_stash_view.can_drop_cross = _cabinet_between
 	_readiness_grid.accept_drop = false
 	_readiness_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for view: GridGridView in views:
 		view.item_pressed.connect(_drag.on_item_pressed.bind(view))
-		view.item_double_clicked.connect(_quick_transfer)
+		view.item_double_clicked.connect(_quick_transfer.bind(view))
 		view.can_drop_same = _same.bind(_grid(view.source))
 		view.can_drop_cross = _between.bind(view.source)
 		if view == _vault_view:
-			# 保险箱只与背包 / 仓库互通（大厅）；不能直接放装备
+			# 保险箱只与背包 / 仓库互通；不能直接放装备
 			view.accept_sources = PackedStringArray(["backpack", "stash"])
 		elif view in _equip_views:
 			view.accept_sources = PackedStringArray(["backpack", "stash", "weapon", "armor", "core", "pack"])
@@ -94,8 +125,10 @@ func _on_controller_ready() -> void:
 	bind(_backpack.revision, _refresh)
 	bind(_stash.revision, _refresh)
 	bind(_vault.revision, _refresh)
+	bind(_shelf.revision, _refresh)
 	bind(_rig.revision, _refresh)
 	bind(_operations.revision, _refresh_operations)
+	bind(_counter.revision, _refresh_customer)
 	_phone = get_model(PhoneModel) as PhoneModel
 	_phone_system = get_system(PhoneSystem) as PhoneSystem
 	if _phone != null and _phone_system != null:
@@ -110,7 +143,6 @@ func _on_controller_ready() -> void:
 	%Root.add_child(_ending_layer)
 	_ending_layer.finished.connect(_on_ending_finished)
 	register_event(OpenEndingRequestedEvent, _on_open_ending_requested)
-	%PhoneCardAction.pressed.connect(_phone_button_pressed)
 	_refresh()
 	_refresh_operations()
 	_show_page(0)
@@ -118,30 +150,229 @@ func _on_controller_ready() -> void:
 
 
 func _show_page(index: int) -> void:
-	if UIManager.stack_size() > 0:
+	if UIManager.stack_size() > 0 or _phone_ui_locking():
 		return
+	_close_cabinet(true)
+	_close_deployment()
+	_shop.close_customer()
 	_drag.cancel()
 	_page = index
+	if index != 0:
+		send_command(CounterTradeCommand.new("cancel"))
+	else:
+		_refresh_counter()
 	for i: int in range(_pages.size()):
 		_pages[i].visible = i == index
 		_tabs[i].set_pressed_no_signal(i == index)
 	%Root.get_node("Shade").color = Color(0.039, 0.035, 0.027, 0.18 if index == 0 else 0.86)
+	%Root.get_node("Background").visible = index != 0
 	%EditorButton.visible = index == 1
 	%QuestEditor.visible = index == 1 or index == 2
+	for node: Control in [%Header, %Brand, %Terminal, %Credits, %TasksDot]:
+		node.visible = index != 0
+	%TasksDot.visible = index != 0 and _has_rewards()
+	for tab: Button in _tabs:
+		tab.visible = index != 0
 	var hints := [
-		"选择行动地点，准备出击",
+		"", # 大厅不常驻教学，操作反馈结束后恢复留白。
 		"拖入槽位 · 双击转移 · R 旋转 · Esc 返回大厅",
 		"接取 · 追踪 · 领取",
 		"升级设施 · 下一次出击生效",
 	]
 	_set_hint(hints[index])
-	_tabs[index].grab_focus()
+	_refresh()
+	if index == 0:
+		# 不在进入大厅时自动点亮地图；Tab 仍可从首个物件开始导航。
+		get_viewport().gui_release_focus()
+	else:
+		_tabs[index].grab_focus()
 
 
 func _set_hint(text: String) -> void:
 	_log_hint = text
 	_toast_seq += 1
 	_show_log(text, PixelUI.TEXT_MUTE)
+
+
+func _shop_destination(destination: String) -> void:
+	if _page != 0 or UIManager.stack_size() > 0 or _phone_ui_locking() or %Deployment.visible \
+			or _shop.customer_is_open() or _drag.is_dragging():
+		return
+	_shop.close_customer()
+	if destination != "stash":
+		_close_cabinet(true)
+	match destination:
+		"map":
+			_open_deployment()
+		"stash":
+			_toggle_cabinet()
+		"ledger":
+			_show_page(2)
+		"workshop":
+			_show_page(3)
+		"phone":
+			_phone_button_pressed()
+		"customer":
+			_shop.open_customer()
+		"photo":
+			var panel := DECISION.instantiate() as DecisionPanel
+			panel.name = "PhotoInspection"
+			panel.present("柜台边的旧合影", "相纸已经泛黄，边角收在旧木框里。\n\n你把相框摆正，又轻轻放回原处。", "放回原处", "")
+
+
+func _open_deployment() -> void:
+	_close_cabinet(true)
+	_shop.close_customer()
+	%Deployment.show()
+	for spot: ShopHotspot in _shop.hotspots.values():
+		spot.focus_mode = Control.FOCUS_NONE
+	%MenuButton.focus_mode = Control.FOCUS_NONE
+	var controls: Array[Control] = [%MapPick, %BattleButton, %OpenStash, %CloseDeployment]
+	for i: int in range(controls.size()):
+		controls[i].focus_next = controls[(i + 1) % controls.size()].get_path()
+		controls[i].focus_previous = controls[posmod(i - 1, controls.size())].get_path()
+	%MapPick.grab_focus()
+
+
+func _close_deployment() -> void:
+	var was_open: bool = %Deployment.visible
+	%Deployment.hide()
+	if was_open:
+		for spot: ShopHotspot in _shop.hotspots.values():
+			spot.focus_mode = Control.FOCUS_ALL
+		%MenuButton.focus_mode = Control.FOCUS_ALL
+		(_shop.hotspots.map as Button).grab_focus()
+
+
+func _refresh_customer(_revision: int = 0) -> void:
+	if _counter != null and _operations != null and not _counter.committing:
+		_shop.set_customer(_counter.current(_operations.extractions))
+		_refresh_counter()
+
+
+func _refresh_counter() -> void:
+	if _page != 0 or _counter == null or _counter.committing or _counter_refreshing \
+			or _shop.customer_waiting_for_farewell():
+		_refresh_cabinet()
+		return
+	_counter_refreshing = true
+	send_command(CounterTradeCommand.new("sync"))
+	if _counter.active:
+		_shop.set_counter_state(_counter, _counter_system.issue().is_empty())
+	_counter_refreshing = false
+	_refresh_cabinet()
+
+
+func _on_customer_closed(cancelled: bool) -> void:
+	_drag.cancel()
+	_counter_refreshing = true
+	if cancelled:
+		send_command(CounterTradeCommand.new("cancel"))
+	_counter_refreshing = false
+	_refresh_counter()
+
+
+func _counter_same(uid: int, _id: String, x: int, y: int, rotated: bool, source: String) -> bool:
+	return not _counter_system.plan(source, source, uid, Vector2i(x, y), rotated).is_empty()
+
+
+func _counter_between(src: String, uid: int, _id: String, x: int, y: int,
+		rotated: bool, dst: String) -> bool:
+	return not _counter_system.plan(src, dst, uid, Vector2i(x, y), rotated).is_empty()
+
+
+func _cabinet_same(uid: int, id: String, x: int, y: int, rotated: bool) -> bool:
+	if _counter != null and _counter.active:
+		return _counter_same(uid, id, x, y, rotated, "stash")
+	return _same(uid, id, x, y, rotated, _stash)
+
+
+func _cabinet_between(src: String, uid: int, id: String, x: int, y: int, rotated: bool) -> bool:
+	if _counter != null and _counter.active:
+		return _counter_between(src, uid, id, x, y, rotated, "stash")
+	return _between(src, uid, id, x, y, rotated, "stash")
+
+
+func _cabinet_open() -> bool:
+	return %CabinetDrawer.visible
+
+
+func _toggle_cabinet() -> void:
+	if _cabinet_open():
+		_close_cabinet()
+	else:
+		_open_cabinet()
+
+
+func _open_cabinet() -> void:
+	if _page != 0 or UIManager.stack_size() > 0 or _phone_ui_locking() or %Deployment.visible \
+			or _shop.customer_is_open() or _drag.is_dragging():
+		return
+	if _cabinet_tween != null:
+		_cabinet_tween.kill()
+	%CabinetDrawer.show()
+	%CabinetPanel.position = Vector2(CABINET_HIDDEN_X, %CabinetPanel.position.y)
+	_refresh_cabinet()
+	_cabinet_tween = create_tween()
+	_cabinet_tween.tween_property(%CabinetPanel, "position:x", CABINET_DOCK_X, 0.22) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	%CloseCabinet.grab_focus()
+
+
+func _close_cabinet(immediate: bool = false) -> void:
+	if not %CabinetDrawer.visible:
+		return
+	_drag.cancel()
+	if _cabinet_tween != null:
+		_cabinet_tween.kill()
+		_cabinet_tween = null
+	if immediate:
+		%CabinetDrawer.hide()
+		%CabinetPanel.position.x = CABINET_DOCK_X
+		if _page == 0:
+			(_shop.hotspots.stash as Button).grab_focus()
+		return
+	_cabinet_tween = create_tween()
+	_cabinet_tween.tween_property(%CabinetPanel, "position:x", CABINET_HIDDEN_X, 0.18) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_cabinet_tween.finished.connect(func() -> void:
+		%CabinetDrawer.hide()
+		%CabinetPanel.position.x = CABINET_DOCK_X
+		if _page == 0 and is_inside_tree():
+			(_shop.hotspots.stash as Button).grab_focus()
+	, CONNECT_ONE_SHOT)
+
+
+func _lobby_grid(view: GridGridView) -> bool:
+	return view == _cabinet_stash_view or view in _shop.container_views
+
+
+func _refresh_cabinet() -> void:
+	if _cabinet_stash_view == null or _stash == null:
+		return
+	var grid: GridModel = _stash
+	if _counter != null and _counter.active and _counter.grid("stash") != null:
+		grid = _counter.grid("stash")
+	_sync_grid_view(_cabinet_stash_view, grid)
+	_cabinet_stash_view.set_state(grid.get_items())
+	%CabinetStashSummary.text = "%d / %d 格  ·  价值 %d" % [
+		_inventory.used_cells(grid), grid.width * grid.height, _inventory.total_value(grid)]
+	var pending := _counter != null and _counter.has_pending()
+	%CabinetStoreAllButton.disabled = pending or _backpack.item_count() == 0
+	%CabinetArrangeButton.disabled = pending or grid.item_count() < 2
+
+
+func _serve_customer(token: String, sell: bool) -> void:
+	if _page != 0 or UIManager.stack_size() > 0 or _phone_ui_locking():
+		return
+	_drag.cancel()
+	var request := ServeCustomerCommand.new(token, sell)
+	send_command(request)
+	_refresh_customer()
+	if _shop.customer_is_open():
+		_shop.finish_customer(request.applied, request.reason, sell)
+	else:
+		_toast(request.reason, not request.applied)
 
 
 ## 操作结果提示：成功=亮金，警告=红；2 秒后自动回落到当前页的静态提示。
@@ -158,6 +389,7 @@ func _toast(text: String, warn: bool = false) -> void:
 
 func _show_log(text: String, color: Color) -> void:
 	%LogLabel.text = text
+	%LogLabel.visible = not text.is_empty()
 	%LogLabel.add_theme_color_override("font_color", color)
 
 
@@ -167,12 +399,12 @@ func _refresh_operations(_revision: int = 0) -> void:
 	%TasksPage.set_state(_operations)
 	%FacilitiesPage.set_state(_operations)
 	var task := OperationsCatalog.task(_operations.tracked)
-	%TrackedTitle.text = "暂无追踪任务" if task.is_empty() else String(task.title)
 	var count := int(_operations.progress.get(_operations.tracked, 0))
-	%TrackedObjective.text = "前往委托板接取新的目标。" if task.is_empty() else "%s  ·  %d / %d" % [QuestLibrary.objective(task, count), count, task.target]
-	%TrackedObjective.tooltip_text = %TrackedObjective.text
+	var task_text := "" if task.is_empty() else "%s · %d/%d" % [task.title, count, task.target]
+	_shop.set_ledger(_operations.credits, task_text, _has_rewards())
 	%TasksTab.text = "委托板"
-	%TasksDot.visible = _has_rewards()
+	%TasksDot.visible = _page != 0 and _has_rewards()
+	_refresh_customer()
 	_preview_gear()
 	_update_phone_card()
 
@@ -276,6 +508,8 @@ func _grid(kind: String) -> GridModel:
 		return _rig.sockets[RigModel.PORTS.find(kind)]
 	if kind == "vault":
 		return _vault
+	if kind == "shelf":
+		return _shelf
 	return _backpack if kind == "backpack" else _stash
 
 
@@ -289,6 +523,29 @@ func _between(kind: String, uid: int, id: String, x: int, y: int, rotated: bool,
 
 
 func _drop(view: GridGridView, src: GridGridView, payload: DragPayload, pos: Vector2i) -> bool:
+	if _lobby_grid(view) and _lobby_grid(src):
+		if _counter != null and _counter.active:
+			var move := CounterTradeCommand.new("move", src.source, view.source,
+				payload.uid, pos, payload.rotated)
+			send_command(move)
+			return move.applied
+		if src.source == "stash" and view.source == "stash":
+			send_command(MoveStashItemCommand.new(payload.uid, pos.x, pos.y, payload.rotated))
+			_toast("已调整  " + str(LootCatalog.item_def(payload.def_id)["name"]))
+			return true
+		if src.source == "shelf" or view.source == "shelf":
+			var shelf_move := ShelfMoveCommand.new(src.source, view.source, payload.uid, pos.x, pos.y, payload.rotated)
+			send_command(shelf_move)
+			if shelf_move.applied:
+				_toast("已调整  " + str(LootCatalog.item_def(payload.def_id)["name"]))
+			else:
+				_toast("放不下", true)
+			return shelf_move.applied
+		return false
+	if _lobby_grid(view) or _lobby_grid(src):
+		return false
+	if src.source == "shelf" or view.source == "shelf":
+		return false
 	if src.source in RigModel.PORTS or view.source in RigModel.PORTS:
 		var request := RigCommand.new(src.source, view.source, payload.uid, pos, payload.rotated)
 		send_command(request)
@@ -320,8 +577,24 @@ func _drop(view: GridGridView, src: GridGridView, payload: DragPayload, pos: Vec
 	return true
 
 
-func _quick_transfer(payload: DragPayload, _at: Vector2) -> void:
+func _quick_transfer(payload: DragPayload, _at: Vector2, view: GridGridView = null) -> void:
 	_drag.cancel()
+	if view in _shop.container_views:
+		var destination := "shelf" if payload.source == "counter" else "counter"
+		send_command(CounterTradeCommand.new("move", payload.source, destination, payload.uid))
+		return
+	if view == _cabinet_stash_view:
+		if _counter != null and _counter.active:
+			send_command(CounterTradeCommand.new("move", "stash", "shelf", payload.uid))
+		else:
+			send_command(ShelfMoveCommand.new("stash", "shelf", payload.uid))
+		if _stash.item_by_uid(payload.uid).is_empty() \
+				or (_counter != null and _counter.active and _counter.grid("stash") != null \
+				and _counter.grid("stash").item_by_uid(payload.uid).is_empty()):
+			_toast("已放到货架")
+		else:
+			_toast("货架空间不足", true)
+		return
 	if payload.source in RigModel.PORTS:
 		var spot := _inventory.find_free_spot(_stash, payload.def_id)
 		if spot.x < 0:
@@ -344,6 +617,9 @@ func _quick_transfer(payload: DragPayload, _at: Vector2) -> void:
 
 
 func _store_all() -> void:
+	if _counter != null and _counter.has_pending():
+		_toast("请先完成或取消台面交易", true)
+		return
 	var count := _backpack.item_count()
 	for item: Dictionary in _backpack.get_items():
 		send_command(StoreItemCommand.new(int(item["uid"])))
@@ -351,6 +627,9 @@ func _store_all() -> void:
 
 
 func _arrange_stash() -> void:
+	if _counter != null and _counter.has_pending():
+		_toast("请先完成或取消台面交易", true)
+		return
 	var request := ARRANGE_STASH.new()
 	send_command(request)
 	_toast("仓库已整理" if request.applied else "仓库暂时无法整理", not request.applied)
@@ -402,12 +681,16 @@ func _commit() -> void:
 
 
 func _refresh(_value: int = 0) -> void:
+	if _counter != null and _counter.committing:
+		return
 	_sync_grid_view(_pack_view, _backpack)
 	_sync_grid_view(_stash_view, _stash)
 	_sync_grid_view(_vault_view, _vault)
 	_pack_view.set_state(_backpack.get_items())
 	_stash_view.set_state(_stash.get_items())
+	_refresh_counter()
 	_vault_view.set_state(_vault.get_items())
+	_refresh_cabinet()
 	%StoreAllButton.disabled = _backpack.item_count() == 0
 	%ArrangeStashButton.disabled = _stash.item_count() < 2
 	%SummaryLabel.text = "%d / %d 格  ·  价值 %d" % [_inventory.used_cells(_backpack), _backpack.width * _backpack.height, _inventory.total_value(_backpack)]
@@ -447,16 +730,20 @@ func _kit_text() -> String:
 
 
 func _confirm() -> void:
-	if _room == null or not FieldKit.valid(_slots, _rig.current_pack()) or UIManager.stack_size() > 0:
+	if _room == null or not FieldKit.valid(_slots, _rig.current_pack()) or UIManager.stack_size() > 0 or _phone_ui_locking():
 		return
 	_commit()
 	if _battle.selected_room != _room or _battle.kit != _slots:
 		_toast("整备未生效", true)
 		return
 	var panel := DECISION.instantiate() as DecisionPanel
+	var return_to_map: bool = %Deployment.visible
+	_close_deployment()
 	panel.decided.connect(func(yes: bool) -> void:
 		if yes:
 			send_command(EnterBattleCommand.new())
+		elif return_to_map:
+			_open_deployment.call_deferred()
 	)
 	var msg: String = FieldKit.names(_slots, _rig.current_pack()) + "\n" + _kit_text()
 	msg += "\n\n行动时限  %d 回合\n撤离准备  %d 回合" % [_room.turn_limit, _room.exit_turns]
@@ -482,18 +769,14 @@ func _process(_delta: float) -> void:
 		_equip_views[i].modulate = Color.WHITE if payload == null or FieldKit.lookup(payload.def_id).x == i else Color(0.45, 0.4, 0.4)
 	if _phone == null:
 		return
-	if is_inside_tree() and has_node("%HubPhoneCard") and _phone.state == PhoneModel.STATE_RINGING:
-		var dot: ColorRect = %HubPhoneCard.get_node("PhoneCardDot") as ColorRect
-		if dot != null:
-			dot.modulate.a = 0.35 + 0.65 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
 	# 工坊、设置等弹层延迟来电，不消耗本次回大厅的派活机会。
-	if not _hub_phone_fired and UIManager.stack_size() == 0 and _page == 0 and not _phone_ui_locking():
+	if not _hub_phone_fired and UIManager.stack_size() == 0 and _page == 0 and not _phone_ui_locking() and not %Deployment.visible and not _shop.customer_is_open():
 		_hub_phone_delay -= _delta
 		if _hub_phone_delay <= 0.0:
 			_hub_phone_fired = true
 			if _phone.state == PhoneModel.STATE_IDLE:
 				send_command(TriggerPhoneCallCommand.new("", "hub", "hub"))
-	if _phone.state == PhoneModel.STATE_IDLE and not _phone.queue.is_empty() and UIManager.stack_size() == 0:
+	if _phone.state == PhoneModel.STATE_IDLE and not _phone.queue.is_empty() and UIManager.stack_size() == 0 and not _shop.customer_is_open() and not %Deployment.visible:
 		_phone_pump_cd -= _delta
 		if _phone_pump_cd <= 0.0:
 			_phone_pump_cd = 0.8
@@ -509,11 +792,37 @@ func _input(event: InputEvent) -> void:
 			if ek.pressed and not ek.echo:
 				_ending_layer.handle_key(ek.keycode)
 		return
+	if event.is_action_pressed("ui_cancel") and UIManager.stack_size() > 0 and UIManager.get_top().name == "PhotoInspection":
+		UIManager.pop_panel()
+		(_shop.hotspots.photo as Button).grab_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if %Deployment.visible and UIManager.stack_size() == 0:
+		if event.is_action_pressed("ui_cancel"):
+			_close_deployment()
+			get_viewport().set_input_as_handled()
+		return
+	# 搬货优先于营业对话：Esc 先放回物品，R 仍能旋转，鼠标能穿过对话空白。
+	if UIManager.stack_size() == 0 and not _phone_ui_locking() and not %Deployment.visible \
+			and _drag.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _shop.customer_is_open() and UIManager.stack_size() == 0:
+		# 对话独占键盘；鼠标交给 DialogueLayer，不能提前吞掉选项点击。
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+			var customer_key := event as InputEventKey
+			if customer_key.pressed and not customer_key.echo:
+				if customer_key.keycode == KEY_ESCAPE:
+					_shop.close_customer()
+				else:
+					_shop.handle_customer_key(_settings.translated(customer_key.keycode))
+		return
 	# 编辑工单时 C、Enter 与输入法确认键只属于表单，不能让背景电话拦截。
 	if UIManager.get_top() is QuestWorkshop:
 		return
 	# 电话输入分流：接通/通讯录锁输入并吃 Esc（不触发页签返回或暂停菜单）；响铃仅拦接听/忽略键。
-	if _phone != null and _phone_layer != null:
+	if _phone != null and _phone_layer != null and UIManager.stack_size() == 0:
 		if _phone_ui_locking():
 			get_viewport().set_input_as_handled()
 			if event is InputEventKey:
@@ -540,15 +849,26 @@ func _input(event: InputEvent) -> void:
 					send_command(OpenPhoneDirectoryCommand.new("hub"))
 					_refresh_phone_ui()
 					return
-	if _drag.handle_input(event):
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventKey and _page == 0 and UIManager.stack_size() == 0:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			if key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
+				(_shop.hotspots.map as Button).grab_focus()
+				get_viewport().set_input_as_handled()
+				return
+			var destinations := {KEY_M: "map", KEY_J: "ledger", KEY_B: "stash", KEY_U: "workshop", KEY_V: "customer"}
+			if destinations.has(key.keycode):
+				_shop_destination(destinations[key.keycode])
+				get_viewport().set_input_as_handled()
+				return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	if UIManager.get_top() is PausePanel:
 		UIManager.pop_panel()
 	elif UIManager.stack_size() == 0:
-		if _page != 0:
+		if _cabinet_open():
+			_close_cabinet()
+		elif _page != 0:
 			_show_page(0)
 		else:
 			_pause()
@@ -558,7 +878,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _pause() -> void:
-	if _phone != null and _phone_ui_locking():
+	if _phone_ui_locking() or _shop.customer_is_open():
 		return
 	var panel := PAUSE.instantiate() as PausePanel
 	panel.resume_requested.connect(UIManager.pop_panel)
@@ -584,63 +904,30 @@ func _phone_ui_locking() -> bool:
 
 func _on_phone_changed(_value: int) -> void:
 	if _phone_ui_locking():
+		_close_cabinet(true)
+		_shop.close_customer()
 		_drag.cancel()
+		send_command(CounterTradeCommand.new("cancel"))
 		get_viewport().gui_release_focus()
 	_update_phone_card()
 	_refresh_phone_ui()
+	_refresh_counter()
 
 
 func _update_phone_card() -> void:
 	if _phone == null or not is_inside_tree():
 		return
-	if not has_node("%HubPhoneCard"):
-		return
-	var status: Label = %PhoneCardStatus
-	var desc: Label = %PhoneCardDesc
-	var badge: Label = %PhoneCardBadge
-	var action: Button = %PhoneCardAction
-	var dot: ColorRect = %HubPhoneCard.get_node("PhoneCardDot") as ColorRect
-	action.disabled = false
-	match _phone.state:
-		PhoneModel.STATE_RINGING:
-			var cname := String(PhoneCatalog.contact(_phone.contact_id).get("name", "未知来电"))
-			status.text = "有来电 · %s" % cname
-			var teaser := String(_phone_system.call_def(_phone.call_id).get("teaser", "")) if _phone_system != null else ""
-			desc.text = teaser.substr(0, 48) + ("…" if teaser.length() > 48 else "")
-			badge.text = "按 F 或点下面按钮接起"
-			action.text = "拿起听筒  /  F"
-			dot.color = Color(1.0, 0.82, 0.24, 1.0)
-		PhoneModel.STATE_ACTIVE:
-			status.text = "正通话 · %s" % String(PhoneCatalog.contact(_phone.contact_id).get("name", ""))
-			var last_text := "听筒里对方还在说。"
-			if not _phone.transcript.is_empty():
-				last_text = String(_phone.transcript[_phone.transcript.size() - 1].get("text", last_text))
-			desc.text = last_text.substr(0, 44) + ("…" if last_text.length() > 44 else "")
-			badge.text = "正在通话"
-			action.text = "正在通话"
-			action.disabled = true
-			dot.color = Color(0.44, 0.86, 0.70, 1.0)
-		PhoneModel.STATE_DIRECTORY:
-			status.text = "电话簿摊开着"
-			desc.text = "可以补接没接成的电话、还答应过人家的东西，或者找马站长问新活。"
-			badge.text = "已经帮 %d 件事少留了一分遗憾" % _phone.eased_regrets
-			action.text = "合上电话簿"
-			dot.color = Color(1.0, 0.84, 0.32, 1.0)
-		_:
-			if _phone.promises.size() > 0:
-				status.text = "还有 %d 句应承没落地" % _phone.promises.size()
-				desc.text = "你答应过别人要捎的东西。凑齐了回拨电话给人家送去，就算没食言。"
-				action.text = "回拨交付  /  C"
-			elif _phone.inbox.size() > 0:
-				status.text = "没接着的电话 · %d 通" % _phone.inbox.size()
-				desc.text = "刚没顾上接的话都记在这里，回拨过去还来得及。"
-				action.text = "回拨看看  /  C"
-			else:
-				status.text = "桌上的电话 · 通着线"
-				desc.text = "「别人的难处，能搭把手就搭把手。」\n已经帮 %d 件事少留了一分遗憾。" % _phone.eased_regrets
-				action.text = "翻电话本  /  C"
-			badge.text = "按 C 翻电话本"
-			dot.color = Color(0.45, 0.85, 0.62, 1.0)
+	var ringing := _phone.state == PhoneModel.STATE_RINGING
+	var status := ""
+	if ringing:
+		status = "来电 · " + String(PhoneCatalog.contact(_phone.contact_id).get("name", "未知来电"))
+	elif _phone.state == PhoneModel.STATE_ACTIVE:
+		status = "正在通话"
+	elif not _phone.promises.is_empty():
+		status = "%d 句未了的应承" % _phone.promises.size()
+	elif not _phone.inbox.is_empty():
+		status = "%d 通未接" % _phone.inbox.size()
+	_shop.set_phone(status, ringing, not _phone.inbox.is_empty() or not _phone.promises.is_empty())
 
 
 func _refresh_phone_ui() -> void:
@@ -650,12 +937,11 @@ func _refresh_phone_ui() -> void:
 		if _phone_layer.visible:
 			_phone_layer.dismiss()
 		return
-	var turn_info := "家里座机"
-	var origin_label := "家里那部电话"
+	var turn_info := "当铺座机"
+	var origin_label := "柜台上的电话"
 	if _phone.state == PhoneModel.STATE_RINGING:
-		var cdef := _phone_system.contact_def(_phone.contact_id)
-		var teaser := String(_phone_system.call_def(_phone.call_id).get("teaser", _phone_system.node_text(_phone.call_id, _phone.node_id)))
-		_phone_layer.present_ring("ring:%s:%s" % [_phone.call_id, _phone.contact_id], cdef, teaser, _phone.trust_of(_phone.contact_id), origin_label, turn_info)
+		if _phone_layer.visible:
+			_phone_layer.dismiss()
 		return
 	if _phone.state == PhoneModel.STATE_ACTIVE:
 		var cdef := _phone_system.contact_def(_phone.contact_id)
@@ -778,5 +1064,5 @@ func _phone_close() -> void:
 	var was_active := _phone.state == PhoneModel.STATE_ACTIVE
 	send_command(ClosePhoneCommand.new())
 	if was_active:
-		_toast("已挂断电话，稍后可按 C 在通讯录回拨")
+		_toast("已挂断电话")
 	_refresh_phone_ui()

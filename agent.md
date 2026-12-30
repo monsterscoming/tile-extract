@@ -226,7 +226,7 @@ release 构建直接跳过检查。看到 `GxWriteGuard: ... ran outside a sanct
 **不准**出现 `GameFlow.go(` 或 `current_phase()`；`tests/test_project_core.gd` 有断言盯着。
 把规则塞进某个场景脚本，换场景后规则就失效，而且项目层测试覆盖不到。
 
-### 4.9 电话是 0 回合叙事器官，入口放左上卡片不进顶栏
+### 4.9 电话是 0 回合叙事器官，入口融入当铺柜台
 
 - 电话走独立的 `PhoneModel` / `PhoneSystem` / 5 个电话命令与 `PhoneLayer`（不复用依赖局内 `neutral` 的面对面 `Dialogue`）：**不得改 `BattleModel.turn`、不得调用 `AdvanceRaidCommand` 或进入敌方阶段**；接通态与通讯录态必须在 `battle.gd` 停掉宝箱搜索与自动撤离计时器。
 - **叙事已拍板红线**（正文唯一权威文档 `docs/design/salvation_narrative_design.md`）：
@@ -234,7 +234,7 @@ release 构建直接跳过检查。看到 `GxWriteGuard: ... ran outside a sanct
   - **主角具体遗憾一律不明写**，不许出现具体亲属称谓或死因，只允许物件/旧号码/小调的轻暗示；
   - 结局走 `EndingOverlay` **开放式过场**（没解决遗憾、生活继续），挂断后回大厅，**不得改成通关结算或揭晓真相**；
   - **双轨制**：主要任务（`kind == "主线"`）由大厅马站长派活电话接取，委托板主线按钮只作提示，不新增 `phone` 类撤离 metric。
-- 大厅电话入口只放首页左上 `HubPhoneCard`（快捷键 `C`），**不要加回顶部导航栏**；通话界面统一从屏幕左侧滑出（邮电话务台风配色与文案）。
+- 大厅电话入口使用 `PawnshopView` 的转盘电话物件（快捷键 `C`），不进顶部导航栏。响铃只更新物件提示，接通与通讯录继续从左侧滑出。大厅物件与村民柜台交易规则见 `docs/design/pawnshop_lobby.md`。
 
 ---
 

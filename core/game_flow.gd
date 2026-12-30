@@ -126,7 +126,7 @@ func _open_profile() -> void:
 
 func _on_profile_loaded(event: ProfileCommand.Loaded) -> void:
 	# 读档和 bind 首次回放均不标脏；新场景随后 bind 也会拿到已恢复的全量值。
-	for script: Script in [BackpackModel, StashModel, VaultModel, RigModel, OperationsModel,
+	for script: Script in [BackpackModel, StashModel, VaultModel, ShelfModel, RigModel, OperationsModel,
 			PhoneModel, DialogueModel, BattleModel]:
 		var revision: GxBindableProperty = get_model(script).get("revision")
 		if event.restored:

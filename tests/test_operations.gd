@@ -151,11 +151,14 @@ func _navigation() -> void:
 	var main := current_scene
 	_check(main.get_node("%HubPage").visible, "default page is home")
 	_check(not main.get_node("%BackpackGrid").is_visible_in_tree(), "home hides inventory")
-	_check(main.get_node("%BattleButton").is_visible_in_tree(), "home exposes deployment")
-	# v1.3 分层舞台：首页 HubStage 铺满画面，顶栏（Header / 页签 / 信用 / 菜单）必须排在页面之后绘制，否则会被舞台背景盖住
-	var hub_stage := main.get_node("%HubPage").get_node_or_null("HubStage")
-	_check(hub_stage != null and hub_stage.get("backdrop") != null and hub_stage.get("operator_sheet") != null, "home page mounts HubStage with backdrop + operator sheet")
-	_check(hub_stage != null and main.get_node("%HomeTab").get_index() > main.get_node("%HubPage").get_index(), "header draws above home stage")
+	_check(not main.get_node("%BattleButton").is_visible_in_tree(), "deployment stays folded until map opens")
+	var shop := main.get_node("%HubPage") as PawnshopView
+	_check(shop != null and shop.hotspots.has("map"), "home exposes deployment through the wall map")
+	_check(shop != null and shop.find_children("*Operator*", "Sprite2D", true, false).is_empty(), "shop has no operator figure")
+	shop.hotspots.map.pressed.emit()
+	_check(main.get_node("%BattleButton").is_visible_in_tree(), "wall map opens real deployment controls")
+	main.get_node("%CloseDeployment").pressed.emit()
+	_check(not main.get_node("%Header").visible, "shop uses environmental entrances instead of the navigation bar")
 	main.get_node("%StashTab").pressed.emit()
 	_check(main.get_node("%BackpackGrid").is_visible_in_tree(), "warehouse opens real inventory")
 	_check(not main.get_node("%BattleButton").is_visible_in_tree(), "warehouse has separate focus")

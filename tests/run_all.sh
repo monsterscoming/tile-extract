@@ -37,6 +37,7 @@ SUITES=(
 	test_quest_workshop
 	test_profile
 	test_profile_flow
+	test_pawnshop
 )
 
 if ! command -v "$GODOT" >/dev/null 2>&1 && [ ! -x "$GODOT" ]; then

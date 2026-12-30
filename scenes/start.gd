@@ -1,5 +1,5 @@
 extends GxControllerNode
-## 标题画面：开始游戏 / 设置 / 退出游戏。
+## 标题画面：春风若有怜花意。开始游戏 / 设置 / 退出游戏。
 ## 开始游戏发 RequestStartGameCommand，由 GameFlow 判定并切到仓库场景；
 ## 退出游戏是纯引擎动作（不改变任何业务状态），不走架构。
 
@@ -16,6 +16,8 @@ func _on_controller_ready() -> void:
 	_start_button.pressed.connect(_on_start_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
+	for button: Button in [_start_button, _settings_button, _quit_button]:
+		button.mouse_entered.connect(button.grab_focus)
 	# 初始焦点落在主行动按钮上，键盘可直接回车开始；设置弹窗关闭后焦点回到原按钮。
 	_start_button.grab_focus()
 

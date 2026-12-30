@@ -16,7 +16,7 @@
 | **D4** | **主要任务还是由局外大厅的电话来接取** | 主线任务（`kind == "主线"`：`signal` / `supply_line`）在大厅由**马站长的派活电话**派发（选项 `action: "accept_task"` 调用原 `OperationsCommand("accept", task_id)`）。委托板主线「可接取」按钮在 UI 上禁用并显示「由大厅电话接取」；已接取后的撤离目标追踪、进度统计与领奖仍在委托板完成。 |
 | **D5** | **数值表已同步 Notion v1.5，电话剧本本地维护** | 15 张数值表（含 `signal`/`supply_line` 新文案与 v1.2/v1.3 新增条目）已推到 Notion 并与 `docs/tuning/notion_rows.json` 对齐；`PhoneCatalog` 14 个剧本与 `EndingOverlay` 分镜留在本地，不进数值表。 |
 | **D6** | **整体世界观换成八九十年代的中国** | 统一采用 **1993 年（九十年代初，兼容八十年代底色）中国南方工矿小城「云岭」**（国营矿务局家属院、综合服务站、邮电支局与总机、公用电话亭、BP 机传呼、录像机、二八自行车、供销社、下岗与承包并存的年代）。废弃此前的科幻「第六区 / 04.17 频段 / 无人机加密路由 / 莫启衡复仇」设定。 |
-| **D7** | 界面入口与位置（此前裁定继续有效） | 大厅左上放电话卡片 `HubPhoneCard`（**删掉原「归来，为了再次出发」等三行文字、顶栏不放电话按钮**）；通话面板从屏幕**左侧滑出**展开文字记录；**全部电话 0 回合**。 |
+| **D7** | 当铺环境入口 | 转盘电话物件替代大厅左上卡片；响铃只显示物件提示，通话与电话本从左侧滑出；全部电话 0 回合。大厅具体规则见 [当铺大厅](pawnshop_lobby.md)。 |
 
 ---
 
@@ -34,7 +34,7 @@
 - **身份**：二十九岁，原矿务局机电修配厂青工，如今在家属院旁的 **综合服务站**（管水电维修、库房物料、跑腿办事的国营三产服务站）做机电维修工。
 - **住处与电话**：住在红砖家属院三楼，屋里有一部**黑色按键座机**（外线走云岭邮电支局总机接转），腰上别着一台 BP 机。书桌抽屉里有一封写了半截的信和一只掉了漆的旧铁皮小青蛙（**不给解释**）。
 - **为什么大家都打给他**：嘴紧、手稳、不怕麻烦，别人的难处跟他絮叨半小时他也不烦；技术活能搭把手，缺东西他肯帮忙想办法，托他捎话跑一趟也不狮子大开口。**他从不说自己为什么这样，别人问起来就岔开去说别的事。**
-- **大厅文案**：左上 `HubPhoneCard` 引言为*「别人的难处，能搭把手就搭把手。」*（是行为准则，不是悲情宣言——外化那句说不出口的宏愿）。
+- **人物行为准则**：*「别人的难处，能搭把手就搭把手。」*（是行为准则，不是悲情宣言——外化那句说不出口的宏愿）。
 
 ### 1.3 棋盘玩法与年代叙事的接口（不改机制，只换解释层）
 
@@ -230,9 +230,11 @@
 
 ### 8.1 大厅左上电话卡与场景年代标签
 
-![1993 大厅与左上电话卡片](ui/phone_hub_card.png)
+> 以下旧卡片配图留作历史参考，当前实装已改为 [当铺大厅](pawnshop_lobby.md)。
 
-- 左上原标语红框区域：`HubPhoneCard`（`x=32, y=104, 320×226`），文案为 `桌上那部电话 / 能帮人接话`；平时引言 `别人的难处，能搭把手就搭把手`；来电时显示来电人姓名（如「有来电 · 家电铺·小芳」）与摘要、按钮变「拿起听筒 / Enter」；有未接显示「没接着的电话 · N 通」，有承诺显示「还有 N 句应承没落地」。
+![旧版大厅电话卡片参考](ui/phone_hub_card.png)
+
+- 当前入口为柜台转盘电话，显示来电人、未接数与承诺数；点击或 C 进入原通话系统。旧卡片坐标不再作为实现契约。
 - 顶栏**没有电话按钮**；顶栏品牌改为 **`云岭矿区`**，副标 **`一九九三 / 综合服务站`**；首页人物名牌 **`陈默`**、副签 **`综合服务站 / 机电维修`**；仓库页人物签 **`陈默 / 云岭综合服务站`**；标题页编号行改为 **`一九九三 / 云岭`** 与 **`云岭矿区家属院 / 一九九三·秋`**（主标题《雾线撤离》保留）。
 - 委托板：主线任务未接取时按钮显示 **`由大厅电话接取`** 且禁用（悬停提示打电话或按 C 找马站长）；非主线任务仍可直接「接取任务」。目标追踪卡初始追踪文案为 **`去北岭接通老电话`**。
 
@@ -273,7 +275,7 @@ Space：展开全文（绝不选分支）       ↑↓ / W S：移动高亮（�
 | 规则 | `core/systems/phone_system.gd` | `foreman_checkin` 与 `trader_trade` 合成伪剧本（交易员按当前背包 / 仓库 / 保险箱与信用现算 9 个节点：`root` / `sell` / `gear_menu` / `gear_weapon` / `gear_armor` / `gear_core` / `gear_pack` / `stock` / `barter`）；`item_sources` 扣物顺序 背包 → 仓库 → 保险箱；`unavailable_reason` 校验多物品代价 `items`；`accept_task` 与 `open_call` 可用性校验；`task_done` 条件；`pick_hub_call` 三级优先级（终局 → 主线派活 → 日常池）；`actionable_call_for_contact` 马站长 / 交易员常驻入口（局内交易员返回空） |
 | 命令 | `core/commands/choose_phone_option_command.gd` 等 5 个电话命令 | 新动作：`accept_task`（调 `OperationsCommand("accept", task)`，0 回合，写「已接下工作」进结果行，派活完成不虚增 `eased_regrets`）、`open_call`（同会话内切入另一剧本，不办结当前伪剧本）、`close`（只收起不写 `completed`，供「再想想」）、`trade`（v1.4 交易员：即时结清、可重复，支持 `credits` / `item`+`count` / `items` 多物品代价与 `effects.give`；整通交易员电话不写 `used_options` / `completed` / `history`、不计 `eased_regrets`，0 回合）；办结 `final_unlisted_call` 发 `OpenEndingRequestedEvent` |
 | 事件 | `core/events/open_ending_requested_event.gd`（新） + `PhoneCallStartedEvent` / `PhoneCallFinishedEvent` | 一次性终局请求事实，解耦模型标志位 |
-| 表现 | `scenes/ui/phone_layer.*`、`phone_portrait.gd`、`scenes/ui/ending_overlay.*`（新）、`scenes/main.gd`、`main.tscn`、`start.tscn`、`battle.gd`、`scenes/ui/operations_panel.gd` | 邮电话务台皮肤、左上卡片年代文案、`EndingOverlay` 顶层过场、委托板主线按钮改「由大厅电话接取」 |
+| 表现 | `scenes/ui/phone_layer.*`、`phone_portrait.gd`、`scenes/ui/ending_overlay.*`（新）、`scenes/main.gd`、`main.tscn`、`start.tscn`、`battle.gd`、`scenes/ui/operations_panel.gd` | 邮电话务台皮肤、柜台电话物件提示、`EndingOverlay` 顶层过场、委托板主线按钮改「由大厅电话接取」 |
 
 **新增动作与条件速查**（在原 `goto` / `end` / `promise` 与 `phone_flag` / `not_phone_flag` / `trust_min` 之上追加）：
 

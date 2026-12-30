@@ -272,17 +272,20 @@ func node_text(call_id: String, node_id: String) -> String:
 	return String(node_def(call_id, node_id).get("text", ""))
 
 
-## 当前可用于电话求助 / 交易的物品来源：大厅 = 背包 + 仓库 + 保险箱；局内 = 背包 + 保险箱。
-## 顺序固定为 背包 → 仓库 → 保险箱：扣物时先动背包，其次仓库，最后才动保险箱里的保底物资。
+## 当前可用于电话求助 / 交易的物品来源：大厅 = 背包 + 仓库 + 货架 + 保险箱；局内 = 背包 + 保险箱。
+## 顺序固定为 背包 → 仓库 → 货架 → 保险箱：扣物时先动背包，其次仓库与货架，最后才动保险箱里的保底物资。
 func item_sources(context: String) -> Array[GridModel]:
 	var out: Array[GridModel] = []
 	var bag := get_model(BackpackModel) as BackpackModel
 	var vault := get_model(VaultModel) as VaultModel
 	var stash := get_model(StashModel) as StashModel
+	var shelf := get_model(ShelfModel) as ShelfModel
 	if bag != null:
 		out.append(bag as GridModel)
 	if context == PhoneCatalog.SCOPE_HUB and stash != null:
 		out.append(stash as GridModel)
+	if context == PhoneCatalog.SCOPE_HUB and shelf != null:
+		out.append(shelf as GridModel)
 	if vault != null:
 		out.append(vault as GridModel)
 	return out

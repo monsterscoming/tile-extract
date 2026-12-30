@@ -95,6 +95,7 @@ func _capture() -> Dictionary:
 		"pack_size": pack_size,
 		"backpack": pack.get_items(), "stash": (get_model(StashModel) as StashModel).get_items(),
 		"vault": (get_model(VaultModel) as VaultModel).get_items(),
+		"shelf": (get_model(ShelfModel) as ShelfModel).get_items(),
 		"room": room_key if room_key != null else "",
 		"operations": {
 			"credits": ops.credits, "levels": ops.levels, "extractions": ops.extractions,
@@ -155,6 +156,8 @@ func _valid(data: Dictionary) -> bool:
 		return false
 	if not _grid_ok(data.get("vault"), VaultCatalog.size_of(levels.get("vault")), seen):
 		return false
+	if not _grid_ok(data.get("shelf"), ShelfModel.SIZE, seen):
+		return false
 	for uid: int in seen:
 		if uid >= int(data.get("next_uid")):
 			return false
@@ -205,6 +208,7 @@ func _restore(data: Dictionary) -> void:
 	vault.level = ops.levels.get("vault", 1)
 	_restore_grid(vault, data.get("vault", []), VaultCatalog.size_of(vault.level))
 	_restore_grid(get_model(StashModel) as GridModel, data.get("stash", []), _stash_size(ops.levels))
+	_restore_grid(get_model(ShelfModel) as GridModel, data.get("shelf", []), ShelfModel.SIZE)
 	var pack_size := FieldKit.pack_size(data.get("pack_size", FieldKit.DEFAULT_PACK))
 	_restore_grid(get_model(BackpackModel) as GridModel, data.get("backpack", []), pack_size)
 	# 现有 LootModel 只公开自增，不提供设置高水位的接口。不要调用 new_uid() 循环追赶。

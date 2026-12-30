@@ -710,17 +710,17 @@ func _test_hub_scene() -> void:
 	var layer := scene.get("_phone_layer") as PhoneLayer
 	var ending := scene.get("_ending_layer") as EndingOverlay
 	_check(layer != null and ending != null, "大厅挂载 PhoneLayer 与 EndingOverlay")
-	_check(String(scene.get_node("%Brand").text) == "云岭矿区" and String(scene.get_node("%OperatorName").text) == "陈默", "大厅顶栏品牌改「云岭矿区」、人物名牌改「陈默」")
+	_check(String(scene.get_node("%Brand").text) == "云岭矿区" and scene.get_node_or_null("%OperatorName") == null, "保留云岭背景，大厅移除人物名牌")
 	_check(scene.get_node_or_null("Root/Content/HubPage/HubTitle") == null and scene.get_node_or_null("Root/Content/HubPage/HubSubtitle") == null and scene.get_node_or_null("Root/Content/PhoneButton") == null, "旧标语文字移除、顶栏无电话按钮")
-	var card := scene.get_node_or_null("Root/Content/HubPage/HubPhoneCard") as Panel
-	_check(card != null and absf(card.position.x - 32.0) < 1.0 and card.position.y > 90.0 and card.position.y < 120.0, "电话卡片在左上原红框位置")
-	if layer == null or card == null or ending == null:
+	var shop := scene.get_node("%HubPage") as PawnshopView
+	_check(shop != null and shop.hotspots.has("phone"), "柜台上的实体电话提供入口")
+	if layer == null or shop == null or ending == null:
 		return
 
-	var action_btn := card.get_node("PhoneCardAction") as Button
+	var action_btn := shop.hotspots.phone as Button
 	action_btn.pressed.emit()
 	await _frames(2)
-	_check(pm.state == PhoneModel.STATE_DIRECTORY and layer.mode() == "directory" and _ui_stack() == 0, "点左上电话卡片打开左侧电话簿")
+	_check(pm.state == PhoneModel.STATE_DIRECTORY and layer.mode() == "directory" and _ui_stack() == 0, "点实体电话打开左侧电话簿")
 	await _key(KEY_ESCAPE)
 	_check(pm.state == PhoneModel.STATE_IDLE and _ui_stack() == 0, "电话簿 Esc 合上且不弹暂停菜单")
 	await create_timer(0.25).timeout
@@ -730,7 +730,7 @@ func _test_hub_scene() -> void:
 	GxWriteGuard.end()
 	arch.send_command(TriggerPhoneCallCommand.new("hub_sparks_tower"))
 	await create_timer(0.3).timeout
-	_check(String((card.get_node("PhoneCardStatus") as Label).text).contains("小芳"), "左上电话卡片同步显示年代来电人（小芳）")
+	_check(shop.phone_status.contains("小芳") and not layer.visible, "电话旁显示来电人，响铃不遮挡柜台")
 	await _key(KEY_F)
 	await create_timer(0.16).timeout
 	layer.handle_key(KEY_SPACE)

@@ -12,7 +12,7 @@ signal item_double_clicked(payload: DragPayload, mouse_global: Vector2)
 @export var source: String = "backpack"
 @export var grid_width: int = GridModel.DEFAULT_WIDTH
 @export var grid_height: int = GridModel.DEFAULT_HEIGHT
-@export_range(32, 96) var cell_size: int = 48:
+@export_range(24, 96) var cell_size: int = 48:
 	set(value):
 		cell_size = value
 		update_minimum_size()

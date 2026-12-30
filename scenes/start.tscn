@@ -1,15 +1,37 @@
-[gd_scene format=3 uid="uid://bnm50l3v2345r"]
+[gd_scene load_steps=11 format=3 uid="uid://bnm50l3v2345r"]
 
-[ext_resource type="Script" uid="uid://b703r7rc08ywh" path="res://scenes/start.gd" id="1_start"]
-[ext_resource type="Texture2D" uid="uid://uq08to0di716" path="res://assets/art/yunling/stage/title.png" id="artbg"]
-[ext_resource type="Texture2D" uid="uid://bnrl0cq3ike1v" path="res://assets/art/yunling/stage/wordmark.png" id="logo"]
-[ext_resource type="Script" uid="uid://dh360b273o03d" path="res://scenes/ui/hub_stage.gd" id="stage"]
+[ext_resource type="Script" path="res://scenes/start.gd" id="start"]
+[ext_resource type="Script" path="res://scenes/ui/title_stage.gd" id="stage"]
 [ext_resource type="Theme" path="res://assets/art/field_theme.tres" id="theme"]
 
-[node name="Start" type="Node" unique_id=391996431]
-script = ExtResource("1_start")
+[sub_resource type="SystemFont" id="serif"]
+font_names = PackedStringArray("Noto Serif SC", "STSong", "华文宋体", "SimSun", "Source Han Serif SC")
 
-[node name="Root" type="Control" parent="." unique_id=1464849374]
+[sub_resource type="SystemFont" id="sans"]
+font_names = PackedStringArray("Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Source Han Sans SC")
+
+[sub_resource type="FontVariation" id="title_face"]
+base_font = SubResource("serif")
+spacing_glyph = 10
+
+[sub_resource type="FontVariation" id="eyebrow_face"]
+base_font = SubResource("sans")
+spacing_glyph = 6
+
+[sub_resource type="FontVariation" id="menu_face"]
+base_font = SubResource("sans")
+spacing_glyph = 3
+
+[sub_resource type="StyleBoxEmpty" id="menu_idle"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 6.0
+
+[node name="Start" type="Node"]
+script = ExtResource("start")
+
+[node name="Root" type="Control" parent="."]
 unique_name_in_owner = true
 texture_filter = 1
 layout_mode = 3
@@ -20,7 +42,7 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("theme")
 
-[node name="Background" type="Control" parent="Root" unique_id=391924326]
+[node name="Background" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -29,69 +51,124 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("stage")
-exterior = true
-backdrop = ExtResource("artbg")
-operator_center_x = 0.6875
-operator_feet_y = 0.8333333
-operator_height_ratio = 0.3222222
 
-[node name="Menu" type="VBoxContainer" parent="Root" unique_id=1902867326]
+[node name="Composition" type="Control" parent="Root"]
 layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.0625
+anchor_left = 0.5
 anchor_top = 0.5
-anchor_right = 0.0625
+anchor_right = 0.5
 anchor_bottom = 0.5
-offset_top = -205.0
-offset_right = 368.0
-offset_bottom = 205.0
-grow_vertical = 2
-theme_override_constants/separation = 10
-
-[node name="Accent" type="ColorRect" parent="Root/Menu" unique_id=2083598819]
-custom_minimum_size = Vector2(52, 4)
-layout_mode = 2
-size_flags_horizontal = 0
+offset_left = -640.0
+offset_top = -360.0
+offset_right = 640.0
+offset_bottom = 360.0
 mouse_filter = 2
-color = Color(0.89, 0.698, 0.337, 1)
 
-[node name="Subtitle" type="Label" parent="Root/Menu" unique_id=1759579090]
-layout_mode = 2
-theme_type_variation = &"Eyebrow"
-theme_override_font_sizes/font_size = 16
-text = "一 九 九 三    /    云 岭"
+[node name="Eyebrow" type="Label" parent="Root/Composition"]
+offset_left = 340.0
+offset_top = 56.0
+offset_right = 940.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.84, 0.88, 0.84, 0.88)
+theme_override_fonts/font = SubResource("eyebrow_face")
+theme_override_font_sizes/font_size = 14
+text = "八十年代"
+horizontal_alignment = 1
 
-[node name="Title" type="TextureRect" parent="Root/Menu" unique_id=202956404]
-texture_filter = 1
-custom_minimum_size = Vector2(368, 104)
-layout_mode = 2
+[node name="Title" type="Label" parent="Root/Composition"]
+offset_left = 120.0
+offset_top = 84.0
+offset_right = 1160.0
+offset_bottom = 162.0
+theme_override_colors/font_color = Color(0.97, 0.91, 0.7, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.07, 0.75)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 3
+theme_override_fonts/font = SubResource("title_face")
+theme_override_font_sizes/font_size = 56
+text = "春风若有怜花意"
+horizontal_alignment = 1
+
+[node name="Rule" type="ColorRect" parent="Root/Composition"]
+offset_left = 598.0
+offset_top = 172.0
+offset_right = 682.0
+offset_bottom = 174.0
 mouse_filter = 2
-texture = ExtResource("logo")
-expand_mode = 1
-stretch_mode = 5
+color = Color(0.93, 0.78, 0.48, 0.88)
 
-[node name="Gap" type="Control" parent="Root/Menu" unique_id=141168914]
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
+[node name="Subtitle" type="Label" parent="Root/Composition"]
+offset_left = 340.0
+offset_top = 184.0
+offset_right = 940.0
+offset_bottom = 210.0
+theme_override_colors/font_color = Color(0.86, 0.9, 0.86, 0.9)
+theme_override_fonts/font = SubResource("eyebrow_face")
+theme_override_font_sizes/font_size = 15
+text = "杂货铺  ·  山那边"
+horizontal_alignment = 1
 
-[node name="StartButton" type="Button" parent="Root/Menu" unique_id=1179558718]
+[node name="Menu" type="VBoxContainer" parent="Root/Composition"]
+offset_left = 556.0
+offset_top = 476.0
+offset_right = 724.0
+offset_bottom = 652.0
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="StartButton" type="Button" parent="Root/Composition/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(266, 46)
+custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"Action"
-text = "进入据点"
+theme_override_fonts/font = SubResource("menu_face")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
+theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_styles/normal = SubResource("menu_idle")
+theme_override_styles/hover = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/focus = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_idle")
+text = "开始游戏"
+alignment = 1
 
-[node name="SettingsButton" type="Button" parent="Root/Menu" unique_id=441245401]
+[node name="SettingsButton" type="Button" parent="Root/Composition/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(266, 46)
+custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
-size_flags_horizontal = 0
+theme_override_fonts/font = SubResource("menu_face")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
+theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_styles/normal = SubResource("menu_idle")
+theme_override_styles/hover = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/focus = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_idle")
 text = "设置"
+alignment = 1
 
-[node name="QuitButton" type="Button" parent="Root/Menu" unique_id=1072313166]
+[node name="QuitButton" type="Button" parent="Root/Composition/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(266, 46)
+custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
-size_flags_horizontal = 0
+theme_override_fonts/font = SubResource("menu_face")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
+theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_styles/normal = SubResource("menu_idle")
+theme_override_styles/hover = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/focus = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_idle")
 text = "退出游戏"
+alignment = 1

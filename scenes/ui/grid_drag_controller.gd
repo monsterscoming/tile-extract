@@ -15,6 +15,9 @@ var _source_view: GridGridView = null
 var _press_local: Vector2 = Vector2.ZERO
 var _pointer := Vector2.ZERO
 var _moved: bool = false
+## 大厅可选择点击拿起/放下；局内默认沿用原有拖拽和双击规则。
+var click_to_pick := false
+var _click_held := false
 
 
 ## root：残影挂载的根 Control（坐标换算以它为准）；views：参与拖拽的 GridGridView 列表；apply_drop：落点分发回调。
@@ -42,8 +45,9 @@ func source_view() -> GridGridView:
 
 ## 视图的 item_pressed 信号直接接这里（连接时用 bind(view) 把来源视图带上）。
 func on_item_pressed(payload: DragPayload, mouse_global: Vector2, view: GridGridView) -> void:
-	if _root == null:
+	if _root == null or _payload != null:
 		return
+	_click_held = false
 	_payload = payload
 	_source_view = view
 	_pointer = mouse_global
@@ -93,10 +97,21 @@ func handle_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_pointer = mb.position
-			_finish_drag()
-			return true
+			if _click_held:
+				if mb.pressed:
+					if mb.double_click and _global_to_local(_root, _pointer).distance_to(_press_local) <= 5.0:
+						var selected := _payload
+						var view := _source_view
+						_end_drag()
+						view.item_double_clicked.emit(selected, mb.position)
+					else:
+						_finish_drag(true)
+				return true
+			if not mb.pressed:
+				_finish_drag()
+				return true
 	return false
 
 
@@ -105,12 +120,15 @@ func cancel() -> void:
 	_end_drag()
 
 
-func _finish_drag() -> void:
+func _finish_drag(place_click := false) -> void:
 	var payload: DragPayload = _payload
 	var source_view: GridGridView = _source_view
 	var mouse_local := _global_to_local(_root, _pointer)
-	if not _moved and mouse_local.distance_to(_press_local) <= 5.0:
-		_end_drag()
+	if not place_click and not _moved and mouse_local.distance_to(_press_local) <= 5.0:
+		if click_to_pick:
+			_click_held = true
+		else:
+			_end_drag()
 		return
 	var mouse_global: Vector2 = _local_to_global(_root, mouse_local)
 	for view: GridGridView in _views:
@@ -123,9 +141,11 @@ func _finish_drag() -> void:
 			continue
 		var origin: Vector2i = view.drop_origin_at(payload, local)
 		if _apply_drop.is_valid() and bool(_apply_drop.call(view, source_view, payload, origin)):
-			break
-	# 单击不拖动 = 什么都不做；容器里的物品要"双击"才进背包（由各场景的 item_double_clicked 处理）
-	_end_drag()
+			_end_drag()
+			return
+	# 点击到非法位置继续拿着；按住拖动失败则回原处，两种情况都不写库存。
+	if not place_click:
+		_end_drag()
 
 
 ## 扩容仓库放在 ScrollContainer 中，裁切区域外的隐藏行不能成为落点。
@@ -143,6 +163,7 @@ func _contains_visible_point(view: Control, point: Vector2) -> bool:
 
 
 func _end_drag() -> void:
+	_click_held = false
 	_payload = null
 	_source_view = null
 	if _ghost != null and is_instance_valid(_ghost):

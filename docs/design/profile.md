@@ -1,4 +1,4 @@
-# 局外单档（v1）
+# 局外单档（v2）
 
 正常入口仍是标题 → 大厅 → 行动 → 结算 → 大厅或标题。标题上的「开始」打开本机唯一的档案；没有新游戏覆盖按钮，也没有局内续战。仅打开标题或直接调试单个场景不会创建档案。
 
@@ -27,11 +27,11 @@
 
 主档 `user://profile.json`，上一个有效快照 `user://profile.json.bak`，同目录暂存 `user://profile.json.<进程号>.tmp`。标准 Windows 桌面版通常位于 `%APPDATA%\Godot\app_userdata\TileExtract\`，实际以 `ProjectSettings.globalize_path("user://")` 为准。备份只用于故障恢复，不是第二个可选槽位。
 
-外层 `{version: 1, data: Dictionary, sha256: String}`。摘要为 `str(version) + "\n" + JSON.stringify(data)` 的 UTF-8 SHA-256；对象键排序，数组顺序保留，JSON 数字在核对摘要前还原为非负整数。这只检测意外损坏，不是签名或加密。上限 256 KiB、嵌套深度 8、单集合 2048 项，拒绝分数、非有限数、溢出、null 与超长字符串。v1 为首版；未来变更须同步提升 `VERSION`、放行明确支持的旧版本、按原版本校验摘要，再在 `_migrate()` 补默认值和迁移，最后通过当版完整业务校验及旧档测试。
+外层 `{version: 2, data: Dictionary, sha256: String}`。摘要为 `str(version) + "\n" + JSON.stringify(data)` 的 UTF-8 SHA-256；对象键排序，数组顺序保留，JSON 数字在核对摘要前还原为非负整数。这只检测意外损坏，不是签名或加密。上限 256 KiB、嵌套深度 8、单集合 2048 项，拒绝分数、非有限数、溢出、null 与超长字符串。v1 为首版；v2 增加独立货架键 `shelf`，读 v1 时按原版本校验摘要，再在 `_migrate()` 补上空货架。未来变更须同步提升 `VERSION`、放行明确支持的旧版本、按原版本校验摘要，再迁移，最后通过当版完整业务校验及旧档测试。
 
 | `data` 中的键 | 内容和约束 |
 | --- | --- |
-| `stash`、`backpack`、`vault`、`sockets` | 有序网格，单件只含 `uid, def_id, x, y, rotated`。四槽为 `weapon, armor, core, pack`，允许空槽。所有容器联合校验 UID 正数唯一、目录存在、旋转占格、边界、重叠和装备槽类型。 |
+| `stash`、`backpack`、`vault`、`shelf`、`sockets` | 有序网格，单件只含 `uid, def_id, x, y, rotated`。四槽为 `weapon, armor, core, pack`，允许空槽。货架固定 16×5，独立于仓库。所有容器联合校验 UID 正数唯一、目录存在、旋转占格、边界、重叠和装备槽类型。 |
 | `issued`、`next_uid`、`pack_size` | 首次配发标记、严格大于所有在库 UID 的分配器高水位、背包规格索引。优先按穿戴件确定容量，卸下时保留卸下前尺寸。库房和保险箱按设施等级推导，非法布局整档拒绝，不裁物品。 |
 | `operations` | `credits, levels, accepted, claimed, progress, tracked, extractions`。不序列化任务定义、阶段数组或阶段游标；阶段就是 `progress[id]`，仍按现有目录 `target` 检查，不把已领变回可领取。任务 ID 需可由 `OperationsCatalog.task(id)` 解析；若增删目录导致不再兼容，需在迁移时显式处理，不静默丢记录。 |
 | `phone` | `queue, inbox, history, trust, completed, used_options, flags, promises, eased_regrets, resume`。承诺核对来源、物品、数量和报酬。未完剧情只保存来电 ID、联系人、节点、响铃标志和待定结局，回大厅时从可信目录重建当前节点，不重放选项、代价或收益。承诺伪通话通过通讯录回拨。 |

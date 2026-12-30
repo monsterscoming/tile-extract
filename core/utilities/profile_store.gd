@@ -2,7 +2,7 @@ extends GxUtility
 ## 只有这里接触磁盘。不解析 Variant、资源、脚本路径或用户提供的文件名。
 ## 先读候选，Command 整体验证后才允许写；绝不能用坏主档去轮换好备份。
 
-const VERSION := 1
+const VERSION := 2
 const FILE := "user://profile.json"
 const MAX_BYTES := 262144
 const MAX_INT := 2147483647
@@ -74,15 +74,16 @@ static func _decode(text: String) -> Dictionary:
 	var version: Variant = envelope.get("version")
 	if not _is_integer(version):
 		return {}
-	if int(version) != VERSION:
+	var ver := int(version)
+	if ver != VERSION and ver != 1:
 		return {"blocked": "存档版本不兼容"}
 	var data: Variant = envelope.get("data")
 	if not data is Dictionary or not _normalize(data, 0):
 		return {}
-	var checksum := _checksum(data, int(version))
+	var checksum := _checksum(data, ver)
 	if not envelope.get("sha256") is String or envelope.get("sha256") != checksum:
 		return {}
-	return {"data": _migrate(data, int(version)), "checksum": checksum}
+	return {"data": _migrate(data, ver), "checksum": checksum}
 
 
 ## 只在完整候选通过业务校验或两个文件均不存在时调用。只读恢复不修盘。
@@ -164,7 +165,11 @@ static func _checksum(data: Dictionary, version: int) -> String:
 
 
 static func _migrate(data: Dictionary, from_version: int) -> Dictionary:
-	# v1 是首版；以后先验证原版摘要，再逐版迁移、补默认值并做业务校验。
+	# 先验证原版摘要，再逐版迁移、补默认值并做业务校验。
+	if from_version == 1:
+		if not data.has("shelf"):
+			data["shelf"] = []
+		from_version = 2
 	return data if from_version == VERSION else {}
 
 

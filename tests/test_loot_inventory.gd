@@ -457,7 +457,7 @@ func _t_put_backpack_item_into_container() -> int:
 	return 0
 
 
-## 大厅仅保留两个网格（背包 / 仓库）必须使用同一格大小，否则拖拽时的视觉与手感不一致。
+## 大厅仓库页保留背包 / 仓库网格，货柜抽屉另有一块仓库网格；三者必须使用同一格大小。
 func _t_main_scene_grids_share_cell_size() -> int:
 	var scene: PackedScene = load("res://scenes/main.tscn") as PackedScene
 	if scene == null:
@@ -484,8 +484,8 @@ func _t_main_scene_grids_share_cell_size() -> int:
 			continue
 		cell_sizes.append(cell_size)
 		min_sizes.append(min_size)
-	if cell_sizes.size() != 2 or not sources.has("backpack") or not sources.has("stash") or sources.has("loot"):
-		return _fail("lobby should only have backpack and stash grids: %s" % str(sources))
+	if cell_sizes.size() != 3 or sources.count("backpack") != 1 or sources.count("stash") != 2 or sources.has("loot"):
+		return _fail("lobby should have backpack, warehouse stash and cabinet stash grids: %s" % str(sources))
 	for i: int in range(cell_sizes.size()):
 		if cell_sizes[i] != 48:
 			return _fail("grid %d should use cell_size 48 to match the backpack, got %d" % [i, cell_sizes[i]])
