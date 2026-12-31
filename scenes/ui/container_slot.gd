@@ -53,7 +53,7 @@ func refresh_static() -> void:
 		_name_label.text = String(container.get("name", tier))
 	else:
 		_name_label.text = display_name
-	_name_label.add_theme_color_override("font_color", LootCatalog.tier_color(tier))
+	_name_label.add_theme_color_override("font_color", ItemDraw.tier_ink(tier))
 	if _icon != null:
 		_icon.texture = icon
 		_icon.visible = icon != null

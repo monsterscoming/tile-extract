@@ -12,6 +12,19 @@ var _body: Control
 var _task_buttons := {}
 var _category_buttons := {}
 
+## 驻地工坊呈现层等级四阶：只映射视觉，不改 OperationsCatalog.rank_color
+## （它被测试与物品品质/Notion 同步契约锁死为绿/蓝/紫/金阶）。
+const WORKSHOP_RANK_INK := [
+	PixelUI.ENAMEL_TIN,    # 绿阶 → 锡光
+	PixelUI.ENAMEL_RAIN,   # 蓝阶 → 雨光
+	PixelUI.ENAMEL_AMBER,  # 紫阶 → 琥珀
+	PixelUI.ENAMEL_PAPER,  # 金阶 → 灯纸
+]
+
+
+static func _workshop_rank_ink(level: int) -> Color:
+	return WORKSHOP_RANK_INK[clampi(level - 1, 0, WORKSHOP_RANK_INK.size() - 1)]
+
 
 func set_state(base: OperationsModel) -> void:
 	_base = base
@@ -74,17 +87,39 @@ func _panel(rect: Rect2) -> Panel:
 	return panel
 
 
+## 委托板搪瓷框：1px 折边暗线，选中时左侧 3px 琥珀压印；悬停/按下分色，整数像素。
+static func _enamel_box(selected: bool, hover: bool, pressed: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = PixelUI.with_alpha(PixelUI.ENAMEL_AMBER, 0.16 if pressed else (0.08 if hover else 0.0))
+	s.border_color = PixelUI.ENAMEL_AMBER if selected else PixelUI.ENAMEL_EDGE
+	s.set_border_width_all(1)
+	if selected:
+		s.border_width_left = 3
+	return s
+
+
+func _style_category_button(btn: Button, selected: bool) -> void:
+	btn.add_theme_stylebox_override("normal", _enamel_box(selected, false, false))
+	btn.add_theme_stylebox_override("hover", _enamel_box(selected, true, false))
+	btn.add_theme_stylebox_override("pressed", _enamel_box(selected, true, true))
+	if selected:
+		btn.add_theme_color_override("font_color", PixelUI.ENAMEL_AMBER)
+		btn.add_theme_color_override("font_hover_color", PixelUI.ENAMEL_AMBER)
+		btn.add_theme_color_override("font_pressed_color", PixelUI.ENAMEL_PAPER)
+
+
 func _tasks() -> void:
 	_label(_body, "委托板", Rect2(32, 100, 300, 45), 30)
 	var categories := ["主线", "支线", "委托"]
 	for i: int in range(categories.size()):
 		var kind: String = categories[i]
 		var cat_btn := _button(_body, kind, Rect2(32 + i * 128, 160, 116, 40),
-			_choose_category.bind(kind), kind == _category)
+			_choose_category.bind(kind))
+		_style_category_button(cat_btn, kind == _category)
 		_category_buttons[kind] = cat_btn
 	var tasks := QuestLibrary.all_tasks()
 	_label(_body, "完成记录  %02d / %02d" % [_base.claimed.size(), tasks.size()],
-		Rect2(1000, 164, 245, 30), 14, PixelUI.TEXT_SUB)
+		Rect2(1000, 164, 245, 30), 13, PixelUI.TEXT_MUTE)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(32, 222)
 	scroll.size = Vector2(396, 428)
@@ -103,28 +138,19 @@ func _tasks() -> void:
 		card.custom_minimum_size = Vector2(378, 116)
 		stack.add_child(card)
 		_label(card, "%s  /  %s" % [task.department, _base.status(id)],
-			Rect2(18, 12, 340, 24), 13, PixelUI.TEXT_SUB)
-		var caption := _label(card, task.title, Rect2(18, 39, 342, 32), 23)
+			Rect2(18, 12, 340, 24), 13, PixelUI.TEXT_MUTE)
+		var caption := _label(card, task.title, Rect2(18, 39, 342, 32), 22)
 		caption.max_lines_visible = 1
 		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_label(card, "%d 信用    /    %d / %d" % [task.reward,
-			_base.progress.get(id, 0), task.target], Rect2(18, 78, 340, 24), 14,
-			PixelUI.GOLD)
+			_base.progress.get(id, 0), task.target], Rect2(18, 78, 340, 24), 15,
+			PixelUI.ENAMEL_AMBER)
 		var hit := _button(card, "", Rect2(0, 0, 378, 116), _choose_task.bind(id))
 		hit.tooltip_text = task.objective
 		var selected := id == _selected
-		var normal := StyleBoxFlat.new()
-		normal.bg_color = Color(0, 0, 0, 0)
-		normal.border_color = PixelUI.GOLD_HI if selected else PixelUI.GOLD_DEEP
-		normal.set_border_width_all(1)
-		normal.border_width_left = 3 if selected else 1
-		hit.add_theme_stylebox_override("normal", normal)
-		var hover: StyleBoxFlat = normal.duplicate()
-		hover.bg_color = Color(1, 0.922, 0.627, 0.07)
-		hit.add_theme_stylebox_override("hover", hover)
-		var pressed: StyleBoxFlat = hover.duplicate()
-		pressed.bg_color = Color(1, 0.922, 0.627, 0.14)
-		hit.add_theme_stylebox_override("pressed", pressed)
+		hit.add_theme_stylebox_override("normal", _enamel_box(selected, false, false))
+		hit.add_theme_stylebox_override("hover", _enamel_box(selected, true, false))
+		hit.add_theme_stylebox_override("pressed", _enamel_box(selected, true, true))
 		_task_buttons[id] = hit
 		if selected:
 			scroll.ensure_control_visible.call_deferred(hit)
@@ -134,13 +160,13 @@ func _tasks() -> void:
 		return
 	var detail := _panel(Rect2(434, 222, 814, 428))
 	_label(detail, "%s  /  %s档案" % [def.department, def.kind],
-		Rect2(32, 24, 500, 28), 14, PixelUI.GOLD_HI)
-	var heading := _label(detail, def.title, Rect2(32, 66, 720, 48), 30)
+		Rect2(32, 24, 500, 28), 13, PixelUI.ENAMEL_PAPER)
+	var heading := _label(detail, def.title, Rect2(32, 66, 720, 48), 22)
 	heading.max_lines_visible = 1
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heading.tooltip_text = def.title
 	heading.mouse_filter = Control.MOUSE_FILTER_PASS
-	var story := _label(detail, def.brief, Rect2(32, 124, 728, 74), 17, PixelUI.TEXT_SUB)
+	var story := _label(detail, def.brief, Rect2(32, 124, 728, 74), 15, PixelUI.TEXT_SUB)
 	story.max_lines_visible = 3
 	story.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	story.tooltip_text = def.brief
@@ -153,7 +179,7 @@ func _tasks() -> void:
 			if prior not in _base.claimed:
 				missing.append(str(OperationsCatalog.task(prior).get("title", "缺失的工作票")))
 		objective = "尚需交差：" + "、".join(missing)
-	var goal := _label(detail, objective, Rect2(32, 204, 730, 50), 17)
+	var goal := _label(detail, objective, Rect2(32, 204, 730, 50), 15)
 	goal.max_lines_visible = 2
 	goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	goal.tooltip_text = objective
@@ -166,9 +192,9 @@ func _tasks() -> void:
 	progress.value = int(_base.progress.get(_selected, 0))
 	detail.add_child(progress)
 	_label(detail, "%d / %d" % [progress.value, def.target], Rect2(660, 247, 110, 30),
-		17, PixelUI.GOLD_HI)
+		15, PixelUI.ENAMEL_PAPER)
 	_label(detail, "报酬  %d 信用" % def.reward,
-		Rect2(32, 316, 360, 34), 17, PixelUI.GOLD)
+		Rect2(32, 316, 360, 34), 15, PixelUI.ENAMEL_AMBER)
 	var action := ""
 	var button_text := status
 	match status:
@@ -194,7 +220,7 @@ func _tasks() -> void:
 		if String(def.get("kind", "")) == "主线" and status == "可接取":
 			button.tooltip_text = "主线工作由大厅电话来电派活；也可按 C 在通讯录里联系马站长主动询问。"
 	if _base.tracked == _selected:
-		_label(detail, "正在追踪", Rect2(600, 24, 180, 28), 14, PixelUI.GOLD_HI)
+		_label(detail, "正在追踪", Rect2(600, 24, 180, 28), 13, PixelUI.ENAMEL_PAPER)
 
 
 func focus_task(id: String) -> void:
@@ -236,7 +262,11 @@ func _facilities() -> void:
 		var id: String = def.id
 		var level := int(_base.levels[id])
 		var card := _panel(Rect2(32 + i * 308, 211, 292, 439))
-		_label(card, def.code, Rect2(20, 16, 252, 24), 12, PixelUI.TEXT_SUB)
+		# 1993 矿区不用 STORAGE 等现代英文代号；改用中文名 + 右上角铜印序号。
+		# 不动 OperationsCatalog.FACILITIES 的 code 字段（Notion 数值表同步的可编辑列）。
+		_label(card, def.title, Rect2(20, 16, 160, 24), 12, PixelUI.TEXT_SUB)
+		var serial := _label(card, "%02d" % (i + 1), Rect2(232, 14, 40, 24), 14, PixelUI.ENAMEL_COPPER)
+		serial.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var diagram := FacilitySchematic.new()
 		diagram.kind = i
 		diagram.level = level
@@ -244,22 +274,26 @@ func _facilities() -> void:
 		diagram.size = Vector2(244, 112)
 		diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(diagram)
-		_label(card, def.title, Rect2(20, 182, 160, 34), 26)
-		# 等级用颜色等级表示（绿阶 / 蓝阶 / 紫阶 / 金阶），不用 LV.01–04 数字
-		_label(card, OperationsCatalog.rank_name(level), Rect2(186, 184, 86, 32), 20,
-			OperationsCatalog.rank_color(level))
+		_label(card, def.title, Rect2(20, 182, 160, 34), 22)
+		# 等级文字保持「绿阶/蓝阶/紫阶/金阶」（测试与 Notion 契约），字色走搪瓷呈现层四阶。
+		var rank := _label(card, OperationsCatalog.rank_name(level), Rect2(182, 188, 90, 26), 14,
+			_workshop_rank_ink(level))
+		rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_label(card, OperationsCatalog.effect(id, level), Rect2(20, 240, 252, 26),
-			16, PixelUI.GOLD_HI)
+			15, PixelUI.ENAMEL_PAPER)
 		var full := level >= OperationsCatalog.MAX_LEVEL
 		_label(card, "已达上限" if full else "下一阶 %s：%s" % [OperationsCatalog.rank_name(level + 1), OperationsCatalog.effect(id, level + 1)],
-			Rect2(20, 276, 252, 48), 14, PixelUI.TEXT_SUB)
+			Rect2(20, 276, 252, 48), 13, PixelUI.TEXT_SUB)
 		var cost := _base.upgrade_cost(id)
 		var available := not full and _base.credits >= cost
 		var text := "已满级" if full else "升级设施    %d 信用" % cost
 		if not full and not available:
 			text = "信用不足    %d / %d" % [_base.credits, cost]
+		# 四张卡同屏全部用普通搪瓷按钮，避免四个 Action 橙块并列抢焦点。
 		var button := _button(card, text, Rect2(20, 378, 252, 44),
-			action_requested.emit.bind("upgrade", id), available)
+			action_requested.emit.bind("upgrade", id))
+		if available:
+			button.add_theme_color_override("font_color", PixelUI.ENAMEL_AMBER)
 		button.disabled = not available
 		if button.disabled:
 			button.tooltip_text = "设施已满级" if full else "信用不足：需要 %d，当前 %d" % [cost, _base.credits]
@@ -269,30 +303,44 @@ class FacilitySchematic extends Control:
 	var kind := 0
 	var level := 1
 
+	## 搪瓷铭牌浮雕框：1px 暗面外沿 + 1px 锡光内沿 + 左上 1px 灯纸高光，全整数像素。
+	func _frame(r: Rect2, base: Color = PixelUI.ENAMEL_TIN) -> void:
+		draw_rect(r, PixelUI.ENAMEL_EDGE, false, 1)
+		draw_rect(r.grow(-1), base, false, 1)
+		draw_rect(Rect2(r.position, Vector2(r.size.x - 1.0, 1.0)), PixelUI.ENAMEL_PAPER)
+		draw_rect(Rect2(r.position, Vector2(1.0, r.size.y - 1.0)), PixelUI.ENAMEL_PAPER)
+
 	func _draw() -> void:
-		var ink: Color = PixelUI.CYAN_HI
+		var ink: Color = PixelUI.ENAMEL_TIN
 		var cx: float = size.x * 0.5
-		draw_rect(Rect2(Vector2.ZERO, size), PixelUI.DARKER)
-		for x: int in range(0, int(size.x), 16):
-			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.51, 0.36, 0.16, 0.22))
-		for y: int in range(0, int(size.y), 16):
-			draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.51, 0.36, 0.16, 0.22))
+		draw_rect(Rect2(Vector2.ZERO, size), PixelUI.ENAMEL_DEEP)
+		# 16px 间距 1×1 点阵：替代终端蓝图的实线网格。
+		var grid_ink := PixelUI.with_alpha(PixelUI.ENAMEL_EDGE, 0.20)
+		for x: int in range(8, int(size.x), 16):
+			for y: int in range(8, int(size.y), 16):
+				draw_rect(Rect2(x, y, 1, 1), grid_ink)
 		match kind:
 			0:
 				for x: int in range(3):
 					for y: int in range(2):
 						var r := Rect2(cx - 67 + x * 46, 22 + y * 32, 38, 26)
-						draw_rect(r, ink, false, 1.5)
-						draw_line(r.position + Vector2(12, 6), r.position + Vector2(26, 6), ink)
+						_frame(r)
+						draw_rect(Rect2(r.position + Vector2(12, 6), Vector2(14, 1)), ink)
 			1:
-				draw_line(Vector2(cx - 60, 54), Vector2(cx + 64, 54), ink, 5)
+				var bar := Rect2(cx - 60, 52, 124, 4)
+				draw_rect(bar, ink)
+				draw_rect(Rect2(bar.position, Vector2(bar.size.x, 1)), PixelUI.ENAMEL_PAPER)
+				draw_rect(Rect2(bar.position.x, bar.position.y + 3.0, bar.size.x, 1), PixelUI.ENAMEL_EDGE)
 				for x: int in [cx - 60, cx - 46, cx + 48, cx + 62]:
-					draw_rect(Rect2(x, 30, 8, 48), ink, false, 2)
+					_frame(Rect2(x, 30, 8, 48))
 			2:
-				draw_rect(Rect2(cx - 48, 26, 100, 56), ink, false, 2)
-				draw_rect(Rect2(cx + 52, 43, 8, 22), ink)
+				_frame(Rect2(cx - 48, 26, 100, 56))
+				var plug := Rect2(cx + 52, 43, 8, 22)
+				draw_rect(plug, ink)
+				draw_rect(Rect2(plug.position, Vector2(plug.size.x, 1)), PixelUI.ENAMEL_PAPER)
 				for j: int in range(level):
-					draw_rect(Rect2(cx - 40 + j * 22, 34, 16, 40), OperationsCatalog.rank_color(j + 1))
+					PixelUI.bevel_fill(self, Vector2.ZERO, 1.0, int(cx - 40 + j * 22), 34, 16, 40,
+						PixelUI.ENAMEL_GLINT, PixelUI.ENAMEL_RAIN, PixelUI.ENAMEL_EDGE, PixelUI.ENAMEL_GLINT)
 			3:
 				# 保险库：按当前规格画出 1×2 / 2×2 / 2×3 / 3×3 的安全箱格阵
 				var sz: Vector2i = VaultCatalog.size_of(level)
@@ -304,8 +352,11 @@ class FacilitySchematic extends Control:
 				var oy: float = 28.0 + (56.0 - total_h) * 0.5
 				for yy: int in range(sz.y):
 					for xx: int in range(sz.x):
-						draw_rect(Rect2(ox + xx * (cell + gap), oy + yy * (cell + gap), cell, cell), ink, false, 1.5)
-		# 底部等级条：四档用颜色等级上色（绿→蓝→紫→金），未达到的档位留空槽
+						_frame(Rect2(ox + xx * (cell + gap), oy + yy * (cell + gap), cell, cell))
+		# 底部等级条：呈现层搪瓷四阶，未达到的档位留空槽
 		for j: int in range(OperationsCatalog.MAX_LEVEL):
-			var pip: Color = OperationsCatalog.rank_color(j + 1) if j < level else PixelUI.SOCKET
+			var pip: Color = OperationsPanel._workshop_rank_ink(j + 1) if j < level else PixelUI.SOCKET
 			draw_rect(Rect2(12 + j * 13, 92, 8, 4), pip)
+		# 左上角 8×8 朱砂方印：与大厅物件角标同一语法
+		draw_rect(Rect2(12, 10, 8, 8), PixelUI.ENAMEL_SEAL)
+		draw_rect(Rect2(12, 10, 2, 1), PixelUI.ENAMEL_PAPER)

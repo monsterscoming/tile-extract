@@ -26,6 +26,7 @@ var _grid: GridGridView
 var container_views: Array[GridGridView] = []
 var _container_scrolls: Array[ScrollContainer] = []
 var _deal_label: Label
+var _name_label: Label
 var _trade_ready := false
 var _offer: Dictionary = {}
 var _stock: Array[Dictionary] = []
@@ -43,17 +44,17 @@ var _refresh_time := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_label("云岭当铺", Rect2(32, 18, 240, 38), 28, Color("f1dfbc"))
+	_label("云岭当铺", Rect2(32, 18, 240, 38), 28, PixelUI.TEXT)
 	_label("一九九三  /  沈会计留下的柜台", Rect2(34, 57, 300, 24), 14)
-	_balance_label = _label("", Rect2(944, 22, 180, 28), 18, Color("f4cf8e"))
+	_balance_label = _label("", Rect2(944, 22, 180, 28), 18, PixelUI.ENAMEL_PAPER)
 	_hotspot("map", "出门行动", "M", Rect2(40, 110, 308, 214))
 	_hotspot("phone", "拿起电话", "C", Rect2(145, 338, 187, 132))
 	_hotspot("ledger", "翻开账本", "J", Rect2(875, 386, 222, 98))
 	_hotspot("photo", "旧合影", "", Rect2(946, 156, 143, 122))
 	_hotspot("workshop", "修缮工坊", "U", Rect2(1110, 118, 145, 228))
 	_hotspot("stash", "打开货柜", "B", Rect2(30, 505, 314, 168))
-	_hotspot("customer", "招呼客人", "V", Rect2(510, 176, 260, 282))
-	_phone_label = _label("", Rect2(80, 476, 310, 24), 13, Color("f2cd8d"))
+	_hotspot("customer", "招呼客人", "V", Rect2(516, 184, 248, 200))
+	_phone_label = _label("", Rect2(80, 476, 310, 24), 13, PixelUI.ENAMEL_PAPER)
 	_phone_label.name = "PhoneStatus"
 	_phone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_phone_label.hide()
@@ -62,10 +63,12 @@ func _ready() -> void:
 	_ledger_label.hide()
 	var tray := _make_grid("counter", CounterModel.TRAY_SIZE, 26)
 	tray.name = "TradeGrid"
-	tray.position = Vector2(457, 398)
+	tray.position = Vector2(457, 392)
 	add_child(tray)
-	_deal_label = _label("", Rect2(459, 464, 366, 24), 14, Color("f2cd8d"))
-	_deal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 名字与需求并排落在交易格下方的搪瓷铭牌上，不压台面木纹、不被交易格遮挡。
+	_name_label = _label("", Rect2(466, 464, 142, 24), 14, PixelUI.ENAMEL_PAPER)
+	_deal_label = _label("", Rect2(612, 464, 204, 24), 14, PixelUI.ENAMEL_AMBER)
+	_deal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_grid = _make_container("shelf", "", SHELF_RECT)
 	_grid.name = "ShelfGrid"
 	_grid.cell_size = SHELF_CELL
@@ -142,7 +145,7 @@ func _hotspot(id: String, caption: String, key: String, rect: Rect2) -> void:
 	add_child(button)
 
 
-func _label(value: String, rect: Rect2, font_size: int, color := Color("c7c3b4")) -> Label:
+func _label(value: String, rect: Rect2, font_size: int, color := PixelUI.TEXT_SUB) -> Label:
 	var label := Label.new()
 	label.position = rect.position
 	label.size = rect.size
@@ -150,7 +153,7 @@ func _label(value: String, rect: Rect2, font_size: int, color := Color("c7c3b4")
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color("111b1e"))
+	label.add_theme_color_override("font_shadow_color", PixelUI.ENAMEL_DEEP)
 	label.add_theme_constant_override("shadow_offset_x", 1)
 	label.add_theme_constant_override("shadow_offset_y", 2)
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -186,9 +189,11 @@ func set_customer(offer: Dictionary) -> void:
 	var changed: bool = offer.get("token", "") != _offer.get("token", "")
 	_offer = offer
 	_deal_label.text = ""
+	_name_label.text = ""
 	var displayed_offer := _speaking_offer if _customer_open else offer
 	if not displayed_offer.is_empty():
 		var action := "带来" if displayed_offer.get("kind", "buy") == "sell" else "求购"
+		_name_label.text = String(displayed_offer.get("name", ""))
 		_deal_label.text = "%s %s ×1   ·   %d" % [
 			action, LootCatalog.item_def(displayed_offer.item).name, displayed_offer.price]
 	var spot := hotspots.customer as ShopHotspot
@@ -364,9 +369,15 @@ func _draw() -> void:
 		var x := 444.0 + fmod(float(i * 89), 388.0)
 		var y := 164.0 + fmod(float(i * 31) + _rain_time * 92.0, 218.0)
 		draw_line(Vector2(x, y), Vector2(x - 2, minf(390, y + 9)),
-			Color(0.65, 0.8, 0.86, 0.14), 1)
+			PixelUI.with_alpha(PixelUI.ENAMEL_RAIN, 0.14), 1)
 	_draw_customer()
-	draw_rect(Rect2(0, 0, size.x, 85), Color(0.02, 0.04, 0.05, 0.36))
+	if not customer_portrait().is_empty():
+		# 来客名字与需求铭牌：黑铁蓝灰底 + 1px 折边 + 左上灯纸高光，与大厅窗框同源。
+		var plate := Rect2(457, 460, 366, 30)
+		draw_rect(plate, PixelUI.with_alpha(PixelUI.ENAMEL_DEEP, 0.88))
+		draw_rect(plate, PixelUI.ENAMEL_EDGE, false, 1)
+		draw_rect(Rect2(plate.position, Vector2(plate.size.x - 1.0, 1.0)), PixelUI.ENAMEL_PAPER)
+	draw_rect(Rect2(0, 0, size.x, 85), PixelUI.with_alpha(PixelUI.DIM, 0.36))
 
 
 ## 临时像素半身像：用不同发型、帽子、衣色辨认来客，后续可替换正式画像。

@@ -1,9 +1,9 @@
 class_name PhoneLayer
 extends Control
-## 2077 风格左侧通讯界面（纯视图，不写任何 Model）：
-## - 整块面板从屏幕左外侧滑入（PANEL_W 宽、切角深黑半透明、荧光黄 + 青色遥测 + 动态声纹波形）；
+## 云岭 1993 话务台左侧通讯界面（纯视图，不写任何 Model）：
+## - 整块面板从屏幕左外侧滑入（PANEL_W 宽、切角黑铁蓝灰、琥珀信号灯 + 雨光遥测 + 动态声纹波形）；
 ## - ringing：左侧响铃卡（接听 / 暂时忽略，来电台词文字展开），局内不挡移动；
-## - active：全息文字信道（头像扫描 + 联系频段 + 信任条 + 历史对话流 + 最新一句打字机展开）+ 分支选项；
+## - active：话务文字信道（头像扫描 + 联系频段 + 信任条 + 历史对话流 + 最新一句打字机展开）+ 分支选项；
 ## - directory：通讯录（回拨未接/未办结通讯、兑现承诺）；
 ## 只通过信号 answer_requested / option_chosen / contact_chosen / close_requested 把意图抛给场景。
 
@@ -20,19 +20,19 @@ const LOCK_TIME := 0.12
 ## 打字机速度（字/秒），约 0.018 秒/字。
 const TYPE_CHARS_PER_SEC := 56.0
 
-## 九十年代话务台配色：暖琥珀信号灯 + 低饱和 CRT 磷光青绿 + 深墨绿底（保留 2077 左滑构图）
-const YELLOW := Color(0.96, 0.80, 0.30)
-const CYAN := Color(0.44, 0.86, 0.70)
-const BG_DARK := Color(0.024, 0.048, 0.042, 0.95)
-const TEXT_MAIN := Color(0.92, 0.96, 0.97)
+## 云岭搪瓷话务台配色：琥珀信号灯 + 雨光信息色 + 黑铁蓝灰底（沿用左滑切角构图）
+const YELLOW := PixelUI.ENAMEL_AMBER
+const CYAN := PixelUI.ENAMEL_RAIN
+const BG_DARK := Color(0.031, 0.059, 0.090, 0.95)  # PixelUI.DIM @ 95%，常量表达式不能用函数调用
+const TEXT_MAIN := PixelUI.TEXT
 
 const TONE_COLORS := {
-	PhoneCatalog.TONE_SUPPLY: Color(1.0, 0.88, 0.24),
-	PhoneCatalog.TONE_WORDS: Color(0.36, 0.92, 0.98),
-	PhoneCatalog.TONE_RELAY: Color(0.80, 0.60, 1.0),
-	PhoneCatalog.TONE_PAY: Color(1.0, 0.74, 0.32),
-	PhoneCatalog.TONE_DANGER: Color(1.0, 0.38, 0.42),
-	PhoneCatalog.TONE_NORMAL: Color(0.88, 0.93, 0.95),
+	PhoneCatalog.TONE_SUPPLY: PixelUI.ENAMEL_AMBER,
+	PhoneCatalog.TONE_WORDS: PixelUI.ENAMEL_RAIN,
+	PhoneCatalog.TONE_RELAY: PixelUI.ENAMEL_DAWN,
+	PhoneCatalog.TONE_PAY: PixelUI.ENAMEL_PAPER,
+	PhoneCatalog.TONE_DANGER: PixelUI.ENAMEL_SEAL,
+	PhoneCatalog.TONE_NORMAL: PixelUI.TEXT,
 }
 
 @onready var slide_panel: Control = %PhoneSlide
@@ -109,24 +109,24 @@ func _apply_styles() -> void:
 	role_label.add_theme_font_size_override("font_size", 13)
 	role_label.add_theme_color_override("font_color", CYAN)
 	freq_label.add_theme_font_size_override("font_size", 12)
-	freq_label.add_theme_color_override("font_color", Color(0.52, 0.74, 0.80))
+	freq_label.add_theme_color_override("font_color", PixelUI.TEXT_SUB)
 	trust_label.add_theme_font_size_override("font_size", 12)
 	trust_label.add_theme_color_override("font_color", YELLOW)
 	badges_label.add_theme_font_size_override("font_size", 12)
-	badges_label.add_theme_color_override("font_color", Color(0.66, 0.88, 0.92))
+	badges_label.add_theme_color_override("font_color", PixelUI.ENAMEL_RAIN)
 	hint_label.add_theme_font_size_override("font_size", 12)
-	hint_label.add_theme_color_override("font_color", Color(0.62, 0.76, 0.80))
+	hint_label.add_theme_color_override("font_color", PixelUI.TEXT_MUTE)
 
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.08, 0.16, 0.20, 0.95)
+	bar_bg.bg_color = PixelUI.with_alpha(PixelUI.ENAMEL_DEEP, 0.95)
 	bar_bg.content_margin_top = 1.0
 	bar_bg.content_margin_bottom = 1.0
 	trust_bar.add_theme_stylebox_override("background", bar_bg)
 	_update_trust_bar_style()
 
 	var log_style := StyleBoxFlat.new()
-	log_style.bg_color = Color(0.015, 0.035, 0.052, 0.88)
-	log_style.border_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.32)
+	log_style.bg_color = PixelUI.with_alpha(PixelUI.DIM, 0.88)
+	log_style.border_color = PixelUI.with_alpha(PixelUI.ENAMEL_EDGE, 0.60)
 	log_style.border_width_left = 2
 	log_style.border_width_top = 1
 	log_style.border_width_right = 1
@@ -138,10 +138,10 @@ func _apply_styles() -> void:
 	log_text.add_theme_font_size_override("italics_font_size", 14)
 
 	close_btn.add_theme_font_size_override("font_size", 12)
-	close_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.48))
-	close_btn.add_theme_stylebox_override("normal", _flat_box(Color(0.12, 0.04, 0.07, 0.85), Color(1.0, 0.3, 0.38, 0.6), 1, 8.0, 5.0))
-	close_btn.add_theme_stylebox_override("hover", _flat_box(Color(0.30, 0.06, 0.12, 0.92), Color(1.0, 0.3, 0.38, 0.95), 1, 8.0, 5.0))
-	close_btn.add_theme_stylebox_override("pressed", _flat_box(Color(0.38, 0.08, 0.14, 1.0), YELLOW, 1, 8.0, 5.0))
+	close_btn.add_theme_color_override("font_color", PixelUI.ENAMEL_SEAL)
+	close_btn.add_theme_stylebox_override("normal", _flat_box(PixelUI.with_alpha(PixelUI.ENAMEL_DEEP, 0.85), PixelUI.with_alpha(PixelUI.ENAMEL_SEAL, 0.6), 1, 8.0, 5.0))
+	close_btn.add_theme_stylebox_override("hover", _flat_box(PixelUI.with_alpha(PixelUI.ENAMEL_RUST, 0.92), PixelUI.ENAMEL_SEAL, 1, 8.0, 5.0))
+	close_btn.add_theme_stylebox_override("pressed", _flat_box(PixelUI.ENAMEL_RUST, PixelUI.ENAMEL_PAPER, 1, 8.0, 5.0))
 	close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(func() -> void: close_requested.emit())
@@ -937,8 +937,8 @@ func _refresh_highlight() -> void:
 
 func _opt_style(col: Color, active: bool, disabled: bool) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(col.r, col.g, col.b, 0.16 if active else 0.06) if not disabled else Color(0.02, 0.03, 0.04, 0.55)
-	s.border_color = Color(col.r, col.g, col.b, 0.9 if active else 0.24) if not disabled else Color(0.4, 0.45, 0.5, 0.15)
+	s.bg_color = Color(col.r, col.g, col.b, 0.16 if active else 0.06) if not disabled else PixelUI.with_alpha(PixelUI.DIM, 0.55)
+	s.border_color = Color(col.r, col.g, col.b, 0.9 if active else 0.24) if not disabled else PixelUI.with_alpha(PixelUI.ENAMEL_EDGE, 0.15)
 	s.border_width_left = 4 if active else 2
 	s.border_width_top = 1 if active else 0
 	s.border_width_bottom = 1 if active else 0

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TileExtract 画幅与像素倍率规格调研报告</title>
+<style>
+  :root{
+    --bg:#f6f5f1; --paper:#fffdf8; --ink:#111b21; --sub:#465366; --line:#d7d3c8;
+    --amber:#c37a34; --amber-soft:#f6e6cf; --teal:#2f6572; --teal-soft:#e4eff1;
+    --red:#a34834; --red-soft:#f7e6e1; --ok:#3d6b4f; --ok-soft:#e5f0e8;
+    --code:#f0ede4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:14px;line-height:1.7}
+  .wrap{max-width:1120px;margin:0 auto;padding:36px 28px 80px}
+  header{border-bottom:3px solid var(--ink);padding-bottom:20px;margin-bottom:28px}
+  .kicker{font-size:12px;letter-spacing:.12em;color:var(--amber);font-weight:700;text-transform:uppercase}
+  h1{font-size:30px;margin:8px 0 10px;line-height:1.3}
+  h2{font-size:20px;margin:38px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+  h3{font-size:15px;margin:22px 0 10px}
+  p{margin:8px 0}
+  .meta{font-size:12px;color:var(--sub)}
+  .lead{background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--amber);padding:18px 22px;margin:18px 0 26px;font-size:15px}
+  .lead strong{color:var(--red)}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}
+  .card{background:var(--paper);border:1px solid var(--line);padding:16px 18px}
+  .card .num{font-size:26px;font-weight:700;color:var(--teal);line-height:1.2}
+  .card .lbl{font-size:12px;color:var(--sub);margin-top:6px}
+  table{width:100%;border-collapse:collapse;background:var(--paper);font-size:13px;margin:12px 0 18px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#eae6da;font-weight:700;white-space:nowrap}
+  tr:nth-child(even) td{background:#fbfaf6}
+  code{background:var(--code);padding:1px 5px;font-family:Consolas,"Courier New",monospace;font-size:12px}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border:1px solid currentColor;font-weight:700;white-space:nowrap}
+  .L1{color:var(--ok);background:var(--ok-soft)}
+  .L2{color:var(--teal);background:var(--teal-soft)}
+  .L3{color:var(--amber);background:var(--amber-soft)}
+  .warn{color:var(--red);background:var(--red-soft)}
+  .box{background:var(--paper);border:1px solid var(--line);padding:14px 18px;margin:14px 0}
+  .box.amber{border-left:4px solid var(--amber)}
+  .box.red{border-left:4px solid var(--red)}
+  .box.teal{border-left:4px solid var(--teal)}
+  a{color:var(--teal);text-decoration:none;border-bottom:1px dotted var(--teal)}
+  a:hover{background:var(--teal-soft)}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .chart{background:var(--paper);border:1px solid var(--line);padding:18px 20px;margin:16px 0}
+  .chart .cap{font-size:12px;color:var(--sub);margin-top:8px}
+  .bar-row{display:grid;grid-template-columns:170px 1fr 150px;gap:10px;align-items:center;margin:7px 0;font-size:12px}
+  .bar-track{background:#ece9df;height:18px;position:relative}
+  .bar{height:18px;background:var(--teal)}
+  .bar.hi{background:var(--amber)}
+  .bar.me{background:var(--red)}
+  .small{font-size:12px;color:var(--sub)}
+  .src{font-size:11px;word-break:break-all}
+  footer{margin-top:44px;border-top:1px solid var(--line);padding-top:16px;font-size:12px;color:var(--sub)}
+  @media(max-width:760px){.cards{grid-template-columns:1fr}.bar-row{grid-template-columns:120px 1fr 100px}table{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">TileExtract · UI 规格取证报告</div>
+  <h1>到底该用多大尺寸？<br>画幅、像素密度与同类产品对照研究</h1>
+  <div class="meta">研究日期：2026-12-31 ｜ 对象：Godot 4.7 · 1993 云岭当铺（大厅基准）· 32×32 像素 × 三消搜打撤 ｜ 证据分级：L1 官方/一手 · L2 权威媒体/文档 · L3 社区/自媒体</div>
+</header>
+
+<div class="box amber" style="border-left:4px solid var(--red);margin-bottom:16px">
+  <strong>规格已更新（2026-12-31 用户拍板）：</strong>本文是取证依据；最终规范以 <a href="ui_consistency_audit.md">ui_consistency_audit.md §1.6</a> 为准——内部像素世界层锁 <strong>640×360 / 32×32 单格</strong>，高清 UI 层 <strong>1280×720</strong>，像素字仅承担主要内容。本文 §6 方案 A 的「单视口等效 640×360」结论已被升级为双层 SubViewport 实现，等效像素密度与换算表不变。
+</div>
+
+<div class="lead">
+  <strong>核心答案：保持 1280×720 作为 UI 设计画布与逻辑视口，不要改小；把「等效像素画布」锁定在 640×360（32×32 源图块 ×2 显示 = 64 px/格）。</strong>
+  这不是折中，而是与同类产品验证后的最优解：优秀像素游戏的共性不是「画幅越小越好」，而是<strong>像素世界层与文字 UI 层解耦</strong>。本项目当前默认值恰好落在 Godot 官方推荐的 640×360 像素基准上，单屏 20×11.25 格，能完整容纳 16×10 房间并保留中文可读性。真正需要修的不是画幅，而是 1080p 下 1.5× 非整数缩放的线宽风险，以及正文 15px 略偏小的字号阶梯。
+</div>
+
+<div class="cards">
+  <div class="card"><div class="num">640×360</div><div class="lbl">本项目当前等效像素画布（32×32 ×2 = 64 px/格），与 Godot 官方像素风推荐基准一致 [L1]</div></div>
+  <div class="card"><div class="num">320×180 ~ 640×360</div><div class="lbl">同类优秀像素游戏的世界层原生分辨率集中区间 [L1/L2]</div></div>
+  <div class="card"><div class="num">49.92%</div><div class="lbl">2026-11 Steam 主显示器为 1920×1080，决定交付端缩放基线 [L2 转述 Valve 官方]</div></div>
+</div>
+
+<h2>1. 研究框架</h2>
+<table>
+<tr><th style="width:110px">维度</th><th>界定</th></tr>
+<tr><td>目标</td><td>回答「当前 1280×720 是否偏大、是否应参照《潜水员戴夫》等同类产品改小」，给出可落地的画幅 / 像素倍率 / 字号规格。</td></tr>
+<tr><td>关键要点</td><td>① 同类优秀产品的真实原生像素分辨率与 UI 策略；② 32×32 图块与各画布的几何关系；③ 中文可读性与平台基线（1080p / Steam Deck / 720p）；④ Godot 4 官方缩放机制；⑤ 本项目改动成本与风险。</td></tr>
+<tr><td>隐含需求</td><td>以「云岭当铺大厅」为唯一视觉基准；不破坏已确认的 15 张 9-slice 与 16 色板；保留 1993 云岭大量中文对白与电话/对话交互；PC 为主、兼顾 Steam Deck。</td></tr>
+<tr><td>边界</td><td>不重做美术主源、不改玩法数值、不模仿任何在售游戏的 UI 版式或素材；不涵盖 3D 渲染管线与序列帧动画打包。</td></tr>
+<tr><td>口径</td><td>「画幅 / 逻辑视口」= Godot <code>viewport_width/height</code> 与自绘 UI 坐标系；「等效像素画布」= 逻辑视口 ÷ 单格显示倍率 × 源图块像素，用来横向对标其他游戏的原生像素画布。二者不是同一个数字。</td></tr>
+</table>
+
+<h2>2. 同类优秀产品：一手规格对照</h2>
+<p>选取与本项目两类相关度最高的样本：<strong>网格战斗 / 像素动作</strong>（决定像素密度）与<strong>大厅经营 / 中文文本密集型</strong>（决定 UI 画布与字号）。</p>
+<table>
+<tr><th>产品</th><th>世界层原生像素画布</th><th>图块 / 精灵</th><th>UI 层策略</th><th>证据等级与来源</th></tr>
+<tr>
+  <td><strong>Celeste</strong></td>
+  <td><strong>320×180</strong>（16:9，放大至 1080p）</td>
+  <td>8×8 tile，主角不足 2 格高</td>
+  <td>菜单 / HUD 文字跑在 1920×1080 布局，与像素世界分离</td>
+  <td><span class="tag L2">L2</span> PCGamingWiki「Scaled from 320x180」；<span class="tag L3">L3</span> CelesteAndroid 源码移植文档（<code>Celeste.GameWidth=320, TargetWidth=1920</code>，菜单/文字保留 1920×1080 布局）；两源一致</td>
+</tr>
+<tr>
+  <td><strong>Animal Well</strong></td>
+  <td><strong>320×180</strong></td>
+  <td>低像素高密度</td>
+  <td>按视口自动关闭扫描线</td>
+  <td><span class="tag L1">L1</span> 开发者 Billy Basso 在 Steam 官方讨论区原话「The internal resolution is 320x180」</td>
+</tr>
+<tr>
+  <td><strong>Hyper Light Drifter</strong></td>
+  <td><strong>480×270</strong></td>
+  <td>中低像素、无描边剪影</td>
+  <td>受分辨率约束做设计取舍</td>
+  <td><span class="tag L1">L1</span> 开发者 Alx Preston 访谈原话「We were constrained by our resolution, 480x270」；<span class="tag L3">L3</span> GameMaker 社区复述一致</td>
+</tr>
+<tr>
+  <td><strong>Owlboy</strong></td>
+  <td><strong>640×360</strong>（一方称）</td>
+  <td>Hi-bit 高细节像素 + 高精绘背景</td>
+  <td>与绘景层复合</td>
+  <td><span class="tag L3">L3</span> 单源风格资料库，未找到开发者原始数字，按「一方称」处理</td>
+</tr>
+<tr>
+  <td><strong>潜水员戴夫</strong></td>
+  <td><strong>无官方统一像素画布数字</strong>；锁 16:9</td>
+  <td>角色 / 鱼 16×16–32×32 [L3]</td>
+  <td>2D 像素角色 + 3D 背景/海洋生物 + 独立可缩放 UI；总监明确说明混合动机是「纯 2D 像素水下不够有层次」</td>
+  <td><span class="tag L1">L1</span> Game Developer 对总监 Jaeho Hwang 访谈；<span class="tag L2">L2</span> PCGamingWiki「Pillarboxed 16:9」；<span class="tag L3">L3</span> 美术分析文（16×16–32×32 sprite）</td>
+</tr>
+<tr>
+  <td><strong>星露谷物语</strong></td>
+  <td>世界图块 <strong>Game1.tileSize = 64</strong>（源素材 16×16 ×4）</td>
+  <td>16×16 tile，16×32 角色</td>
+  <td>世界缩放 75%–200% 与 <strong>UI 缩放 75%–150% 完全独立</strong>，通过 <code>Game1.uiMode</code> 双模式切换</td>
+  <td><span class="tag L2">L2</span> 官方 Wiki《Modding:Modder Guide/Game Fundamentals》与中文版「常用方法」双源一致；1.5 更新日志确认 UI 独立缩放</td>
+</tr>
+<tr>
+  <td><strong>One Step From Eden</strong></td>
+  <td>未查到官方公布数字（<strong>待补充</strong>）</td>
+  <td>4×8 网格战斗（与《洛克人 EXE》3×6 同源）</td>
+  <td>像素战斗 + 卡片/UI 独立布局</td>
+  <td><span class="tag L1">L1</span> 官网 presskit 确认玩法与网格规格；<span class="tag L2">L2</span> 篝火营地确认 4×8 网格；分辨率数字证据不足，不纳入量化结论</td>
+</tr>
+<tr>
+  <td><strong>Chivalware（骑士盘骑士）</strong></td>
+  <td>未查到官方公布数字（<strong>待补充</strong>）</td>
+  <td>三消网格战场，Steam Deck Verified</td>
+  <td>像素复古街机</td>
+  <td><span class="tag L1">L1</span> Steam 商店页（app 3591900）与 Demo 页；本项目已有机制拆解 <code>docs/design/reference_chivalware_teardown.md</code>，但当时未做像素采样，分辨率留账</td>
+</tr>
+</table>
+
+<div class="box teal">
+  <strong>交叉验证后的规律（已查证）：</strong>像素动作/平台类把世界层压在 <strong>320×180 – 480×270</strong>，以换取「角色与物件大、颗粒明显」；而经营/文本密集型（潜水员戴夫、星露谷）与高细节像素 RPG（Owlboy）走 <strong>480×270 – 640×360 或更高 + UI 层独立缩放</strong>。两类样本的共同点不是画幅数字，而是<strong>「世界像素密度」与「文字 UI 分辨率」解耦</strong>。因此「参照戴夫把 1280×720 改小」这个动作，前提就不成立——戴夫从未公开一个低画幅像素画布，它的做法是分层混合。
+</div>
+
+<h2>3. 关键换算：把「画幅」与「像素粗细」拆开</h2>
+<p>对 32×32 源图块，单屏格数与等效像素画布存在确定性换算（Python 复算，见下表）。这解释了为什么单纯改 <code>viewport_width/height</code> 并不能让像素变粗。</p>
+
+<div class="chart">
+  <div style="font-weight:700;margin-bottom:10px">32×32 图块下：各等效像素画布的单屏可见格数（宽 × 高）</div>
+  <div class="bar-row"><span>320×180（Celeste）</span><div class="bar-track"><div class="bar" style="width:25%"></div></div><span>10.0 × 5.6 格</span></div>
+  <div class="bar-row"><span>427×240（zoom 3×）</span><div class="bar-track"><div class="bar" style="width:33.3%"></div></div><span>13.3 × 7.5 格</span></div>
+  <div class="bar-row"><span>480×270（HLD）</span><div class="bar-track"><div class="bar" style="width:37.5%"></div></div><span>15.0 × 8.4 格</span></div>
+  <div class="bar-row"><span><strong>640×360（本项目默认）</strong></span><div class="bar-track"><div class="bar me" style="width:50%"></div></div><span><strong>20.0 × 11.25 格</strong></span></div>
+  <div class="bar-row"><span>960×540（旧规划）</span><div class="bar-track"><div class="bar hi" style="width:75%"></div></div><span>30.0 × 16.9 格</span></div>
+  <div class="bar-row"><span>1280×720（zoom 1×）</span><div class="bar-track"><div class="bar hi" style="width:100%"></div></div><span>40.0 × 22.5 格</span></div>
+  <div class="cap">条形长度 = 单屏可见宽格数占 40 格的比例；本项目默认 64 px/格 ⇒ 1280/64 = 20 格，等效画布 = 640×360。</div>
+</div>
+
+<table>
+<tr><th>战场显示倍率</th><th>单格屏幕尺寸</th><th>等效像素画布</th><th>单屏格数</th><th>与项目盘面兼容性</th></tr>
+<tr><td>1×（<code>zoom=0</code>）</td><td>32 px</td><td>1280×720</td><td>40 × 22.5</td><td>过密，像素感弱；不建议做默认</td></tr>
+<tr><td><strong>2×（<code>zoom=1</code>，当前默认）</strong></td><td><strong>64 px</strong></td><td><strong>640×360</strong></td><td><strong>20 × 11.25</strong></td><td><strong>12×8 与 16×10 房间均可一屏呈现并留 HUD 空间</strong></td></tr>
+<tr><td>3×（<code>zoom=2</code>）</td><td>96 px</td><td>≈427×240</td><td>13.3 × 7.5</td><td>颗粒更粗，但 16×10 大房间放不下，需滚动或改房间上限</td></tr>
+</table>
+<p class="small">注：<code>scenes/ui/battle_board_view.gd:141-149</code> 中 <code>fit_board=true</code> 时实际格宽由 <code>base=32*(zoom+1)</code> 再按棋盘区域高度量化到 32 的倍数（<code>_fitted</code>），因此上表是标称基准值，具体格宽随容器高度略有变化；设置面板 <code>settings_panel.gd:146</code> 标称的 1×/2×/3× 与此一致。</p>
+
+<div class="box amber">
+  <strong>关键纠偏：</strong>若把根视口从 1280×720 改成 640×360，同时把所有绘制坐标除以 2，32×32 素材在屏幕上仍是放大 2 倍输出 ⇒ <strong>像素颗粒完全不变</strong>，但中文雅黑字号阶梯 13–35px 会同步减半为 6.5–17.5px，直接不可读。Godot 官方文档对此的表述是：视口越大所需美术素材分辨率越高，<em>除非你想在给定时间内显示更多游戏世界</em> [L1]。换句话说，改视口决定的是「一屏看多少内容」，不是「像素看起来多粗」。
+</div>
+
+<h2>4. 中文可读性与交付平台基线</h2>
+<table>
+<tr><th>约束</th><th>实证数据</th><th>对本项目的含义</th><th>证据</th></tr>
+<tr>
+  <td>字号下限</td>
+  <td>汉字 16px 下笔画密度高易糊成一团，24px 勉强可读，32px 开始清楚，48px 舒适；简中游戏本地化指南要求必须在 720p / 移动屏 / Steam Deck 实测小字号</td>
+  <td>现行最小提示 13px 与正文 15px 在 1080p 输出（1.5× → 实际 19.5 / 22.5px）下可读，在 960×540 档（0.75× → 9.75 / 11.25px）下会糊；<strong>不能降低字号</strong></td>
+  <td><span class="tag L3">L3</span> CSDN 字库图集实践；<span class="tag L3">L3</span> ChineseGameLoc 简中 UI 约束</td>
+</tr>
+<tr>
+  <td>桌面字号起点</td>
+  <td>以 1920×1080 设计画布、主要运行于 ≥1280×720：标题/重要提示 36–48、正文/按钮 24–28、辅助 20–24；换算到 1280×720 画布约为标题 24–32、正文 16–19、辅助 13–16</td>
+  <td>现行 <code>field_theme.tres</code> 字号阶梯 13–35：正文 15px 略低于 16–19 建议，Hero 35px 高于 24–32 建议；<strong>应微调阶梯而非改画布</strong></td>
+  <td><span class="tag L2">L2</span> TapTap 星火 2.0《UI 字号与可读性》</td>
+</tr>
+<tr>
+  <td>主流显示器</td>
+  <td>2026-11 Steam 硬件调查：1920×1080 占 49.92%，2560×1440 约 21.8%，4K 约 5%</td>
+  <td>1080p 是首要验收分辨率；1280×720 画布在 1080p 下的缩放系数 = <strong>1.5×（非整数）</strong></td>
+  <td><span class="tag L2">L2</span> IT之家 / 网易转载 Valve 2026-10、11 月数据（两月数字一致区间 49.9%–50.2%）</td>
+</tr>
+<tr>
+  <td>掌机基线</td>
+  <td>Steam Deck LCD / OLED 屏幕均为 1280×800（16:10）</td>
+  <td>16:9 画布在 1280×800 下 <code>expand</code> 会横向裁切或纵向留边；需按现有 audit 的三档（1280×720 / 960×540 / 1680×720）补一档 1280×800 核验</td>
+  <td><span class="tag L1">L1</span> Valve Steam Deck 官方技术规格页</td>
+</tr>
+</table>
+
+<h2>5. 本项目现状诊断</h2>
+<table>
+<tr><th>项</th><th>当前值</th><th>来源</th><th>评判</th></tr>
+<tr><td>逻辑视口</td><td>1280×720，全屏 <code>mode=3</code></td><td><code>project.godot:32-34</code></td><td><span class="tag L1">保留</span> 与中文 UI 字号阶梯匹配</td></tr>
+<tr><td>拉伸</td><td><code>canvas_items</code> + <code>expand</code>；未设 <code>stretch/scale_mode</code>（默认 fractional）</td><td><code>project.godot:35-36</code></td><td><span class="tag warn">风险</span> 见下方 1.5× 说明</td></tr>
+<tr><td>战场格倍率</td><td>默认 <code>zoom=1</code> ⇒ base 64 px/格</td><td><code>settings_model.gd:5</code>、<code>battle_board_view.gd:148</code></td><td><span class="tag L1">保留</span> 等效 640×360，落在大厅/经营类合理档</td></tr>
+<tr><td>大厅 UI 基准</td><td>1280×720 自绘柜台、工单、标题、对话黑边</td><td><code>pawnshop_view.gd:3</code>、<code>quest_sheet.gd:9</code>、<code>title_stage.gd:24</code>、<code>dialogue_layer.gd:9</code></td><td><span class="tag L1">保留</span> 与现行唯一权威审计一致</td></tr>
+<tr><td>字号阶梯</td><td>13 / 14 / 15 / 17 / 18 / 20 / 22 / 24 / 30 / 35</td><td><code>assets/art/field_theme.tres</code>；<code>ui_consistency_audit.md §1.4</code></td><td><span class="tag L2">微调</span> 正文 15→16–18，Hero 35→30–32</td></tr>
+<tr><td>9-slice</td><td>15 张，源 24×24，margin 6 / 5 / 2，NEAREST</td><td><code>enamel/README.md</code>、<code>ui_consistency_audit.md §1.3</code></td><td><span class="tag L1">保留</span> 已确认规格，不得擅改</td></tr>
+<tr><td>验收档位</td><td>1280×720 / 960×540 / 1680×720</td><td><code>ui_consistency_audit.md:191</code></td><td><span class="tag L2">补档</span> 增加 1920×1080 与 Steam Deck 1280×800</td></tr>
+</table>
+
+<div class="box red">
+  <strong>真实风险（比「画幅是否偏大」更值得修）：1080p 下 1280×720 根视口的缩放系数是 1.5×，不是整数。</strong><br>
+  Godot 官方文档以 640×360 → 1366×768 为例明确指出：fractional 缩放下每个视口像素对应 2.133×2.133 屏幕像素，会导致「棋盘格不均匀、logo 与文字线宽剧烈变化」；改用 integer 缩放才会让每个像素严格对应整数方形 [L1]。本项目 24×24 的 9-slice 中 1px 描边在 1.5× 下会落到 1.5px，理论上出现描边粗细不均；而 64 px 战场格 ×1.5 = 96 px 恰好仍是整数，所以战场棋盘本身不受影响。<br>
+  <strong>处理优先级：</strong>先在 1920×1080 实机截图核对 15 张 9-slice 与 15px 正文的实际观感；若确有毛边，再评估把「像素战场」单独放到整数倍缩放的 SubViewport，而不是动画幅。
+</div>
+
+<h2>6. 推荐规格与决策门槛</h2>
+<h3>方案 A（推荐 · 本轮执行）：保持 1280×720，锁定 640×360 等效像素密度</h3>
+<table>
+<tr><th style="width:170px">规格项</th><th>推荐值</th><th>依据</th></tr>
+<tr><td>UI 设计画布 / 视口</td><td><strong>1280×720（不变）</strong></td><td>Godot 官方对非像素 UI 的 canvas_items+expand 推荐；中文 13–35px 阶梯成立；51% 玩家 1080p</td></tr>
+<tr><td>拉伸模式</td><td><strong>保持 canvas_items + expand</strong>；补 1080p / Steam Deck 截图验收，仅在出现毛边时对棋盘层做整数倍处理</td><td>避免结构级返工，先以实测决定是否加密处理</td></tr>
+<tr><td>像素源与过滤</td><td>32×32、NEAREST、无 mipmap（不变）</td><td>已确认权威规格</td></tr>
+<tr><td>战场默认格宽</td><td><strong>64 px/格（zoom=1，等效 640×360）</strong></td><td>Godot 官方 640×360 像素基准；20×11.25 格可容纳 16×10 房间</td></tr>
+<tr><td>可选粗像素档</td><td>保留 96 px/格（zoom=2，等效 ≈427×240），限定用于 8×6 / 12×8 小房间，不作为全局默认</td><td>13.3×7.5 格放不下 16×10 上限</td></tr>
+<tr><td>字号阶梯微调</td><td>正文 15 → 16–18；Hero 35 → 30–32；最小提示不低于 13（在 960×540 档单独核验）</td><td>TapTap 字号起点 + 汉字笔画下限</td></tr>
+<tr><td>验收档位</td><td>1280×720、960×540、1680×720、<strong>1920×1080、Steam Deck 1280×800</strong></td><td>现有 DoD + 平台实测要求</td></tr>
+</table>
+
+<h3>被否决 / 留作未来的备选</h3>
+<table>
+<tr><th>方案</th><th>做法</th><th>结论</th></tr>
+<tr><td>B · 视口降到 640×360</td><td><code>viewport=640×360</code> + <code>viewport</code> 拉伸 + <code>integer</code>，并用 <code>GUI/Theme/Default Theme Scale=2.0</code> 补偿主题字号</td><td><strong>本轮否决</strong>：像素颗粒不会变粗，而所有自绘控件（<code>pawnshop_view</code> 等）不走 Theme Scale，需逐文件坐标减半、9-slice margin 重算，与「以大厅那套收口」冲突；可作为远期双视口重构方向</td></tr>
+<tr><td>C · 视口降到 960×540</td><td>沿用早期 <code>rulebook.md:134</code> / <code>demo_core_mechanics.md:25</code> 规划</td><td><strong>否决</strong>：同为 16:9，但 1080p 下 2× 整数、720p 下 1.333× 非整数，且仍需缩放全部自绘坐标与字号，收益不明确</td></tr>
+<tr><td>D · 默认战场改 3×（96 px/格）</td><td>只改 <code>settings_model.gd:5</code> 默认 zoom 1→2</td><td><strong>暂缓</strong>：像素感确实更粗（等效 427×240，接近 HLD 480×270），但 16×10 房间放不下；若用户明确偏好「角色更大更粗」，可限定小房间启用</td></tr>
+</table>
+
+<div class="box amber">
+  <strong>决策约束：</strong>方案 A 中「保持 1280×720 / 保持 64 px/格 / 不动 9-slice」不触碰 <code>ui_consistency_audit.md</code> 已确认权威；字号 15→16–18 与新增验收档位属增量调整，需用户拍板后再改 <code>field_theme.tres</code>。方案 B/C/D 均为结构级或体验级改动，不得在未确认范围前实施。
+</div>
+
+<h2>7. 证据台账</h2>
+<table>
+<tr><th style="width:34px">#</th><th>结论</th><th style="width:64px">等级</th><th style="width:110px">查证状态</th><th>信源 URL</th></tr>
+<tr><td>1</td><td>Godot 官方：像素风视口多在 256×224–640×480；640×360 是良好基准，可整数缩放至 720p/1080p/1440p/2160p 无黑条；视口越大所需素材分辨率越高，除非要显示更多世界；推荐 viewport + keep/expand + integer</td><td><span class="tag L1">L1</span></td><td>已查证（中英两版一致）</td><td class="src"><a href="https://docs.godotengine.org/zh-cn/latest/tutorials/rendering/multiple_resolutions.html">docs.godotengine.org/zh-cn/latest/tutorials/rendering/multiple_resolutions.html</a><br><a href="https://docs.godotengine.org/en/4.7/tutorials/rendering/multiple_resolutions.html">docs.godotengine.org/en/4.7/.../multiple_resolutions.html</a></td></tr>
+<tr><td>2</td><td>fractional 缩放导致棋盘不均与线宽剧烈变化，integer 缩放下每像素严格对应整数方形（640×360 → 1366×768 示例）</td><td><span class="tag L1">L1</span></td><td>已查证</td><td class="src">同上 Godot 官方文档「Stretch Scale Mode」段</td></tr>
+<tr><td>3</td><td>Celeste 原生 320×180，放大到 1080p；菜单/文字保持 1920×1080 布局</td><td><span class="tag L2">L2</span></td><td>已查证（2 源一致）</td><td class="src"><a href="https://www.pcgamingwiki.com/w/index.php?title=Celeste&amp;oldid=1140870">pcgamingwiki.com/.../Celeste</a><br><a href="https://github.com/BelmanteGu/CelesteAndroid/blob/HEAD/docs/WIDESCREEN.md">github.com/BelmanteGu/CelesteAndroid/.../WIDESCREEN.md</a></td></tr>
+<tr><td>4</td><td>Animal Well 内部分辨率 320×180（开发者原话）</td><td><span class="tag L1">L1</span></td><td>已查证（1 个一手源）</td><td class="src"><a href="https://steamcommunity.com/app/813230/discussions/0/4361250264577867864">steamcommunity.com/app/813230/discussions/0/4361250264577867864</a></td></tr>
+<tr><td>5</td><td>Hyper Light Drifter 受 480×270 分辨率约束（开发者原话）</td><td><span class="tag L1">L1</span></td><td>已查证（2 源一致）</td><td class="src"><a href="https://www.gamedeveloper.com/design/road-to-the-igf-heart-machine-s-i-hyper-light-drifter-i-">gamedeveloper.com/design/road-to-the-igf-...-hyper-light-drifter</a><br><a href="https://forum.gamemaker.io/index.php?threads/need-help-with-resolution-and-pixel-distortion.31861/">forum.gamemaker.io/.../31861/</a></td></tr>
+<tr><td>6</td><td>潜水员戴夫采用 2D 像素 + 3D 背景与生物混合；总监访谈未公布统一像素画布数字；PCGamingWiki 记录锁 16:9 pillarboxed</td><td><span class="tag L1">L1</span></td><td>已查证（混合策略）；<strong>画布数字缺口</strong></td><td class="src"><a href="https://www.gamedeveloper.com/design/dave-the-diver">gamedeveloper.com/design/dave-the-diver</a><br><a href="https://www.pcgamingwiki.com/w/index.php?diff=next&amp;oldid=1465321&amp;title=Dave_the_Diver">pcgamingwiki.com/.../Dave_the_Diver</a></td></tr>
+<tr><td>7</td><td>网上流传的「原生 640×360、UI 矢量缩放」开发者回复属于 Steam app 2944340《Unless》，并非潜水员戴夫（1868140）</td><td><span class="tag L1">L1</span></td><td>已查证（精读原帖确认 appid）</td><td class="src"><a href="https://steamcommunity.com/app/2944340/discussions/0/600772666094267537">steamcommunity.com/app/2944340/discussions/0/600772666094267537</a></td></tr>
+<tr><td>8</td><td>星露谷 <code>Game1.tileSize=64</code>，UI 缩放 75%–150% 独立于世界缩放 75%–200%，<code>Game1.uiMode</code> 区分两种绘图模式</td><td><span class="tag L2">L2</span></td><td>已查证（中英 Wiki 一致）</td><td class="src"><a href="https://wiki.stardewvalley.net/mediawiki/index.php?diff=prev&amp;oldid=103518">wiki.stardewvalley.net/.../Game_Fundamentals</a><br><a href="https://zh.stardewvalleywiki.com/mediawiki/index.php?oldid=19801&amp;variant=zh-hant">zh.stardewvalleywiki.com/.../常用方法</a></td></tr>
+<tr><td>9</td><td>1280×720 视口下中文可读字号起点：标题 36–48 / 正文 24–28 / 辅助 20–24（以 1920×1080 设计画布计，按比例换算）</td><td><span class="tag L2">L2</span></td><td>已查证（1 个平台开发文档）</td><td class="src"><a href="https://doc-sce.taptap.cn/guides/UIFontSizing.html">doc-sce.taptap.cn/guides/UIFontSizing.html</a></td></tr>
+<tr><td>10</td><td>汉字 16px 糊、24px 勉强、32px 清楚、48px 舒适；简中 UI 必须在 720p / Steam Deck 实测</td><td><span class="tag L3">L3</span></td><td>一方称（仅作参考）</td><td class="src"><a href="https://www.csdn.net/detail/weixin_29168153/146220">csdn.net/detail/weixin_29168153/146220</a><br><a href="https://github.com/agnieszkawu/Chinese-Localization-Guidelines-for-Game-Studios-2026-Edition-/blob/main/UI_Constraints">github.com/.../UI_Constraints</a></td></tr>
+<tr><td>11</td><td>2026-10/11 Steam 主显示器 1920×1080 占 49.92%–50.23%，2560×1440 约 21.8%</td><td><span class="tag L2">L2</span></td><td>已查证（多期媒体转述 Valve 数据一致）</td><td class="src"><a href="https://www.ithome.com/1/035/406.htm">ithome.com/1/035/406.htm</a><br><a href="https://www.163.com/dy/article/LAOR00KG0511BLFD.html">163.com/dy/article/LAOR00KG0511BLFD.html</a></td></tr>
+<tr><td>12</td><td>Steam Deck LCD/OLED 屏幕分辨率均为 1280×800</td><td><span class="tag L1">L1</span></td><td>已查证（Valve 官网两页一致）</td><td class="src"><a href="https://www.steamdeck.com/zh-cn/tech/deck">steamdeck.com/zh-cn/tech/deck</a><br><a href="https://store.steampowered.com/steamdeck">store.steampowered.com/steamdeck</a></td></tr>
+<tr><td>13</td><td>32×32 精灵适配 320×180 / 480×270；48×48 适配 480×270 / 640×360；64×64 适配 640×360 及以上</td><td><span class="tag L3">L3</span></td><td>一方称（与本地换算一致，仅作旁证）</td><td class="src"><a href="https://pixor.art/zh/learn/sprite-sizes">pixor.art/zh/learn/sprite-sizes</a></td></tr>
+<tr><td>14</td><td>本项目视口 1280×720、拉伸 canvas_items+expand、默认 zoom=1、字号 13–35、9-slice 24×24</td><td><span class="tag L1">L1</span></td><td>已查证（本地文件直读）</td><td class="src">project.godot:32-36；core/models/settings_model.gd:5；scenes/ui/battle_board_view.gd:148；assets/art/field_theme.tres；docs/design/ui/ui_consistency_audit.md</td></tr>
+</table>
+
+<h2>8. 验证方式、覆盖范围与剩余缺口</h2>
+<ul>
+  <li><strong>验证方式：</strong>每条外部数字均通过 WebSearch 定位后按需要精读原文（如 Steam 原帖 appid 核对、Godot 官方文档）；本地数值直读 <code>project.godot</code> 与相关脚本；等效像素画布与单屏格数由 Python 复算，非心算。</li>
+  <li><strong>覆盖范围：</strong>8 个同类产品样本、Godot 4.7 官方缩放文档、中文可读性资料、Steam 硬件与 Deck 平台基线、本项目 7 处核心配置/脚本；证据等级与「已查证 / 一方称」已在台账逐条标注。</li>
+  <li><strong>仍存在的缺口：</strong>① 《潜水员戴夫》《伊甸之路》《Chivalware》均未找到官方公布的原生像素画布数字，因此不把它们用作「具体画幅」的量化依据，仅用于策略对照；② Owlboy 640×360 为单源 L3，未作已查证处理；③ 1080p 下 1.5× 非整数缩放对 15 张 9-slice 的实际影响尚未通过实机截图目视确认，需在落地前用 <code>tools/capture_pawnshop.gd</code> 补拍 1920×1080 与 Steam Deck 1280×800 两档。</li>
+</ul>
+
+<footer>
+  TileExtract 画幅与像素倍率规格调研报告 · 生成于 2026-12-31 · 供「以云岭当铺大厅为基准」的 UI 规格决策使用 · 所有引用链接与本地文件路径均可复核
+</footer>
+
+</div>
+</body>
+</html>

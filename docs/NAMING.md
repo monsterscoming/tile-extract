@@ -170,8 +170,8 @@ assets/art/yunling/<模块>/...      题材资源：enamel / field / hud / inven
 assets/art/lobby/safehouse_bg.png  大厅背景；operator_idle.png / operator_full.png 角色图
 assets/icons/items/<item_id>.png   物品图标 = 物品 ID 同名
 assets/icons/containers/<tier>.png 容器图标 = 品质 key 同名（white / green / blue / purple / gold / red）
-assets/art/ui/btn_<state>.png      UI 皮肤：btn_normal / btn_hover / btn_pressed / btn_disabled
-assets/art/ui/panel_window.png     面板底图 panel_<名>
+assets/art/yunling/enamel/btn_<state>.png   UI 皮肤（_slice 名同文件名）
+assets/art/yunling/enamel/panel_window.png  面板底图；唯一编辑源 porcelain.aseprite
 ```
 
 - 状态帧用 `<名>_<状态>.png`（`btn_hover`、`operator_idle`）；`_bg` / `_full` / `_idle` 为后缀语义。

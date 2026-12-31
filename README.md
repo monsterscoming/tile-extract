@@ -131,10 +131,12 @@ Godot 4.7，F5：标题 → 整备大厅 → 确认出击 → 搜打撤 → 结�
 - **设置面板**（`scenes/ui/settings_panel.tscn`）：当前只有主音量滑条，写入新增的
   `SettingsModel`（会话内状态，未接入存档，重启恢复默认 100%），并通过新增的
   `AudioBusUtility` 把线性音量应用到引擎 `Master` 总线。
-- **界面主题**（`assets/art/field_theme.tres` + `assets/art/ui/*.png`）：v2「复古铆钉宝石风」，
-  窗框/按钮/导航页签/进度条都是 9-slice 贴图皮肤（由 `tools/gen_ui_skin.py` 生成），
-  Label/Button 的字色字号与变体（`Section` / `PanelTitle` / `Title` / `Caption` / `Muted` /
+- **界面主题**（`assets/art/field_theme.tres` + `assets/art/yunling/enamel/*.png`）：云岭 1993「搪瓷面板」，
+  窗框/按钮/导航页签/进度条都是 9-slice 贴图皮肤（唯一编辑源 `porcelain.aseprite`，
+  由 `tools/art/enamel.lua` 导出并逐像素回读），Label/Button 的字色字号与变体
+  （`Section` / `PanelTitle` / `Title` / `Caption` / `Muted` /
   `Accent` / `Eyebrow` / `Action` / `Nav` 等）统一在主题里定义；场景不再写颜色/字号 override。
+  一致性基准与混用清理见 [`docs/design/ui/ui_consistency_audit.md`](docs/design/ui/ui_consistency_audit.md)。
   像素数字用 `scenes/ui/pixel_label.gd`（`PixelLabel`），交互光标统一由 `scenes/ui/ui_cursor.gd` 设置。
   （v1.0 起生命 / 能量改由棋盘主角 token 上下两条像素牌绘制，`VitalBar` 与左下 `HudVitals` 已移除。）
 

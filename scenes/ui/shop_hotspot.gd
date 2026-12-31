@@ -30,19 +30,19 @@ func _draw() -> void:
 		# 待办只留物件旁的小光点，不把功能标签常驻在场景上。
 		if attention:
 			var marker := Vector2(size.x * 0.5, 15 if label_at_top else size.y - 15)
-			draw_circle(marker, 3, Color("e5ad64"))
+			draw_rect(Rect2(floorf(marker.x) - 1.0, floorf(marker.y) - 1.0, 3.0, 3.0), PixelUI.ENAMEL_AMBER)
 		return
-	var ink := Color("f6ce86")
+	var ink := PixelUI.ENAMEL_PAPER
 	var font := get_theme_font("font")
 	var label_text := caption + ("  ·  " + key_hint if not key_hint.is_empty() else "")
 	var width := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 24
 	var tag := Rect2((size.x - width) / 2.0, 0 if label_at_top else size.y - 30, width, 30)
-	draw_rect(tag, Color("302820"))
+	draw_rect(tag, PixelUI.ENAMEL_DEEP)
 	draw_line(tag.position + Vector2(0, 29), tag.end - Vector2(0, 1), ink.darkened(0.45), 1)
 	draw_string(font, tag.position + Vector2(12, 21), label_text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 	if attention:
-		draw_circle(tag.position + Vector2(-6, 15), 3, Color("e5ad64"))
+		draw_rect(Rect2(floorf(tag.position.x) - 7.0, floorf(tag.position.y) + 14.0, 3.0, 3.0), PixelUI.ENAMEL_AMBER)
 	var corners := [Vector2(0, 0), Vector2(size.x, 0), size, Vector2(0, size.y)]
 	for i: int in range(4):
 		var p: Vector2 = corners[i]

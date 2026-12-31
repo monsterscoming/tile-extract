@@ -244,8 +244,8 @@ func drop_origin_at(payload: DragPayload, local_pos: Vector2) -> Vector2i:
 
 func _draw() -> void:
 	var font: Font = get_theme_default_font()
-	var cell_bg: Color = PixelUI.PANEL_TOP
-	var cell_line: Color = PixelUI.GOLD_SH
+	var cell_bg: Color = PixelUI.ENAMEL_DEEP
+	var cell_line: Color = PixelUI.ENAMEL_EDGE
 	for y: int in range(grid_height):
 		for x: int in range(grid_width):
 			var rect := Rect2(Vector2(padding + x * cell_size, padding + y * cell_size), Vector2(cell_size, cell_size)).grow(-1.5)
@@ -253,7 +253,7 @@ func _draw() -> void:
 				draw_texture_rect(art.cell, rect, false)
 			else:
 				draw_rect(rect, cell_bg, true)
-				draw_rect(rect, cell_line, false, 1.5)
+				draw_rect(rect, cell_line, false, 1.0)
 	var shown: Array[Dictionary] = _items
 	if Engine.is_editor_hint() and preview_items:
 		shown = [{"x":0, "y":0, "def_id":"gear"}, {"x":1, "y":0, "def_id":"ration"}, {"x":2, "y":0, "def_id":"saw_disk"}]
@@ -273,6 +273,6 @@ func _draw() -> void:
 			continue
 		ItemDraw.draw_item(self, font, rect, def_id, rotated, false, art)
 	if _drop_rect.has_area():
-		var col: Color = PixelUI.HP_NORMAL_BASE if _drop_valid else PixelUI.HP_CRIT_BASE
-		draw_rect(_drop_rect, Color(col, 0.22))
-		draw_rect(_drop_rect, col, false, 3)
+		var col: Color = PixelUI.ENAMEL_RAIN if _drop_valid else PixelUI.ENAMEL_SEAL
+		draw_rect(_drop_rect, PixelUI.with_alpha(col, 0.18))
+		draw_rect(_drop_rect, col, false, 2)

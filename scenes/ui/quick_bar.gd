@@ -113,20 +113,20 @@ func _draw_strip_slot(slot: int, font: Font) -> void:
 	var r := _slot_rect(slot)
 	var entry := _slot_entry(slot)
 	var active := selected_slot == slot
-	var ink := Color("ffcf75") if active else Color("b5c2c6")
-	draw_rect(r, Color("0b121ad9"))
-	draw_rect(r.grow(-1), ink if active else Color("415567"), false, 2 if active else 1)
+	var ink := PixelUI.ENAMEL_AMBER if active else PixelUI.TEXT_SUB
+	draw_rect(r, PixelUI.with_alpha(PixelUI.ENAMEL_BLACK, 0.85))
+	draw_rect(r.grow(-1), ink if active else PixelUI.ENAMEL_EDGE, false, 2 if active else 1)
 	if not entry.is_empty():
 		var icon := ItemIcons.texture(entry.def_id)
 		if icon != null:
 			draw_texture_rect(icon, Rect2(r.position + Vector2(7, 4), Vector2(32, 32)), false)
 		else:
 			draw_string(font, r.position + Vector2(3, 25), String(LootCatalog.item_def(entry.def_id).get("name", "?")).left(3), HORIZONTAL_ALIGNMENT_CENTER, 40, 12, ink)
-		draw_rect(Rect2(r.position + Vector2(8, 1), Vector2(30, 2)), Color("dc983e"))
+		draw_rect(Rect2(r.position + Vector2(8, 1), Vector2(30, 2)), PixelUI.ENAMEL_COPPER)
 	else:
-		draw_rect(Rect2(r.position + Vector2(18, 19), Vector2(10, 2)), Color("536876"))
+		draw_rect(Rect2(r.position + Vector2(18, 19), Vector2(10, 2)), PixelUI.ENAMEL_STEEL)
 	if slot < _keys.size():
-		draw_string(font, r.position + Vector2(2, 48), _keys[slot], HORIZONTAL_ALIGNMENT_CENTER, 42, 12, ink if not entry.is_empty() else Color("91a2ab"))
+		draw_string(font, r.position + Vector2(2, 48), _keys[slot], HORIZONTAL_ALIGNMENT_CENTER, 42, 12, ink if not entry.is_empty() else PixelUI.ENAMEL_ASH)
 
 
 func _draw() -> void:
@@ -139,15 +139,15 @@ func _draw() -> void:
 		if art != null and art.cell != null:
 			draw_texture_rect(art.cell, rect, false)
 		else:
-			draw_rect(rect, PixelUI.PANEL_TOP, true)
-			draw_rect(rect, PixelUI.GOLD_SH, false, 1.5)
+			draw_rect(rect, PixelUI.ENAMEL_IRON, true)
+			draw_rect(rect, PixelUI.ENAMEL_COPPER, false, 1.5)
 		var entry: Dictionary = _slot_entry(i)
 		if not entry.is_empty():
 			ItemDraw.draw_item(self, font, _slot_rect(i).grow(-2.0), String(entry.get("def_id", "")), false, false, art)
 		if i < _keys.size():
 			var badge := Rect2(_slot_rect(i).position + Vector2(3.0, 3.0), Vector2(15.0, 15.0))
-			draw_rect(badge, Color(0.039, 0.035, 0.027, 0.92), true)
-			draw_string(font, badge.position + Vector2(0.0, 12.0), _keys[i], HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 11, PixelUI.GOLD_HI)
+			draw_rect(badge, PixelUI.with_alpha(PixelUI.ENAMEL_DEEP, 0.92), true)
+			draw_string(font, badge.position + Vector2(0.0, 12.0), _keys[i], HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 11, PixelUI.ENAMEL_PAPER)
 		if i == _drop_hover:
-			draw_rect(_slot_rect(i).grow(-1.0), Color(1.0, 0.86, 0.45, 0.95), false, 3.0)
-			draw_rect(_slot_rect(i).grow(-3.5), Color(1.0, 0.86, 0.45, 0.18), true)
+			draw_rect(_slot_rect(i).grow(-1.0), PixelUI.with_alpha(PixelUI.ENAMEL_AMBER, 0.95), false, 3.0)
+			draw_rect(_slot_rect(i).grow(-3.5), PixelUI.with_alpha(PixelUI.ENAMEL_AMBER, 0.18), true)

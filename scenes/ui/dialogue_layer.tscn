@@ -22,7 +22,7 @@ anchor_right = 1.0
 offset_bottom = 0.0
 grow_horizontal = 2
 mouse_filter = 2
-color = Color(0.043, 0.051, 0.063, 1)
+color = Color(0.031, 0.059, 0.090, 1)
 
 [node name="DlgBottomBar" type="ColorRect" parent="."]
 unique_name_in_owner = true
@@ -35,7 +35,7 @@ offset_top = 0.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-color = Color(0.043, 0.051, 0.063, 1)
+color = Color(0.031, 0.059, 0.090, 1)
 
 [node name="DlgContent" type="Control" parent="."]
 unique_name_in_owner = true
@@ -69,7 +69,7 @@ alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.98, 0.85, 0.55, 1)
+theme_override_colors/font_color = Color(1, 0.878, 0.639, 1)
 theme_override_font_sizes/font_size = 18
 text = "拾荒客"
 
@@ -77,7 +77,7 @@ text = "拾荒客"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.98, 0.85, 0.55, 1)
+theme_override_colors/font_color = Color(1, 0.878, 0.639, 1)
 theme_override_font_sizes/font_size = 18
 text = "："
 
@@ -85,7 +85,7 @@ text = "："
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.95, 0.94, 0.9, 1)
+theme_override_colors/font_color = Color(0.941, 0.902, 0.824, 1)
 theme_override_font_sizes/font_size = 19
 text = "……"
 

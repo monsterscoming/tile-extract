@@ -1,9 +1,9 @@
 class_name PhonePortrait
 extends Control
-## 2077 风格通讯头像框（纯自绘）：切角卡片 + 角色专属几何轮廓/护目/头饰 + 扫描线 + 右下角代号章。
+## 云岭话务台通讯头像框（纯自绘）：切角卡片 + 角色专属几何轮廓/护目/头饰 + 扫描线 + 右下角代号章。
 ## 不依赖外部立绘素材；联系人只改 accent 与 style_kind 即可区分形象。
 
-var accent := Color(0.36, 0.86, 0.92)
+var accent := PixelUI.ENAMEL_RAIN
 var glyph := "讯"
 var style_kind := 0
 
@@ -30,7 +30,7 @@ func _draw() -> void:
 		Vector2(0, 0), Vector2(w - 14, 0), Vector2(w, 14), Vector2(w, h),
 		Vector2(12, h), Vector2(0, h - 12),
 	])
-	draw_colored_polygon(bg, Color(0.03, 0.07, 0.10, 0.96))
+	draw_colored_polygon(bg, PixelUI.with_alpha(PixelUI.DIM, 0.96))
 	draw_polyline(bg + PackedVector2Array([bg[0]]), Color(accent.r, accent.g, accent.b, 0.55), 1.5)
 
 	# 横向扫描细线
@@ -46,7 +46,7 @@ func _draw() -> void:
 		Vector2(w * 0.12, h - 8), Vector2(w * 0.16, shoulder_top), Vector2(cx - 16, shoulder_top - 10),
 		Vector2(cx + 16, shoulder_top - 10), Vector2(w * 0.84, shoulder_top), Vector2(w - 10, h - 8),
 	])
-	draw_colored_polygon(body, Color(0.09, 0.16, 0.21))
+	draw_colored_polygon(body, PixelUI.ENAMEL_IRON)
 	draw_polyline(PackedVector2Array([Vector2(w * 0.16, shoulder_top), Vector2(cx - 16, shoulder_top - 10)]), accent.darkened(0.25), 2.0)
 
 	# 衣领高光条
@@ -58,18 +58,18 @@ func _draw() -> void:
 	var head_h := 52.0
 	var hx := cx - head_w * 0.5
 	var hy := h * 0.23
-	var skin_dark := Color(0.14, 0.23, 0.29)
+	var skin_dark := PixelUI.ENAMEL_DEEP
 	match style_kind:
 		0: # 老鼹鼠：兜帽 + 圆护目镜
 			draw_colored_polygon(PackedVector2Array([
 				Vector2(hx - 10, hy + head_h + 6), Vector2(hx - 12, hy + 4), Vector2(cx, hy - 12),
 				Vector2(hx + head_w + 12, hy + 4), Vector2(hx + head_w + 10, hy + head_h + 6),
-			]), Color(0.11, 0.22, 0.28))
+			]), PixelUI.ENAMEL_DEEP)
 			draw_rect(Rect2(hx + 3, hy + 8, head_w - 6, head_h - 8), skin_dark)
 			draw_circle(Vector2(cx - 11, hy + 26), 8.5, Color(accent.r, accent.g, accent.b, 0.85))
 			draw_circle(Vector2(cx + 11, hy + 26), 8.5, Color(accent.r, accent.g, accent.b, 0.85))
-			draw_circle(Vector2(cx - 11, hy + 26), 5.0, Color(0.03, 0.08, 0.11))
-			draw_circle(Vector2(cx + 11, hy + 26), 5.0, Color(0.03, 0.08, 0.11))
+			draw_circle(Vector2(cx - 11, hy + 26), 5.0, PixelUI.ENAMEL_INK)
+			draw_circle(Vector2(cx + 11, hy + 26), 5.0, PixelUI.ENAMEL_INK)
 		1: # 灰修女：头巾 + 十字医疗徽记 + 面罩
 			draw_colored_polygon(PackedVector2Array([
 				Vector2(hx - 8, hy + head_h + 12), Vector2(hx - 6, hy - 4), Vector2(hx + head_w + 6, hy - 4),
@@ -132,7 +132,7 @@ func _draw() -> void:
 	draw_rect(Rect2(7, h - 31, 24, 24), accent)
 	var font := get_theme_default_font()
 	if font != null:
-		draw_string(font, Vector2(7, h - 12), glyph, HORIZONTAL_ALIGNMENT_CENTER, 24, 16, Color(0.03, 0.06, 0.09))
+		draw_string(font, Vector2(7, h - 12), glyph, HORIZONTAL_ALIGNMENT_CENTER, 24, 16, PixelUI.ENAMEL_INK)
 	# 四角取景框
 	var l := 10.0
 	var col := Color(accent.r, accent.g, accent.b, 0.95)

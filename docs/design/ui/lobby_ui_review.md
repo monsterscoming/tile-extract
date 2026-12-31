@@ -1,6 +1,6 @@
 # 大厅 / 菜单 UI 评审与统一方案（v2 复古铆钉宝石风）
 
-> **状态**：**已落地**（S1–S4 全量，2026-12-29；用户拍板 D1=A 金切面 / D2=C 雅黑+像素数字 / D3=A 全量 / D5=A 删 `theme_factory.gd`）。实际落点与偏差见文末 §10；实机截图见 `_shots/`（`tools/capture_ui.gd` 可重拍）。
+> **状态**：**历史评审 · 已被取代**（S1–S4 于 2026-12-29 落地；2026-12-31 起由云岭 1993 搪瓷面板 `assets/art/yunling/enamel/` 取代）。现行视觉基准见 [`ui_consistency_audit.md`](ui_consistency_audit.md)；本文的 `assets/art/ui/*.png` 与 v2 金切面色板不再作为落地依据。实际落点与偏差见文末 §10；实机截图见 `_shots/`（`tools/capture_ui.gd` 可重拍）。
 > **承接**：[`battle_hud_review.md`](battle_hud_review.md)（战斗棋盘已按 v2 落地：`scenes/ui/pixel_ui.gd` + `battle_board_view.gd`）。
 > **评审对象**：大厅首页与其余菜单界面——`scenes/main.tscn`（第六区 / 指挥终端）、`scenes/start.tscn`（标题）、`scenes/ui/decision_panel` / `pause_panel` / `settings_panel` / `level_workshop`、`scenes/battle.tscn` 的 HUD，以及它们共用的 `assets/art/field_theme.tres`。
 > **配图**（同目录，`python docs/design/ui/generate_lobby_mockup.py` 可重新生成）：

@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3 uid="uid://bnm50l3v2345r"]
+[gd_scene load_steps=12 format=3 uid="uid://bnm50l3v2345r"]
 
 [ext_resource type="Script" path="res://scenes/start.gd" id="start"]
 [ext_resource type="Script" path="res://scenes/ui/title_stage.gd" id="stage"]
@@ -23,6 +23,15 @@ base_font = SubResource("sans")
 spacing_glyph = 3
 
 [sub_resource type="StyleBoxEmpty" id="menu_idle"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="menu_pressed"]
+bg_color = Color(0.941, 0.733, 0.439, 0.14)
+border_color = Color(0.941, 0.733, 0.439, 0.85)
+border_width_left = 3
 content_margin_left = 18.0
 content_margin_top = 6.0
 content_margin_right = 18.0
@@ -64,24 +73,13 @@ offset_right = 640.0
 offset_bottom = 360.0
 mouse_filter = 2
 
-[node name="Eyebrow" type="Label" parent="Root/Composition"]
-offset_left = 340.0
-offset_top = 56.0
-offset_right = 940.0
-offset_bottom = 82.0
-theme_override_colors/font_color = Color(0.84, 0.88, 0.84, 0.88)
-theme_override_fonts/font = SubResource("eyebrow_face")
-theme_override_font_sizes/font_size = 14
-text = "八十年代"
-horizontal_alignment = 1
-
 [node name="Title" type="Label" parent="Root/Composition"]
 offset_left = 120.0
 offset_top = 84.0
 offset_right = 1160.0
 offset_bottom = 162.0
-theme_override_colors/font_color = Color(0.97, 0.91, 0.7, 1)
-theme_override_colors/font_shadow_color = Color(0.02, 0.05, 0.07, 0.75)
+theme_override_colors/font_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_shadow_color = Color(0.031, 0.059, 0.090, 0.75)
 theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 3
 theme_override_fonts/font = SubResource("title_face")
@@ -95,14 +93,14 @@ offset_top = 172.0
 offset_right = 682.0
 offset_bottom = 174.0
 mouse_filter = 2
-color = Color(0.93, 0.78, 0.48, 0.88)
+color = Color(0.941, 0.733, 0.439, 0.88)
 
 [node name="Subtitle" type="Label" parent="Root/Composition"]
 offset_left = 340.0
 offset_top = 184.0
 offset_right = 940.0
 offset_bottom = 210.0
-theme_override_colors/font_color = Color(0.86, 0.9, 0.86, 0.9)
+theme_override_colors/font_color = Color(0.941, 0.902, 0.824, 0.9)
 theme_override_fonts/font = SubResource("eyebrow_face")
 theme_override_font_sizes/font_size = 15
 text = "杂货铺  ·  山那边"
@@ -122,16 +120,16 @@ custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
 theme_override_fonts/font = SubResource("menu_face")
 theme_override_font_sizes/font_size = 20
-theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
-theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_color = Color(0.941, 0.902, 0.824, 0.62)
+theme_override_colors/font_hover_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_focus_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.878, 0.639, 1)
 theme_override_styles/normal = SubResource("menu_idle")
 theme_override_styles/hover = SubResource("menu_idle")
-theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_pressed")
 theme_override_styles/focus = SubResource("menu_idle")
-theme_override_styles/hover_pressed = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_pressed")
 text = "开始游戏"
 alignment = 1
 
@@ -141,16 +139,16 @@ custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
 theme_override_fonts/font = SubResource("menu_face")
 theme_override_font_sizes/font_size = 20
-theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
-theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_color = Color(0.941, 0.902, 0.824, 0.62)
+theme_override_colors/font_hover_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_focus_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.878, 0.639, 1)
 theme_override_styles/normal = SubResource("menu_idle")
 theme_override_styles/hover = SubResource("menu_idle")
-theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_pressed")
 theme_override_styles/focus = SubResource("menu_idle")
-theme_override_styles/hover_pressed = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_pressed")
 text = "设置"
 alignment = 1
 
@@ -160,15 +158,15 @@ custom_minimum_size = Vector2(168, 40)
 layout_mode = 2
 theme_override_fonts/font = SubResource("menu_face")
 theme_override_font_sizes/font_size = 20
-theme_override_colors/font_color = Color(0.72, 0.78, 0.78, 0.62)
-theme_override_colors/font_hover_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_focus_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_pressed_color = Color(0.99, 0.96, 0.9, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.99, 0.96, 0.9, 1)
+theme_override_colors/font_color = Color(0.941, 0.902, 0.824, 0.62)
+theme_override_colors/font_hover_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_focus_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.878, 0.639, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.878, 0.639, 1)
 theme_override_styles/normal = SubResource("menu_idle")
 theme_override_styles/hover = SubResource("menu_idle")
-theme_override_styles/pressed = SubResource("menu_idle")
+theme_override_styles/pressed = SubResource("menu_pressed")
 theme_override_styles/focus = SubResource("menu_idle")
-theme_override_styles/hover_pressed = SubResource("menu_idle")
+theme_override_styles/hover_pressed = SubResource("menu_pressed")
 text = "退出游戏"
 alignment = 1

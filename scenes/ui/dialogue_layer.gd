@@ -15,15 +15,15 @@ const TYPE_SPEED := 0.02
 ## 黑边滑入期间锁输入时长（秒）。
 const LOCK_TIME := 0.15
 ## 选项颜色语义：金色 = 可交付 / 未读过的分支，灰色 = 已读分支，白色 = 普通动作。
-const TONE_NEW := Color(1.0, 0.86, 0.45)
-const TONE_READ := Color(0.55, 0.57, 0.60)
-const TONE_NORMAL := Color(0.92, 0.92, 0.88)
+const TONE_NEW := PixelUI.ENAMEL_AMBER
+const TONE_READ := PixelUI.ENAMEL_ASH
+const TONE_NORMAL := PixelUI.TEXT
 const MARK_NEW := "◆"
 const MARK_READ := "◇"
 const MARK_NORMAL := "·"
 const HIGHLIGHT_MODULATE := Color(1.0, 1.0, 1.0, 1.0)
 const IDLE_MODULATE := Color(1.0, 1.0, 1.0, 0.58)
-const BAR_COLOR := Color(0.043, 0.051, 0.063, 1.0)
+const BAR_COLOR := PixelUI.DIM
 
 @onready var top_bar: ColorRect = %DlgTopBar
 @onready var bottom_bar: ColorRect = %DlgBottomBar
@@ -251,7 +251,7 @@ func _set_options(options: Array) -> void:
 		btn.add_theme_color_override("font_hover_color", col.lightened(0.18))
 		btn.add_theme_color_override("font_pressed_color", col.lightened(0.18))
 		btn.add_theme_color_override("font_focus_color", col)
-		btn.add_theme_stylebox_override("normal", _option_style(Color(0.03, 0.035, 0.045, 0.58), 0))
+		btn.add_theme_stylebox_override("normal", _option_style(PixelUI.with_alpha(PixelUI.DIM, 0.58), 0))
 		btn.add_theme_stylebox_override("hover", _option_style(Color(col.r, col.g, col.b, 0.16), 3))
 		btn.add_theme_stylebox_override("pressed", _option_style(Color(col.r, col.g, col.b, 0.24), 3))
 		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -267,7 +267,7 @@ func _set_options(options: Array) -> void:
 func _option_style(bg: Color, bar_width: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg
-	style.border_color = Color(TONE_NEW.r, TONE_NEW.g, TONE_NEW.b, 0.85)
+	style.border_color = PixelUI.with_alpha(PixelUI.ENAMEL_AMBER, 0.85)
 	style.border_width_left = bar_width
 	style.content_margin_left = 14.0
 	style.content_margin_right = 16.0

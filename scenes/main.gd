@@ -164,7 +164,7 @@ func _show_page(index: int) -> void:
 	for i: int in range(_pages.size()):
 		_pages[i].visible = i == index
 		_tabs[i].set_pressed_no_signal(i == index)
-	%Root.get_node("Shade").color = Color(0.039, 0.035, 0.027, 0.18 if index == 0 else 0.86)
+	%Root.get_node("Shade").color = Color(0.031, 0.059, 0.090, 0.18 if index == 0 else 0.86)
 	%Root.get_node("Background").visible = index != 0
 	%EditorButton.visible = index == 1
 	%QuestEditor.visible = index == 1 or index == 2

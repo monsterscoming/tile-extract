@@ -66,6 +66,32 @@ const PANEL_PRESS := Color8(12, 21, 29)
 const DISABLED_BG := Color8(20, 30, 37)
 const DISABLED_LINE := Color8(53, 67, 77)
 
+# 云岭搪瓷 16 色（与 tools/art/enamel.lua 色表同名同义；已有常量作别名保留，不改既有值）。
+# 语义唯一：琥珀=玩家当前操作；朱砂=危险/印记；雨光=信息/进度；绿=生命/撤离。
+const ENAMEL_INK := OUTLINE            # #080f17 铁壳最外描边
+const ENAMEL_DEEP := Color8(17, 27, 33)   # #111b21 铁壳底
+const ENAMEL_IRON := Color8(32, 47, 58)   # #202f3a 搪瓷暗面
+const ENAMEL_STEEL := Color8(50, 65, 81)  # #324151 搪瓷主色
+const ENAMEL_EDGE := GOLD_DEEP         # #465366 折边
+const ENAMEL_TIN := Color8(136, 156, 169) # #889ca9 锡光
+const ENAMEL_AMBER := GOLD             # #f0bb70 琥珀（主动作/焦点）
+const ENAMEL_PAPER := GOLD_HI          # #ffe0a3 灯纸（高光/眉标）
+const ENAMEL_COPPER := GOLD_SH         # #c37a34 铜（主动作暗面）
+const ENAMEL_RUST := Color8(143, 70, 42)  # #8f462a 锈（按下底）
+const ENAMEL_SEAL := Color8(163, 72, 52)  # #a34834 朱砂印记
+const ENAMEL_DAWN := Color8(224, 183, 167)# #e0b7a7 晨光
+const ENAMEL_GLINT := GOLD_SPEC        # #fff0c6 最亮高光（铆钉）
+const ENAMEL_RAIN := Color8(184, 219, 225)# #b8dbe1 雨光（信息/进度）
+const ENAMEL_ASH := Color8(100, 119, 134) # #647786 灰烬（次级）
+const ENAMEL_BLACK := DARKER           # #0b121b 黑铁（内凹线）
+## 全游戏唯一遮罩基色，按层级只改 alpha（弹窗/子页 0.86、首页 Shade 0.10、对话黑边 1.0）。
+const DIM := Color8(8, 15, 23)
+
+
+## 给具名色附 alpha，避免各处散写裸 Color(r,g,b,a)。
+static func with_alpha(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, a)
+
 ## 能量槽配色（素材低饱和版，按当前武器色索引；""/其他 = 未装备，灰阶）。
 const ENERGY_PAL := {
 	"blue": [Color8(225, 248, 245), Color8(110, 176, 184), Color8(46, 92, 98)],
