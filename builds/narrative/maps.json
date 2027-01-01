@@ -1,0 +1,631 @@
+{
+	"format": "tile-extract.maps",
+	"reserved": [
+		"signal",
+		"supply_line",
+		"survey",
+		"routes",
+		"salvage",
+		"valuable",
+		"archive",
+		"weather_watch",
+		"night_mail",
+		"night_switch",
+		"night_reply"
+	],
+	"rooms": [
+		{
+			"exit": {
+				"x": 10,
+				"y": 1
+			},
+			"key": "res://core/data/relay.tres",
+			"main": true,
+			"points": [
+				{
+					"kind": "white",
+					"x": 4,
+					"y": 4
+				},
+				{
+					"kind": "melee",
+					"x": 9,
+					"y": 2
+				},
+				{
+					"kind": "crossbow",
+					"x": 10,
+					"y": 5
+				}
+			],
+			"rows": [
+				"############",
+				"#bobpopboop#",
+				"#opbpoopbpo>",
+				"<bopob##po2>",
+				"<pobpob%pLo#",
+				"#bbbop~bPbo#",
+				"#oooOpbo3bo#",
+				"##vvvv######"
+			],
+			"spawn": {
+				"x": 1,
+				"y": 6
+			},
+			"sub": false,
+			"title": "北岭中继站"
+		},
+		{
+			"exit": {
+				"x": 39,
+				"y": 5
+			},
+			"key": "res://core/data/basin.tres",
+			"main": true,
+			"points": [
+				{
+					"kind": "teeth",
+					"x": 7,
+					"y": 21
+				},
+				{
+					"kind": "vent",
+					"x": 10,
+					"y": 17
+				},
+				{
+					"kind": "arc",
+					"x": 4,
+					"y": 16
+				},
+				{
+					"kind": "teeth",
+					"x": 12,
+					"y": 6
+				},
+				{
+					"kind": "vent",
+					"x": 21,
+					"y": 12
+				},
+				{
+					"kind": "arc",
+					"x": 26,
+					"y": 18
+				},
+				{
+					"kind": "teeth",
+					"x": 31,
+					"y": 21
+				},
+				{
+					"kind": "vent",
+					"x": 37,
+					"y": 11
+				},
+				{
+					"kind": "white",
+					"x": 8,
+					"y": 19
+				},
+				{
+					"kind": "green",
+					"x": 7,
+					"y": 7
+				},
+				{
+					"kind": "blue",
+					"x": 20,
+					"y": 5
+				},
+				{
+					"kind": "gold",
+					"x": 24,
+					"y": 20
+				},
+				{
+					"kind": "purple",
+					"x": 36,
+					"y": 19
+				},
+				{
+					"kind": "green",
+					"x": 32,
+					"y": 6
+				},
+				{
+					"kind": "melee",
+					"x": 12,
+					"y": 19
+				},
+				{
+					"kind": "crossbow",
+					"x": 5,
+					"y": 10
+				},
+				{
+					"kind": "melee",
+					"x": 17,
+					"y": 8
+				},
+				{
+					"kind": "crossbow",
+					"x": 23,
+					"y": 8
+				},
+				{
+					"kind": "warden",
+					"x": 23,
+					"y": 18
+				},
+				{
+					"kind": "melee",
+					"x": 33,
+					"y": 20
+				},
+				{
+					"kind": "crossbow",
+					"x": 37,
+					"y": 7
+				},
+				{
+					"kind": "power",
+					"x": 10,
+					"y": 15
+				},
+				{
+					"kind": "med",
+					"x": 14,
+					"y": 5
+				},
+				{
+					"kind": "med",
+					"x": 30,
+					"y": 21
+				},
+				{
+					"kind": "spike",
+					"x": 20,
+					"y": 17
+				},
+				{
+					"kind": "spike",
+					"x": 29,
+					"y": 8
+				},
+				{
+					"kind": "power",
+					"x": 39,
+					"y": 13
+				},
+				{
+					"kind": "scavenger",
+					"x": 8,
+					"y": 21
+				},
+				{
+					"kind": "scavenger",
+					"x": 22,
+					"y": 22
+				},
+				{
+					"kind": "portal",
+					"value": "res://core/data/sunk_hold.tres",
+					"x": 6,
+					"y": 21
+				}
+			],
+			"rows": [
+				"########^^^^################################",
+				"#bopbopbopboo##pbopbobboooop##boopbbpbbpbop#",
+				"#pbopbppbobbo##bpboppopbbpbo##oobopbopbbpbo#",
+				"#opooppoobopb##bo#bopooobopp##bo####o2obopb#",
+				"#bb###pbopbop##pb#pbbpbopbpp##bbppbopbopbob#",
+				"#pb###opbopbopbpp#bpbbpoopbo##opbpboppbopoo#",
+				"#obbopboobopbopbopboppPppopb##bopoppbobbobb#",
+				"#bopooppppbopboppopoopbbpbopboobobbobbobbop#",
+				"#pbppboo##ppo##bbpopboppoobopoopbppboppopoo#",
+				"#opbopbo##ppb##bopbop#####pbbpbppb##bopbopb#",
+				"#bopbopb##obp##pbopoobbppbop##poop##pbopbob#",
+				"#bbopbopboppo##opbopbbpbopbo##obpobbopboobo#",
+				"#opoooopppopb##bobbopoobboob##boppopbppbopp#",
+				"#####opb############obb#############pboo####",
+				"<####bop############bop#############opbo####",
+				"<oppPpbopbopb##booboppoppopb##bopbopbopbopb#",
+				"<bopooppopbop##obppbopoopoop##pbopbopbopbop#",
+				"#pb###oopopbo##obbopbopbopbb##op###bobbobbo#",
+				"#poboobbobopboppo##opbopbbob##bobBbpbbpbppb>",
+				"#bopbpp1opbbpbopb##boLLppbopbopbopbopb#oobp>",
+				"#pbopbbbbobboboop##pbopbopbopbopbop~~~#ppbo>",
+				"#opoopbbpbopp##oo##oppopbobpopbopbp%bb#oopb#",
+				"#boopopooopbo##pb##bopboppob##pbopb%Oo#pbop#",
+				"#pbopbopb##bp##opbopbo####bo##bpbopbopboppo#",
+				"#opbopbop##pb##boobopbppbopb##bopoopbopbobb#",
+				"#bopbopbopbob##pbobbopbopbbp##bbopbbpboboop#",
+				"#pbboOopoopbo##bpbopbopbopbo##obbopbopbopbb#",
+				"####################vvvv####################"
+			],
+			"spawn": {
+				"x": 5,
+				"y": 21
+			},
+			"sub": false,
+			"title": "沉雾矿谷"
+		},
+		{
+			"exit": {
+				"x": 54,
+				"y": 6
+			},
+			"key": "res://core/data/tidal.tres",
+			"main": true,
+			"points": [
+				{
+					"kind": "teeth",
+					"x": 8,
+					"y": 28
+				},
+				{
+					"kind": "vent",
+					"x": 12,
+					"y": 26
+				},
+				{
+					"kind": "arc",
+					"x": 6,
+					"y": 22
+				},
+				{
+					"kind": "teeth",
+					"x": 12,
+					"y": 16
+				},
+				{
+					"kind": "vent",
+					"x": 18,
+					"y": 7
+				},
+				{
+					"kind": "arc",
+					"x": 28,
+					"y": 17
+				},
+				{
+					"kind": "teeth",
+					"x": 24,
+					"y": 25
+				},
+				{
+					"kind": "vent",
+					"x": 34,
+					"y": 27
+				},
+				{
+					"kind": "arc",
+					"x": 41,
+					"y": 21
+				},
+				{
+					"kind": "teeth",
+					"x": 49,
+					"y": 17
+				},
+				{
+					"kind": "vent",
+					"x": 53,
+					"y": 8
+				},
+				{
+					"kind": "white",
+					"x": 10,
+					"y": 27
+				},
+				{
+					"kind": "blue",
+					"x": 6,
+					"y": 16
+				},
+				{
+					"kind": "purple",
+					"x": 5,
+					"y": 4
+				},
+				{
+					"kind": "green",
+					"x": 20,
+					"y": 7
+				},
+				{
+					"kind": "gold",
+					"x": 26,
+					"y": 19
+				},
+				{
+					"kind": "green",
+					"x": 22,
+					"y": 27
+				},
+				{
+					"kind": "blue",
+					"x": 40,
+					"y": 30
+				},
+				{
+					"kind": "gold",
+					"x": 42,
+					"y": 7
+				},
+				{
+					"kind": "purple",
+					"x": 54,
+					"y": 18
+				},
+				{
+					"kind": "melee",
+					"x": 11,
+					"y": 24
+				},
+				{
+					"kind": "crossbow",
+					"x": 9,
+					"y": 14
+				},
+				{
+					"kind": "melee",
+					"x": 8,
+					"y": 6
+				},
+				{
+					"kind": "crossbow",
+					"x": 21,
+					"y": 10
+				},
+				{
+					"kind": "warden",
+					"x": 25,
+					"y": 16
+				},
+				{
+					"kind": "melee",
+					"x": 27,
+					"y": 29
+				},
+				{
+					"kind": "crossbow",
+					"x": 36,
+					"y": 28
+				},
+				{
+					"kind": "melee",
+					"x": 44,
+					"y": 26
+				},
+				{
+					"kind": "warden",
+					"x": 40,
+					"y": 9
+				},
+				{
+					"kind": "melee",
+					"x": 50,
+					"y": 18
+				},
+				{
+					"kind": "crossbow",
+					"x": 53,
+					"y": 9
+				},
+				{
+					"kind": "power",
+					"x": 18,
+					"y": 29
+				},
+				{
+					"kind": "med",
+					"x": 4,
+					"y": 11
+				},
+				{
+					"kind": "med",
+					"x": 32,
+					"y": 6
+				},
+				{
+					"kind": "med",
+					"x": 52,
+					"y": 25
+				},
+				{
+					"kind": "spike",
+					"x": 23,
+					"y": 12
+				},
+				{
+					"kind": "spike",
+					"x": 24,
+					"y": 21
+				},
+				{
+					"kind": "power",
+					"x": 34,
+					"y": 17
+				},
+				{
+					"kind": "spike",
+					"x": 43,
+					"y": 18
+				},
+				{
+					"kind": "spike",
+					"x": 48,
+					"y": 7
+				},
+				{
+					"kind": "power",
+					"x": 52,
+					"y": 14
+				},
+				{
+					"kind": "scavenger",
+					"x": 9,
+					"y": 24
+				},
+				{
+					"kind": "scavenger",
+					"x": 22,
+					"y": 22
+				},
+				{
+					"kind": "portal",
+					"value": "res://core/data/sunk_hold.tres",
+					"x": 7,
+					"y": 28
+				}
+			],
+			"rows": [
+				"############^^^^############################################",
+				"#bopbppbopbopbo##obbopbopbopbo##bppopbobbopbop##pbopbopbobb#",
+				"#pboppopbopbppb##bopbopoopbopb##oopbopboppopbo##ppbopbopbpb#",
+				"#obboppopp##bop##pbopoopboppop##pbopbobbbpbopb##popbopbopbo#",
+				"#booooppop##pbb##ppbbpbopbopbo##opb#pbobbopbop##pbo#bopbopb#",
+				"#bbppbobbp##opb##bppbobbpp##pbbpbop#bbboopopoo##obb#pboobop#",
+				"#opooobopo##bopboppbpbopbp##opboppb#bopbopbopb##bop#obbopbo#",
+				"#bbppopbopbbbbppbbppopbopp##popbopb#pbopbopbbpbopopbpopbopp#",
+				"#obopbopbopbopbopbopbopooo##pb##bbb#opbopbobbppoopboobopbop#",
+				"#opbopbopoopoop##poopbbpbppbob##pbopbbpbopbobbopbopbppoopoo#",
+				"#bbpoppbopbbppo##opbopoopbopbo##opbopoopoopbbp##pbopbopbobb#",
+				"####pbo###############pbp##############oob##########pbo#####",
+				"####opp###############opb##############bop##########opb#####",
+				"#booboppopobpbo##opbopbopbopbo##opbopbopbopbop##pbopbopboob#",
+				"#pbbpbobbopbopb##bobbboboobbpo##obbpoppobbopoo##oppopboppop#",
+				"#obbbpLLoboppob##pb##bopbopbob##ppopo##bppbopb##bopbo##opbo#",
+				"#bppbboboobopbo##op##pbppboobopbopbob##popppop##pbopb##boob#",
+				"#pboppopbppboob##bb##opboppopbopbopbo##opbopbbpbopbopbopbop#",
+				"<opoooboobobpop##pb##popbopboppbpbopb##bopbppbppboppopbopbo#",
+				"<bop######boobobbop##pbopboppo##oppop##pbobbobbppbopboo2obb#",
+				"<bbopbobbopbopbopbopoopobpoopb##bbpppbbopbBboo##oobopobpoop#",
+				"#opboppopbopbopoopbopbopbopbpp##bboooopbobbobp##bbobobbopoo#",
+				"#bobooopoooopop##bpbopbopbopoo##bpbopbopbopbob##obopbopbopb#",
+				"########oob##########opb#############pbo############ooo#####",
+				"#opbopoppbopboo##pbopoopbopbop##bpopbopbopbobp##oopbppbopbo>",
+				"#popoopbopbopbo##ppboppbpbopbo##opboppPppopbop##ppopbopbppb>",
+				"#obopbopbopbopp##bopbopooppopb##boopoobopbopbobboopopbopbob>",
+				"#opbo~~~1bbpoopooppopbbpbobobpboppobooobopbopbopbopboobopbo#",
+				"#bbpbopbopPppoopoopbop%%%pobbopbopbopbopbo#bopbopb#####bopb#",
+				"#ppoobopbopbopbobbopboBbopbopbbpbopbbobobb#pbo##pp#####pbop#",
+				"#oo######bbbbpp##pbopbbpbobpPp##bbopoppbpp#opb##booooppoppo#",
+				"#bo######pbobbo##pp#######opbo##opbopbopbb#bop##bbopbobbbpb#",
+				"#pbopbopbbppopp##bopboooopoopb##oopoopbopb#pbo##oopopbboboo#",
+				"#opbopbopbopbop##bbopbopbopbop##pbopooobopbopb##bopbopbopbo#",
+				"#bopobpboobopbo##opbopboppobpo##opbooboppopbop##obobpopbopb#",
+				"############################vvvv############################"
+			],
+			"spawn": {
+				"x": 6,
+				"y": 28
+			},
+			"sub": false,
+			"title": "潮汐船坞"
+		},
+		{
+			"exit": {
+				"x": 10,
+				"y": 1
+			},
+			"key": "res://core/data/night_exchange.tres",
+			"main": false,
+			"points": [
+				{
+					"kind": "green",
+					"x": 2,
+					"y": 1
+				},
+				{
+					"kind": "power",
+					"x": 3,
+					"y": 6
+				},
+				{
+					"kind": "arc",
+					"x": 6,
+					"y": 3
+				},
+				{
+					"kind": "melee",
+					"x": 7,
+					"y": 6
+				},
+				{
+					"kind": "white",
+					"x": 9,
+					"y": 3
+				}
+			],
+			"rows": [
+				"############",
+				"#bobppbboop#",
+				"#opp#bpb#po#",
+				"#boo#opp#bp#",
+				"#ppo#bbo#oo#",
+				"#bbpobpoopp#",
+				"#ooopbbbobo#",
+				"############"
+			],
+			"spawn": {
+				"x": 1,
+				"y": 6
+			},
+			"sub": true,
+			"title": "旧总机房"
+		},
+		{
+			"exit": {
+				"x": 12,
+				"y": 1
+			},
+			"key": "res://core/data/sunk_hold.tres",
+			"main": false,
+			"points": [
+				{
+					"kind": "melee",
+					"x": 10,
+					"y": 2
+				},
+				{
+					"kind": "crossbow",
+					"x": 11,
+					"y": 4
+				},
+				{
+					"kind": "green",
+					"x": 11,
+					"y": 8
+				},
+				{
+					"kind": "white",
+					"x": 2,
+					"y": 1
+				}
+			],
+			"rows": [
+				"##############",
+				"#bopopbobopbp#",
+				"#pbob~~bpbopo#",
+				"#pbob~~bpbopo#",
+				"#opbpboLopbob#",
+				"#bopopbLbopbp#",
+				"#bopopbo%%pbp#",
+				"#pbobopb%bopo#",
+				"#opbpbopopbob#",
+				"##############"
+			],
+			"spawn": {
+				"x": 1,
+				"y": 8
+			},
+			"sub": true,
+			"title": "沉降货舱"
+		}
+	],
+	"version": 1
+}

@@ -19,8 +19,22 @@
 - 导入按整包处理。先验证所有依赖和需要更新的地图覆盖，再确认，临时文件复读后一次替换 `user://work_orders/narrative.bundle.json`；相同任务跳过，未包含的旧任务保留，未接取可更新。已经接取、已完成的不允许改写，测试新版请用新编号并一起更改受影响的下游编号。游戏进度仍在单独的 `user://profile.json`。备份存档应同时保留任务与自制地图目录。
 - 目前支持「支线」「委托」以及撤离、交谈、拾取剧情物、指定箱搜索、指定副本往返。副本仅一层，每任务每次撤离最多推进一段。电话主线和互斥路线不会自动转换；网站仅对已绑定任务打包，遇到未绑定前置、二选一、错图或环路会阻止导出。写在文字里的逻辑、事件树、人物关系和变量仍是设计资料。地图合法不代表实战难度合理。
 
+## 仓库里的交接文件
+
+游戏仓库已把网站要读的两份交接文件入库（`.gitignore` 对 `builds/narrative/` 只放行这两个，其余截图、日志、临时脚本仍不入库）：
+
+| 游戏仓库 | 网站仓库对应 | 用途 |
+|---|---|---|
+| `builds/narrative/maps.json` | `web/tile-maps.json` | 内置地图目录，网站点「载入地图目录」读取；两端必须字节一致 |
+| `builds/narrative/yunling.narrative.json` | `web/tile-yunling.narrative.json` | 「雾线撤离 · 游戏包」示范稿，导入后生成 `post_` 前缀的三张工作票 |
+| `tests/fixtures/yunling.orders.json` | 网站「导出游戏包」的固定样例 | 导入端的回归样例，`tests/test_narrative_pack.gd` 直接读它 |
+
+- 改了内置地图或夜班任务后，重跑 `godot --headless --path . --script res://tools/export_narrative.gd`，提交重新生成的两份 JSON，并把同样内容覆盖到网站仓库的 `web/tile-maps.json` 与 `web/tile-yunling.narrative.json`。两端地图不一致时，网站在旧图上画的点位导入游戏会落到错格。
+- 一致性自查：`md5sum builds/narrative/maps.json <网站仓库>/web/tile-maps.json` 两个哈希应相同；示范稿同理。
+- 网站仓库本身不必放进游戏仓库：网站代码、编译器与你的叙事项目数据都留在参考站仓库，游戏仓库只保留「读得懂」的格式样例和地图目录。
+
 ## 开发与复验
 
-- `tools/export_narrative.gd` 从真实地图和内置夜班任务重新生成 `builds/narrative/maps.json` 及 `yunling.narrative.json`；加用户参数 `-- --local-maps` 才包含自制图，不应将个人地图并入公开示例。
+- `tools/export_narrative.gd` 从真实地图和内置夜班任务重新生成 `builds/narrative/maps.json` 及 `yunling.narrative.json`；加用户参数 `-- --local-maps` 才包含自制图，不应将个人地图并入公开示例。这两份输出已入库，重新生成后要一起提交并同步到网站仓库（见上一节）。
 - 网站 `web/narrative-tile.js` 只负责前置与绑定编译；`web/narrative-tile-ui.js` 负责表单、地图与交互；`narrative-service.js` 保留可编辑绑定。没有新增服务器写接口。检查 `node tests/narrative-tile.js`、`npm test` 和 `npm run check:ui`。
 - 游戏 `core/utilities/narrative_pack.gd` 负责纯数据校验、预览、整包提交和目录导出。`tests/test_narrative_pack.gd` 默认读网站实际导出的固定样例；可加 `-- res://builds/narrative/browser.orders.json` 指向新下载的同结构示例。自动化仅操作 `user://quest_tests/`。完整回归见 `scripts/verify.sh`。

@@ -1,0 +1,204 @@
+{
+	"format": "narrative-export-v1",
+	"narrative": {
+		"channels": [
+			"对白",
+			"环境叙事"
+		],
+		"game": "雾线撤离",
+		"id": "yunling-demo",
+		"missions": [
+			{
+				"after": [],
+				"channels": [
+					"对白",
+					"环境叙事"
+				],
+				"chapter": "秋雨值班簿",
+				"complete": "完成每个阶段并安全撤离，在委托板领款。",
+				"goal": "找收发员问路，带回沾水的电报底联。",
+				"id": "M01",
+				"intensity": 2,
+				"tile": {
+					"brief": "二十一点四十，末班车空着邮袋回了站。收发室的老邹不肯拉闸，说今天那张报平安的电报，得赶在换班前送到。",
+					"department": "邮电支局",
+					"key": "post_night_mail",
+					"reward": 850,
+					"stages": [
+						{
+							"goal": "talk",
+							"line": "电报没丢。你看这半个蓝戳。明晚去旧井口，地刺底下有个装饭票的铁盒。",
+							"map": "res://core/data/relay.tres",
+							"objective": "到西南角问拾荒客老邹，再撤离",
+							"ops": [
+								{
+									"kind": "scavenger",
+									"value": "",
+									"x": 2,
+									"y": 5
+								}
+							],
+							"x": 2,
+							"y": 5
+						},
+						{
+							"goal": "collect",
+							"map": "res://core/data/basin.tres",
+							"objective": "从旧井口取回电报底联并撤离",
+							"ops": [
+								{
+									"kind": "hide",
+									"value": "",
+									"x": 7,
+									"y": 21
+								},
+								{
+									"kind": "item",
+									"value": "蓝戳电报底联",
+									"x": 7,
+									"y": 21
+								}
+							],
+							"x": 7,
+							"y": 21
+						}
+					]
+				},
+				"title": "末班邮袋",
+				"type": "支线"
+			},
+			{
+				"after": [
+					"M01"
+				],
+				"channels": [
+					"对白",
+					"环境叙事"
+				],
+				"chapter": "秋雨值班簿",
+				"complete": "完成每个阶段并安全撤离，在委托板领款。",
+				"goal": "回北岭找旧总机房，在船坞核对夜班记录。",
+				"id": "M02",
+				"intensity": 6,
+				"tile": {
+					"brief": "底联背面写着一个停用的分机号。拆掉的线没有剪断，全被值班员盘进了楼下的旧总机房。老邹说，谁等过电话，谁就知道。",
+					"department": "邮电支局",
+					"key": "post_night_switch",
+					"reward": 1150,
+					"stages": [
+						{
+							"goal": "visit",
+							"map": "res://core/data/relay.tres",
+							"objective": "下旧总机房，走返回口，再从北岭撤离",
+							"ops": [
+								{
+									"kind": "hide",
+									"value": "",
+									"x": 4,
+									"y": 4
+								},
+								{
+									"kind": "portal",
+									"value": "res://core/data/night_exchange.tres",
+									"x": 4,
+									"y": 4
+								}
+							],
+							"x": 4,
+							"y": 4
+						},
+						{
+							"goal": "search",
+							"map": "res://core/data/tidal.tres",
+							"objective": "搜完沉船滩的蓝漆档案箱并撤离",
+							"ops": [
+								{
+									"kind": "hide",
+									"value": "",
+									"x": 10,
+									"y": 27
+								},
+								{
+									"kind": "blue",
+									"value": "",
+									"x": 10,
+									"y": 27
+								}
+							],
+							"x": 10,
+							"y": 27
+						}
+					]
+				},
+				"title": "零点转接",
+				"type": "支线"
+			},
+			{
+				"after": [
+					"M02"
+				],
+				"channels": [
+					"对白",
+					"环境叙事"
+				],
+				"chapter": "秋雨值班簿",
+				"complete": "完成每个阶段并安全撤离，在委托板领款。",
+				"goal": "去见老邹，把夜班交给早班。",
+				"id": "M03",
+				"intensity": 2,
+				"tile": {
+					"brief": "夜班簿上没有人名，只有一句“听见了，谢谢”。值班室的灯泡坏了。陈默从工具柜里摸出一只新灯泡，去北岭交班。",
+					"department": "综合服务站",
+					"key": "post_night_reply",
+					"reward": 650,
+					"stages": [
+						{
+							"goal": "talk",
+							"line": "灯我换。你把伞带走吧。天亮了，卖早点的也该支摊了。",
+							"map": "res://core/data/relay.tres",
+							"objective": "到北侧值班室交班，再撤离",
+							"ops": [
+								{
+									"kind": "scavenger",
+									"value": "",
+									"x": 8,
+									"y": 1
+								},
+								{
+									"kind": "hide",
+									"value": "",
+									"x": 9,
+									"y": 2
+								},
+								{
+									"kind": "power",
+									"value": "",
+									"x": 9,
+									"y": 2
+								}
+							],
+							"x": 8,
+							"y": 1
+						}
+					]
+				},
+				"title": "给早班留盏灯",
+				"type": "委托"
+			}
+		],
+		"project": "云岭矿区",
+		"schema": 2,
+		"stages": {
+			"experience": {
+				"hook": "一袋空邮件，怎么让老邹守到半夜？"
+			},
+			"world": {
+				"premise": "云岭煤矿的雨夜，站里只剩一部转盘电话。"
+			}
+		},
+		"status": "draft",
+		"structureMode": "linear",
+		"summary": "1993 年秋。旧井口旁，一张沾湿的电报底联串起三次交班。",
+		"title": "夜班邮路 · 工作票示范"
+	}
+}

@@ -5,7 +5,13 @@
 *.translation
 
 # 构建产物
-builds/
+# builds/narrative 下的两份交接文件例外入库：网站「叙事工坊」要载入同一份地图目录与示范稿，
+# 否则换机器只能重跑 Godot 才能生成。其余产物（截图、日志、临时脚本）仍不入库。
+builds/*
+!builds/narrative/
+builds/narrative/*
+!builds/narrative/maps.json
+!builds/narrative/yunling.narrative.json
 export_presets.cfg
 
 # 本地工作区数据（AI 工作日志、缓存等，不入库）
