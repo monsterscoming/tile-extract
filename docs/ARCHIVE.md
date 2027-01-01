@@ -41,6 +41,9 @@ git log archive/legacy -5
 
 取回的文件默认是**未跟踪**状态，不想要了直接删掉即可，不会再回到 `main`。
 
+> 新克隆的仓库默认只有远程跟踪分支 `origin/archive/legacy`，上述命令里的 `archive/legacy`
+> 换成 `origin/archive/legacy` 即可；本地已建同名分支，可直接照抄。
+
 ## 3. 本地仓库形态
 
 本地是**部分克隆**（partial clone，`--filter=blob:none`）：

@@ -1,9 +1,9 @@
 class_name PixelUI
 extends RefCounted
 ## 复古铆钉宝石风·像素绘制工具（纯函数，只调用传入 CanvasItem 的 draw_* 方法，不碰架构/Model）。
-## 对应评审文档 docs/design/ui/battle_hud_review.md（v2）与配图生成脚本
-## docs/design/ui/generate_mockups.py——两边的调色板、尺寸、浮雕手法保持同名同义，
-## 改这边时如果调色板/尺寸要跟着变，记得回去同步那个 Python 脚本，否则评审图会跟实机脱节。
+## 对应评审文档 docs/design/ui/battle_hud_review.md（v2）与配图脚本 generate_mockups.py
+## —— 两者已于 2027-01-01 归档到 archive/legacy 分支（取回见 docs/ARCHIVE.md），调色板、尺寸、浮雕手法同名同义；
+## 改这边时如果调色板/尺寸要跟着变，取回后记得同步那个 Python 脚本，否则评审图会跟实机脱节。
 ##
 ## 约定：所有坐标/尺寸参数单位是"虚拟像素"（vpx，1 vpx = tile_size / 32）；
 ## 调用方传入 origin（该元素左上角的屏幕像素坐标）与 unit（1 vpx 对应的屏幕像素数，
