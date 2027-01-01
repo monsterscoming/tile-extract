@@ -15,7 +15,8 @@ const PHASE_SCENES := {
 	&"battle": "res://scenes/battle.tscn",
 }
 
-## 本地试听 BGM 路径（未入库）；正式入库后改成 assets/audio/ 下的路径，缺失时静默跳过。
+## 阶段 BGM 路径：试听库已归档到 archive/legacy 分支（见 docs/ARCHIVE.md）。
+## 路径保留不动 —— `git checkout archive/legacy -- assets/audio/_audition` 取回后自动生效；缺失时静默跳过。
 const PHASE_MUSIC := {
 	&"start": "res://assets/audio/_audition/bgm/02_hub_home.wav",
 	&"main": "res://assets/audio/_audition/bgm/01_hub_night_rain.wav",

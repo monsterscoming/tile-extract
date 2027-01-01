@@ -80,6 +80,7 @@ godot --headless --path . --import     # 首次必须：生成全局类缓存
 | `docs/design/demo_core_mechanics.md` | Godot Demo 核心机制清单（M01–M11、占位数值表、里程碑） |
 | `docs/design/reference_chivalware_teardown.md` | 机制参考拆解（Chivalware） |
 | `docs/design/feasibility_v0.1.md` | 立项可行性评估（历史） |
+| [docs/ARCHIVE.md](docs/ARCHIVE.md) | 归档说明：被取代的过程稿与试听音频库留在 `archive/legacy` 分支，按需取回的命令 |
 
 ## 项目状态与已知边界
 
