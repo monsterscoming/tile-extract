@@ -1,0 +1,122 @@
+{
+  "K01": [
+    "b#oobb",
+    "oo#bbb",
+    "bboboo",
+    "obbo##",
+    "bobobo",
+    "oo#bbo"
+  ],
+  "K02": [
+    "bo##bb",
+    "obboob",
+    "bboboo",
+    "#obob#",
+    "bobobo",
+    "ob##oo"
+  ],
+  "K03": [
+    "bpbopp",
+    "poo#bo",
+    "pbobbp",
+    "#pbboo",
+    "pbopob",
+    "bppobo"
+  ],
+  "K04": [
+    "poobpb",
+    "pboobp",
+    "obobbo",
+    "oppopb",
+    "ppoopp",
+    "pbpboo"
+  ],
+  "K05": [
+    "####bp",
+    "bppobb",
+    "pppbop",
+    "bboboo",
+    "obbopp",
+    "vvvvpo"
+  ],
+  "K06": [
+    "p####b",
+    "bpbppb",
+    "obobbo",
+    "#oboo#",
+    "pbopop",
+    "ovvvvo"
+  ],
+  "K07": [
+    "b####p",
+    "oopbbo",
+    "pbobob",
+    "pooppp",
+    "obbopp",
+    "bvvvvo"
+  ],
+  "K08": [
+    "obo#po",
+    "pobbob",
+    "obbobb",
+    "pbobb#",
+    "opbopo",
+    "boppoo"
+  ],
+  "K09": [
+    "#####p",
+    "obpobb",
+    "obppop",
+    "pbobbo",
+    "ppboop",
+    "vvvvvo"
+  ],
+  "Z01": [
+    "obboob",
+    "boobbo",
+    "obboob",
+    "boobbo",
+    "obboob",
+    "boobbo"
+  ],
+  "Z02": [
+    "bopbop",
+    "opbopb",
+    "pbopbo",
+    "bopbop",
+    "opbopb",
+    "pbopbo"
+  ],
+  "Z03": [
+    "bbpobp",
+    "opobpb",
+    "boppob",
+    "pobpoo",
+    "obpbpo",
+    "bboopp"
+  ],
+  "Z04": [
+    "obobob",
+    "bo##bo",
+    "bboobb",
+    "oobboo",
+    "ob##ob",
+    "bobobo"
+  ],
+  "Z05": [
+    "ob##ob",
+    "ob##oo",
+    "bo##bb",
+    "bo##bo",
+    "obboob",
+    "ob##oo"
+  ],
+  "Z06": [
+    "p####b",
+    "ooppbb",
+    "bpbopo",
+    "obpbpo",
+    "pbbpob",
+    "ovvvvp"
+  ]
+}
